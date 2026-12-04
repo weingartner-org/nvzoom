@@ -15,7 +15,7 @@ import threading
 import urllib.error
 import urllib.request
 
-ADRESSE = "https://openlearnspace.org/api/sensorik/rueckmeldung"
+ADRESSE = "https://openlearnspace.org/api/ols/rueckmeldung"
 MAX_TEXT = 4000
 MAX_TECHNIK = 6000  # so viel legt der Server ab; länger würde das JSON zerschnitten
 SPRACHEN = ("de", "en", "es", "fr", "it")
