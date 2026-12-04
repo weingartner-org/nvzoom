@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVZoom – Handbuch</title>
+<style>
+:root { color-scheme: light dark; --text: #000000; --grund: #ffffff; --link: #0033cc; --rand: #000000; --kopf: #e6e6e6; --fokus: #cc0066; }
+@media (prefers-color-scheme: dark) {
+	:root { --text: #ffffff; --grund: #000000; --link: #ffd84d; --rand: #ffffff; --kopf: #262626; --fokus: #ff66cc; }
+}
+html { font-size: 125%; }
+body { margin: 0; background: var(--grund); color: var(--text); font-family: Verdana, "Segoe UI", Arial, sans-serif; line-height: 1.6; }
+main { max-width: 48rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin: 2rem 0 0.75rem; }
+h1 { font-size: 2rem; margin-top: 1rem; }
+h2 { font-size: 1.6rem; border-bottom: 3px solid var(--rand); padding-bottom: 0.25rem; }
+h3 { font-size: 1.3rem; }
+h4 { font-size: 1.1rem; }
+p, li { margin: 0.6rem 0; }
+ul, ol { padding-left: 1.6rem; }
+a { color: var(--link); text-decoration: underline; }
+a:focus, a:hover { outline: 3px solid var(--fokus); outline-offset: 2px; }
+code, pre { font-family: Consolas, "Courier New", monospace; font-size: 0.95em; }
+pre { padding: 0.75rem; border: 2px solid var(--rand); overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 2px solid var(--rand); padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+th { background: var(--kopf); }
+nav ol { list-style: decimal; }
+strong { font-weight: 700; }
+@media print { html { font-size: 100%; } a { color: inherit; } }
+</style>
+</head>
+<body>
+<main>
+<h1 id="nvzoom-handbuch">NVZoom – Handbuch</h1>
+<p>NVZoom ist eine freie Bildschirmlupe für den Screenreader NVDA. Dieses Handbuch ist für Menschen, die noch etwas sehen und den Bildschirm vergrößern möchten. Viele von Ihnen kommen von ZoomText. Dafür gibt es ein eigenes Kapitel (Kapitel 14).</p>
+<p>Der Text ist in kurzen Kapiteln geschrieben. Am Anfang steht die Liste der Kapitel. In NVDA springen Sie im Browser mit der Taste H von Überschrift zu Überschrift. Mit 2 springen Sie zur nächsten Überschrift der zweiten Ebene, das ist jeweils ein Kapitel.</p>
+<p>Stand: Oktober 2026. Alles, was hier steht, gibt es in NVZoom wirklich. Was fehlt, steht im Kapitel 15.</p>
+<nav aria-label="Inhalt">
+<h2 id="inhaltsverzeichnis">Inhalt</h2>
+<ol>
+<li><a href="#1-was-ist-nvzoom">Was ist NVZoom</a></li>
+<li><a href="#2-installieren-und-erster-start">Installieren und erster Start</a></li>
+<li><a href="#3-das-wichtigste-in-5-minuten">Das Wichtigste in 5 Minuten</a></li>
+<li><a href="#4-die-lupen-schicht-alle-tasten">Die Lupen-Schicht: alle Tasten</a></li>
+<li><a href="#5-ansichten">Ansichten</a></li>
+<li><a href="#6-farben-und-schrift">Farben und Schrift</a></li>
+<li><a href="#7-zeiger-schreibmarke-und-fokus">Zeiger, Schreibmarke und Fokus</a></li>
+<li><a href="#8-verfolgung-und-bewegen">Verfolgung und Bewegen</a></li>
+<li><a href="#9-lesen">Lesen</a></li>
+<li><a href="#10-einfrieransichten">Einfrieransichten</a></li>
+<li><a href="#11-das-bedienfenster">Das Bedienfenster</a></li>
+<li><a href="#12-einstellungen-pro-programm-export-und-import">Einstellungen pro Programm, Export und Import</a></li>
+<li><a href="#13-die-einstellungsseiten">Die Einstellungsseiten</a></li>
+<li><a href="#14-fuer-umsteiger-von-zoomtext">Für Umsteiger von ZoomText</a></li>
+<li><a href="#15-probleme-loesen-und-grenzen">Probleme lösen und Grenzen</a></li>
+<li><a href="#16-kurzreferenz">Kurzreferenz</a></li>
+</ol>
+</nav>
+<h2 id="1-was-ist-nvzoom">1. Was ist NVZoom</h2>
+<p>NVZoom vergrößert den Bildschirm. Es läuft als Zusatzprogramm (Add-on) in NVDA. Sie brauchen kein zweites Programm. NVZoom ist kostenlos und ohne Werbung. Es braucht keine Aktivierung und keinen Schlüssel.</p>
+<p><strong>Was NVZoom kann:</strong></p>
+<ul>
+<li>Den ganzen Bildschirm oder einen Teil vergrößern, von 1-fach bis 64-fach.</li>
+<li>Sieben Ansichten: Vollbild, Lupenfenster, Zeilenlupe und vier angedockte Streifen. Dazu die Teilung: der Bildschirm wird geteilt, auf der einen Seite die Lupe, auf der anderen das Programm.</li>
+<li>Farben ändern: invertieren, grau, smart invertiert und mehr.</li>
+<li>Einen großen Mauszeiger, eine hervorgehobene Schreibmarke (der blinkende Strich beim Tippen) und einen Rahmen um das Element mit dem Fokus.</li>
+<li>Dem Fokus, der Schreibmarke und der Maus folgen.</li>
+<li>Lesen: NVDA liest vor, und die Lupe markiert das gerade gesprochene Wort.</li>
+<li>Alles mit Tasten bedienen, ohne Maus.</li>
+</ul>
+<p><strong>Was NVZoom besser macht, als Sie es vielleicht gewohnt sind:</strong></p>
+<ul>
+<li><strong>Schärfe.</strong> Kleine Schrift bleibt auch bei starker Vergrößerung scharf. Die Lupe glättet Kanten und entfernt bunte Farbränder. Auf Wunsch zeichnet sie die Schrift in der Vergrößerung ganz neu (Kapitel 6).</li>
+<li><strong>Wenig Verbrauch.</strong> NVZoom braucht sehr wenig Rechenleistung und Speicher. Es startet in Sekundenbruchteilen. Auf einem alten Rechner schaltet es selbst auf eine leichtere Darstellung zurück.</li>
+<li><strong>Kostenlos.</strong> Für alle.</li>
+<li><strong>Keine Eingriffe in Windows.</strong> NVZoom ändert keine Windows-Einstellungen.</li>
+<li><strong>Bedienung für Tastatur und Screenreader zuerst.</strong> NVDA sagt bei jedem Schalter Name, Wert und Taste an.</li>
+</ul>
+<p><strong>Ein paar Wörter, die in diesem Handbuch vorkommen:</strong></p>
+<ul>
+<li><strong>Add-on:</strong> Ein Zusatz für NVDA. NVZoom ist ein Add-on.</li>
+<li><strong>Fokus:</strong> Das Element, das gerade Tastatureingaben bekommt, zum Beispiel ein Eingabefeld oder eine Schaltfläche.</li>
+<li><strong>Schreibmarke:</strong> Der blinkende Strich in einem Textfeld. Er zeigt, wo der nächste Buchstabe erscheint.</li>
+<li><strong>Mauszeiger:</strong> Der Pfeil, den Sie mit der Maus bewegen.</li>
+<li><strong>Profil:</strong> Eine gespeicherte Gruppe von Einstellungen in NVDA. Man kann für jedes Programm ein eigenes Profil haben.</li>
+<li><strong>Lupenmaschine:</strong> Der Teil von NVZoom, der das vergrößerte Bild zeichnet. Er steckt im Add-on.</li>
+</ul>
+<p>In NVDAs Add-on-Liste heißt das Add-on "NVZoom - Bildschirmlupe für NVDA". Intern (Ordnername, Einstellungen) heißt es "nvZoom". Frühere Fassungen hießen intern "freieLupe", nach dem früheren Namen von NVZoom.</p>
+<h2 id="2-installieren-und-erster-start">2. Installieren und erster Start</h2>
+<h3 id="was-sie-brauchen">Was Sie brauchen</h3>
+<ul>
+<li>NVDA ab Version 2026.2.</li>
+<li>Windows in der Version, die NVDA 2026.2 verlangt. Die Bildschirmaufnahme braucht Windows 8 oder neuer und einen Grafiktreiber nach WDDM 1.2. Das trifft auf fast jeden PC zu.</li>
+<li>Am besten das <strong>installierte</strong> NVDA, nicht das tragbare. Nur das installierte NVDA darf die Lupe über alle anderen Fenster legen, auch über Systemabfragen. Mit einem tragbaren NVDA liegt die Lupe nicht über Fenstern, die mit Administratorrechten laufen.</li>
+</ul>
+<h3 id="installieren">Installieren</h3>
+<ol>
+<li>Suchen Sie die Datei mit der Endung <strong>.nvda-addon</strong>. Sie heißt zum Beispiel <code>nvZoom-0.2.0.nvda-addon</code>.</li>
+<li>Öffnen Sie die Datei im Explorer mit der Eingabetaste.</li>
+<li>NVDA fragt, ob Sie das Add-on installieren möchten. Antworten Sie mit Ja.</li>
+<li>NVDA bietet an, neu zu starten. Starten Sie neu.</li>
+</ol>
+<p><strong>Wenn Sie eine frühere Fassung (intern "freieLupe") haben:</strong> Installieren Sie das neue Paket einfach darüber. NVZoom markiert das alte Add-on zum Entfernen, beim Neustart verschwindet es. Ihre Einstellungen (auch die in Programm-Profilen) und Ihre Dateien übernimmt NVZoom beim ersten Start selbst: Der Abschnitt <code>freieLupe</code> in der NVDA-Konfiguration wird zu <code>nvZoom</code>, der Ordner <code>%LOCALAPPDATA%\FreieLupe</code> zu <code>%LOCALAPPDATA%\NVZoom</code>, und die Dateien <code>freieLupe-zonen.json</code> und <code>freieLupe-einfrieren.json</code> heißen danach <code>nvZoom-zonen.json</code> und <code>nvZoom-einfrieren.json</code>. Sie müssen nichts neu einstellen. Lässt sich ein Ordner nicht verschieben, liest NVZoom den alten weiter.</p>
+<h3 id="erster-start-der-startassistent">Erster Start: der Startassistent</h3>
+<p>Beim ersten Start öffnet sich der <strong>Startassistent "NVZoom: Einrichten"</strong>. Er erscheint erst, wenn kein anderer Dialog offen ist, zum Beispiel NVDAs Willkommensdialog. Er erscheint nicht auf sicheren Bildschirmen wie der Windows-Anmeldung.</p>
+<p>Der Assistent hat wenige Seiten. Jede Seite hat eine Überschrift, einen Erklärtext und eine Auswahl. Unten stehen die Knöpfe <strong>Zurück</strong>, <strong>Weiter</strong> (auf der letzten Seite <strong>Fertig</strong>) und <strong>Abbrechen</strong>. Escape bricht ab.</p>
+<table>
+<thead><tr><th scope="col">Seite</th><th scope="col">Was Sie wählen</th></tr></thead>
+<tbody>
+<tr><td>Willkommen</td><td>nur Text</td></tr>
+<tr><td>Vergrößerung</td><td>2-, 3-, 4-, 6- oder 8-fach</td></tr>
+<tr><td>Farben</td><td>normal, invertiert, smart invertiert, Helligkeit invertiert</td></tr>
+<tr><td>Mauszeiger</td><td>Größe, und die Farbe</td></tr>
+<tr><td>Schreibmarke</td><td>Hervorhebung (aus, Balken, Keile, Rahmen) und Farbe</td></tr>
+<tr><td>Start</td><td>Soll die Lupe mit NVDA starten: aus, an oder wie beim Beenden</td></tr>
+<tr><td>Ansicht</td><td>Vollbild oder Teilung</td></tr>
+<tr><td>Fertig</td><td>Zusammenfassung</td></tr>
+</tbody>
+</table>
+<p>Die Auswahl zeigt zuerst Ihren aktuellen Wert. Mit <strong>Fertig</strong> werden die Werte gespeichert und sofort angewendet. Mit <strong>Abbrechen</strong> ändert sich nichts. In beiden Fällen kommt der Assistent nicht von selbst wieder.</p>
+<p>Sie können ihn jederzeit neu öffnen: <strong>NVDA-Menü &gt; Einstellungen &gt; Einstellungen … &gt; NVZoom &gt; Startassistent …</strong>.</p>
+<h3 id="alles-spaeter-aendern">Alles später ändern</h3>
+<p>Alle Einstellungen finden Sie in NVDAs Einstellungen: <strong>NVDA-Menü &gt; Einstellungen &gt; Einstellungen…</strong>. NVZoom hat dort drei Kategorien: <strong>NVZoom</strong> (das Wichtige), <strong>NVZoom: Lesen</strong> und <strong>NVZoom: Erweitert</strong> (Kapitel 13).</p>
+<h3 id="lupe-auf-dem-anmeldebildschirm">Lupe auf dem Anmeldebildschirm</h3>
+<p>NVZoom kann auch auf dem Windows-Anmeldebildschirm und auf sicheren Bildschirmen (zum Beispiel Rückfragen der Benutzerkontensteuerung, UAC) vergrößern. Dafür müssen Sie NVZoom einmal in NVDAs Systemkonfiguration kopieren:</p>
+<ol>
+<li>Stellen Sie NVZoom so ein, wie Sie es auf dem Anmeldebildschirm haben möchten (Vergrößerung, Farben, "Lupe beim Start von NVDA").</li>
+<li>Öffnen Sie <strong>NVDA-Menü &gt; Einstellungen &gt; Einstellungen… &gt; Allgemein</strong>.</li>
+<li>Wählen Sie die Taste <strong>Aktuell gespeicherte Einstellungen bei der Anmeldung und auf sicheren Bildschirmen verwenden…</strong>. Es öffnet sich ein Dialog, in dem Sie die Add-ons ankreuzen, die dorthin kopiert werden. Kreuzen Sie <strong>NVZoom</strong> an. Windows fragt nach Administratorrechten (UAC).</li>
+<li>Wiederholen Sie das nach jeder neuen Fassung von NVZoom und nach jeder Änderung der Einstellungen, die dort gelten soll.</li>
+</ol>
+<p>Auf dem Anmeldebildschirm startet die Lupe nach Ihrer Einstellung "Lupe beim Start von NVDA". Steht sie auf "wie beim Beenden", startet sie dort immer. Das Bedienfenster und alle Lupen-Tasten gehen, dazu das Lesen mit Textansicht und Mitlesen.</p>
+<p><strong>Was dort bewusst nicht geht:</strong> NVZoom schreibt auf sicheren Bildschirmen nichts auf die Platte und öffnet nichts. Es gibt deshalb dort keinen Startassistenten und keine Einstellungen pro Programm (Umschalt+U), kein Lupenbild speichern, keinen Export und Import, kein Speichern von Zonen und Einfrieransichten (vorhandene werden gelesen), keine Audiodateien und kein Handbuch. Der Dialog <strong>Verwalten</strong> zeigt dort nur die Reiter Zonen und Einfrieransichten. Änderungen an den Einstellungen gelten nur, bis der sichere Bildschirm schließt. Das schnelle erste Bild kommt aus Shadern, die im Paket schon fertig übersetzt liegen.</p>
+<h2 id="3-das-wichtigste-in-5-minuten">3. Das Wichtigste in 5 Minuten</h2>
+<h3 id="lupe-an-und-aus">Lupe an und aus</h3>
+<ul>
+<li><strong>NVDA+Umschalt+W</strong> schaltet die Lupe an oder aus (wie die eingebaute NVDA-Lupe; NVDA+Strg+Umschalt+Z geht weiter).</li>
+<li>Oder: Drücken Sie <strong>NVDA+Z</strong>, lassen Sie los, und drücken Sie dann <strong>Strg+Eingabe</strong>.</li>
+</ul>
+<p>Ist die Lupe aus, sehen Sie den Bildschirm ganz normal.</p>
+<h3 id="zoomen">Zoomen</h3>
+<p>Drücken Sie <strong>NVDA+Z</strong>, dann <strong>Pfeil hoch</strong> zum Vergrößern oder <strong>Pfeil runter</strong> zum Verkleinern. Die Schicht bleibt 2 Sekunden offen. So können Sie mehrmals hintereinander drücken.</p>
+<p>Ohne Schicht geht es mit <strong>NVDA+Umschalt+Plus</strong> (größer) und <strong>NVDA+Umschalt+Minus</strong> (kleiner) - gemeint sind die Plus- und Minus-Taste im Hauptfeld. Auch <strong>NVDA+Strg+Umschalt+U</strong> und <strong>J</strong> sowie <strong>NVDA+Strg+Umschalt+Ziffernblock Plus</strong> und <strong>Minus</strong> gehen.</p>
+<p>Mit <strong>NVDA+Z, dann Eingabe</strong> wechseln Sie zwischen Ihrer Vergrößerung und 1-fach. Die Lupe merkt sich die Vergrößerung und springt wieder dorthin.</p>
+<h3 id="die-lupen-schicht-nvda-z">Die Lupen-Schicht NVDA+Z</h3>
+<p>Die meisten Tasten von NVZoom liegen in der <strong>Lupen-Schicht</strong>. Das Wort "Schicht" heißt: Sie drücken zuerst <strong>NVDA+Z</strong> und lassen los. Sie hören einen kurzen Ton und "Lupe". Dann drücken Sie <strong>eine einzelne Taste</strong>. Der Befehl wird ausgeführt, und die Schicht schließt sich.</p>
+<p>Wenn Sie die Taste nicht wissen: Drücken Sie in der Schicht <strong>H</strong>. NVDA sagt Ihnen die wichtigsten Tasten an. Drücken Sie gleich danach <strong>noch einmal H</strong>, sagt NVDA alle Tasten an. Mit <strong>Escape</strong> verlassen Sie die Schicht.</p>
+<p>Solange die Schicht offen ist, sehen Sie oben in der Mitte des Bildes eine Plakette: "NVZoom-Befehle: Buchstabe drücken, H = Hilfe, Esc = zurück". Sie verschwindet, sobald die Schicht endet (Taste, Escape oder Zeitablauf). Ist die Lupe aus, erscheint die Plakette in einem kleinen eigenen Fenster. Abschalten: Einstellungen, Seite "NVZoom: Erweitert", Gruppe "Lupen-Schicht".</p>
+<p>Wenn Sie die Feststelltaste als NVDA-Taste benutzen, ist das Feststelltaste+Z.</p>
+<h3 id="das-bedienfenster">Das Bedienfenster</h3>
+<p>Das Bedienfenster ist eine Leiste mit großen Kacheln. Sie ist wie die Werkzeugleiste von ZoomText. Öffnen: <strong>NVDA+Strg+Umschalt+O</strong>, oder in der Schicht <strong>U</strong>. Verkleinern: dieselbe Taste noch einmal oder <strong>Escape</strong>. Mehr in Kapitel 11.</p>
+<h3 id="tipp-zum-anfang">Tipp zum Anfang</h3>
+<p>Probieren Sie diese drei Dinge:</p>
+<ol>
+<li><strong>NVDA+Umschalt+W</strong>: Lupe an.</li>
+<li><strong>NVDA+Z, dann C</strong>: nächster Farbfilter. Wiederholen, bis Ihnen ein Bild gefällt.</li>
+<li><strong>NVDA+Z, dann S</strong>: NVDA sagt den Status an.</li>
+</ol>
+<h2 id="4-die-lupen-schicht-alle-tasten">4. Die Lupen-Schicht: alle Tasten</h2>
+<p>So geht es: <strong>NVDA+Z</strong> drücken und loslassen, dann <strong>eine</strong> Taste aus den Tabellen unten.</p>
+<p><strong>Besonderheiten der Schicht:</strong></p>
+<ul>
+<li>Die Tasten, die etwas schrittweise ändern (Zoom, Verschieben, Trennlinie der Teilung), lassen die Schicht <strong>2 Sekunden</strong> offen. Dann können Sie mehrmals hintereinander drücken. Nach 2 Sekunden ohne Taste endet die Schicht mit einem tiefen Ton.</li>
+<li><strong>Escape</strong> oder noch einmal <strong>NVDA+Z</strong> verlässt die Schicht sofort. Ohne jede Taste endet sie nach 10 Sekunden von selbst.</li>
+<li>Eine <strong>unbekannte Taste</strong> gibt einen kurzen Hinweis und verlässt die Schicht. Die Taste wird nicht an das Programm weitergegeben.</li>
+<li>Drücken Sie in der Schicht einen anderen NVDA-Befehl mit der NVDA-Taste, wird die Schicht verlassen. Der Befehl wird ganz normal ausgeführt.</li>
+<li>Die Buchstaben <strong>innerhalb</strong> der Schicht sind fest. Die Einstiegstaste und die direkten Tasten können Sie ändern (siehe "Tasten selbst ändern" weiter unten).</li>
+</ul>
+<p><strong>Warum eine Schicht?</strong> Bei den meisten ist die Feststelltaste auch die NVDA-Taste. Viele Tastenkombinationen mit NVDA-Taste sind schon für NVDA selbst belegt. Die Schicht kommt NVDA nicht in die Quere, weil sie nur kurz offen ist.</p>
+<p>Eine Taste mit "Pfeiltasten" gilt für alle vier Pfeile: hoch, runter, links, rechts.</p>
+<h3 id="alle-tasten-und-ausstieg">Alle Tasten und Ausstieg</h3>
+<table>
+<thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>H oder F1</td><td>"Alle Tasten": H einmal = die wichtigsten Tasten (kurz); H gleich noch einmal = alle Tasten der Schicht.</td></tr>
+<tr><td>Escape</td><td>Die Schicht wird verlassen.</td></tr>
+</tbody>
+</table>
+<h3 id="ein-aus-und-zoom">Ein, aus und Zoom</h3>
+<table>
+<thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>Pfeil hoch oder Ziffernblock Plus</td><td>Vergrößerung erhöhen. Die Schicht bleibt 2 Sekunden offen.</td></tr>
+<tr><td>Pfeil runter oder Ziffernblock Minus</td><td>Vergrößerung verringern. Die Schicht bleibt 2 Sekunden offen.</td></tr>
+<tr><td>Eingabe oder Ziffernblock Eingabe</td><td>Zwischen Vergrößerung und 1-fach umschalten. Die Lupe merkt sich die Vergrößerung.</td></tr>
+<tr><td>Strg+Eingabe oder Strg+Ziffernblock Eingabe</td><td>Lupe an oder aus.</td></tr>
+</tbody>
+</table>
+<h3 id="ansichten-und-bildschirm">Ansichten und Bildschirm</h3>
+<table>
+<thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>Z oder V</td><td>Nächste Ansicht: Vollbild, Lupenfenster, Zeilenlupe, angedockt links, rechts, oben, unten, dann wieder Vollbild.</td></tr>
+<tr><td>T</td><td>Bildschirm teilen an oder aus: Programme aus dem Reiter "Bildschirm teilen" unvergrößert auf einer Seite (Standard rechts), Windows vergrößert auf der anderen.</td></tr>
+<tr><td>Alt+Pfeiltasten</td><td>Trennlinie der Teilung um 5 Prozent schieben. Die Schicht bleibt offen.</td></tr>
+<tr><td>Alt+Umschalt+Pfeiltasten</td><td>Trennlinie der Teilung um 1 Prozent schieben. Die Schicht bleibt offen.</td></tr>
+<tr><td>O</td><td>Übersicht an oder aus: der ganze Bildschirm mit einem Rahmen um den vergrößerten Ausschnitt.</td></tr>
+<tr><td>Umschalt+O</td><td>Lokator weiterschalten: aus, Rahmen, Block, Kreuz. Sichtbar bei angedockter Ansicht oder Teilung.</td></tr>
+<tr><td>Strg+N</td><td>Ansicht einfrieren oder wieder freigeben.</td></tr>
+<tr><td>Strg+F</td><td>Neue Einfrieransicht: einen Bereich aufziehen, er erscheint als eigener Kasten in der Lupe (siehe Kapitel 10).</td></tr>
+<tr><td>Umschalt+F</td><td>Alle Einfrieransichten aus; ein zweites Mal innerhalb von 8 Sekunden löscht die Liste.</td></tr>
+<tr><td>Umschalt+K</td><td>Kontextansicht an oder aus: zeigt Zusatzinformation (Excel-Bearbeitungsleiste, Suchfeld, Meldungstext eines Dialogs, Kommentarbereich in Word) in einem Kasten (siehe Kapitel 10).</td></tr>
+<tr><td>E</td><td>Lesezeile an oder aus.</td></tr>
+<tr><td>Umschalt+E</td><td>Lesezeile oben oder unten am Bildschirmrand (echte Leiste, die den Inhalt zur Seite schiebt).</td></tr>
+<tr><td>A</td><td>Programm im Vordergrund vergrößern: weiterschalten zwischen ja, jetzt nicht (bis NVDA neu startet) und nie.</td></tr>
+</tbody>
+</table>
+<h3 id="farben-und-schrift">Farben und Schrift</h3>
+<table>
+<thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>C</td><td>Nächster Farbfilter: normal, invertiert, grau, smart invertiert, Helligkeit invertiert.</td></tr>
+<tr><td>I</td><td>Smarte Invertierung an oder aus. Noch einmal I stellt den vorherigen Farbfilter wieder her.</td></tr>
+</tbody>
+</table>
+<h3 id="zeiger-schreibmarke-und-fokus">Zeiger, Schreibmarke und Fokus</h3>
+<table>
+<thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>P</td><td>Größe des Mauszeigers wechseln.</td></tr>
+<tr><td>Umschalt+P</td><td>Nächste Farbe des Mauszeigers.</td></tr>
+<tr><td>L</td><td>Zeiger finden: Ringe zeigen 2,5 Sekunden, wo der Mauszeiger ist.</td></tr>
+<tr><td>Umschalt+L</td><td>Dauerhaften Zeiger-Lokator weiterschalten: aus, Kreis, Kreuz, Fadenkreuz.</td></tr>
+<tr><td>R</td><td>Schreibmarke hervorheben: aus, Balken, Keile, Rahmen. Jedes Mal die nächste Art.</td></tr>
+<tr><td>F</td><td>Fokus-Rahmen an oder aus.</td></tr>
+</tbody>
+</table>
+<h3 id="bewegen-und-merken">Bewegen und Merken</h3>
+<table>
+<thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>Umschalt+Pfeiltasten</td><td>Ansicht um ein Viertel in diese Richtung schieben. Die Schicht bleibt offen. Am Rand: tiefer Ton.</td></tr>
+<tr><td>Strg+Pfeiltasten</td><td>Ansicht an diesen Bildschirmrand setzen.</td></tr>
+<tr><td>Strg+Umschalt+Pfeiltasten</td><td>Stetiges Scrollen: Die Ansicht gleitet in diese Richtung, bis etwas sie anhält.</td></tr>
+<tr><td>Pos1</td><td>Ansicht in die Bildschirmmitte.</td></tr>
+<tr><td>G</td><td>Ansicht merken (Mitte und Vergrößerung).</td></tr>
+<tr><td>Umschalt+G</td><td>Gemerkte Ansicht wiederherstellen.</td></tr>
+<tr><td>M</td><td>Maus in die Ansicht holen.</td></tr>
+<tr><td>K</td><td>Maus beim Fokus mitführen, an oder aus.</td></tr>
+</tbody>
+</table>
+<h3 id="lesen">Lesen</h3>
+<table>
+<thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>D</td><td>Mitlesen ab der Schreibmarke, mit Hervorhebung des gesprochenen Wortes. Noch einmal D beendet es.</td></tr>
+<tr><td>Umschalt+D</td><td>Mitlesen ab dem Mauszeiger.</td></tr>
+<tr><td>Q</td><td>Sprich-Werkzeug: einen Bereich des Bildschirms aufziehen und vorlesen lassen.</td></tr>
+<tr><td>Strg+T</td><td>Textansicht öffnen oder schließen (große Schrift, Prompter oder Ticker).</td></tr>
+<tr><td>Y</td><td>Zone vorlesen (die zuletzt gewählte).</td></tr>
+<tr><td>Umschalt+Y</td><td>Nächste Zone wählen und vorlesen.</td></tr>
+<tr><td>J</td><td>Zwischenablage vorlesen.</td></tr>
+</tbody>
+</table>
+<h3 id="bedienen-status-und-fehlersuche">Bedienen, Status und Fehlersuche</h3>
+<table>
+<thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>U</td><td>Bedienfenster zeigen oder verbergen.</td></tr>
+<tr><td>Umschalt+U</td><td>Einstellungen für das Programm im Vordergrund speichern (eigenes Profil).</td></tr>
+<tr><td>S</td><td>Status ansagen: Vergrößerung, Farbfilter, Glättung, Ansicht, Lesezeile.</td></tr>
+<tr><td>Umschalt+S</td><td>Messwerte ansagen: Bilder je Sekunde und Zeichenzeit.</td></tr>
+<tr><td>B oder Druck</td><td>Lupenbild speichern: als PNG-Datei im Ordner Bilder\NVZoom und in der Zwischenablage.</td></tr>
+<tr><td>Umschalt+I</td><td>Systeminfo in die Zwischenablage kopieren (für Fehlermeldungen).</td></tr>
+</tbody>
+</table>
+<h3 id="direkte-tasten-ohne-schicht">Direkte Tasten ohne Schicht</h3>
+<p>Das Wichtigste geht ohne Schicht, mit <strong>denselben Tasten wie die eingebaute NVDA-Lupe</strong> (NVDA 2026.3): Wer NVDA kennt, kennt sie schon. NVZoom schaltet die eingebaute Lupe aus, solange es läuft (zwei Lupen zugleich gehen nicht); ihre Tasten steuern dann NVZoom. Dazu kommt <strong>NVDA+Umschalt+T</strong> für "Bildschirm teilen". Alles andere erreichen Sie in der Schicht (<strong>erst NVDA+Z, loslassen, dann ein Buchstabe</strong>) oder im NVZoom-Fenster. Die alten Tasten mit NVDA+Strg+Umschalt gehen weiter.</p>
+<table>
+<thead><tr><th scope="col">Direkte Taste</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>NVDA+Umschalt+W oder NVDA+Strg+Umschalt+Z</td><td>Lupe an oder aus.</td></tr>
+<tr><td>NVDA+Umschalt+Plus oder NVDA+Strg+Umschalt+U oder NVDA+Strg+Umschalt+Ziffernblock Plus</td><td>Vergrößerung erhöhen.</td></tr>
+<tr><td>NVDA+Umschalt+Minus oder NVDA+Strg+Umschalt+J oder NVDA+Strg+Umschalt+Ziffernblock Minus</td><td>Vergrößerung verringern.</td></tr>
+<tr><td>NVDA+Umschalt+I</td><td>Farben invertieren an oder aus (smart: Fotos bleiben).</td></tr>
+<tr><td>NVDA+Umschalt+T</td><td>Bildschirm teilen an oder aus.</td></tr>
+<tr><td>NVDA+Umschalt+L</td><td>Übersicht an oder aus.</td></tr>
+<tr><td>NVDA+Alt+Pfeiltasten</td><td>Ansicht verschieben.</td></tr>
+<tr><td>NVDA+Umschalt+Alt+Pfeiltasten</td><td>Ansicht an den Bildschirmrand.</td></tr>
+<tr><td>NVDA+Strg+W oder NVDA+Strg+Umschalt+O</td><td>NVZoom-Fenster zeigen oder verbergen.</td></tr>
+<tr><td>NVDA+Z</td><td>Lupen-Schicht öffnen (danach eine einzelne Taste, H = Hilfe).</td></tr>
+</tbody>
+</table>
+<h3 id="tasten-selbst-aendern">Tasten selbst ändern</h3>
+<p>Jeder Befehl steht in NVDAs Dialog <strong>Eingaben zuweisen</strong> (NVDA-Menü &gt; Einstellungen &gt; Eingaben zuweisen…), Kategorie <strong>NVZoom</strong>. Dort ändern Sie Tasten oder vergeben neue. Das gilt auch für die Einstiegstaste NVDA+Z. Alle Befehle, die nur in der Schicht eine Taste haben (zum Beispiel Farbfilter, Glättung, Fokus-Rahmen), stehen dort <strong>ohne Standardtaste</strong>. Sie können jeden mit einer direkten Taste belegen. Die Buchstaben innerhalb der Schicht sind fest.</p>
+<p>Die Tasten von NVZoom überschreiben keine Standardtaste von NVDA. Die eingebaute Lupe von NVDA nutzt andere Tasten (NVDA+Umschalt+W, NVDA+Umschalt+Plus und Minus). NVZoom schaltet die eingebaute Lupe beim Start aus. Zwei Lupen gleichzeitig sind nicht sinnvoll.</p>
+<h2 id="5-ansichten">5. Ansichten</h2>
+<p>Eine <strong>Ansicht</strong> sagt, wie die Lupe auf dem Bildschirm liegt. Mit <strong>NVDA+Z, dann Z</strong> schalten Sie weiter. Die Reihenfolge ist immer:</p>
+<ol>
+<li>Vollbild</li>
+<li>Lupenfenster</li>
+<li>Zeilenlupe</li>
+<li>angedockt links</li>
+<li>angedockt rechts</li>
+<li>angedockt oben</li>
+<li>angedockt unten</li>
+<li>dann wieder Vollbild</li>
+</ol>
+<p>Auch die Einstellungsseite NVZoom (Gruppe Ansicht und Teilung) und das Bedienfenster (Kachel Ansicht) bieten diese Liste an.</p>
+<h3 id="vollbild">Vollbild</h3>
+<p>Die Lupe füllt den ganzen Bildschirm.</p>
+<h3 id="lupenfenster">Lupenfenster</h3>
+<p>Ein Rechteck mit dem Seitenverhältnis des Bildschirms wandert mit der Maus. Es zeigt vergrößert, was unter ihm liegt, und zwar an Ort und Stelle: Der Punkt unter der Maus liegt im Fenster an derselben Stelle wie auf dem Bildschirm. Der Rest des Bildschirms bleibt unvergrößert sichtbar und bedienbar. Klicks gehen auch durch das Lupenfenster. Ein Rahmen zeigt den Rand.</p>
+<p>Die Größe stellen Sie in Prozent des Bildschirms ein (10 bis 80, Einstellungsseite NVZoom, Gruppe Ansicht und Teilung).</p>
+<h3 id="zeilenlupe">Zeilenlupe</h3>
+<p>Ein Streifen in voller Bildschirmbreite liegt mit der Maus senkrecht und zeigt die Zeile um die Maus vergrößert. Der Rest bleibt frei. Die Höhe stellen Sie in Prozent ein (5 bis 80).</p>
+<p>Bei Lupenfenster und Zeilenlupe folgt die Lupe der Maus. Bei Fokus-Verfolgung folgt sie dem NVDA-Fokus. Das Lupenfenster springt mit, es gleitet nicht.</p>
+<h3 id="angedockt-links-rechts-oben-unten">Angedockt (links, rechts, oben, unten)</h3>
+<p>Die Lupe belegt einen Streifen am Bildschirmrand (20 bis 80 Prozent). Maximierte Fenster rücken in den Rest. So sehen Sie links das Normale und rechts die Vergrößerung.</p>
+<h3 id="teilung">Teilung</h3>
+<p>Der Bildschirm wird in zwei Hälften geteilt. Das Fenster mit dem Fokus füllt die eine Hälfte, <strong>nicht vergrößert</strong>. Die Lupe liegt auf der anderen Hälfte und zeigt, was dem Fokus, der Maus und der Schreibmarke folgt.</p>
+<p><strong>Bildschirm teilen (Apps-Seite):</strong> <strong>NVDA+Umschalt+T</strong>, Taste T in der Schicht oder die Kachel "Bildschirm teilen" schaltet die Teilung an und aus. Welche Programme links stehen, wählen Sie im NVZoom-Fenster, Reiter <strong>Bildschirm teilen</strong>. Ist dort noch kein Programm gewählt, nimmt NVZoom das Programm, das gerade vorn ist (zum Beispiel die Kamera), und merkt es dauerhaft als "links, immer"; ist keines vorn, das dafür taugt, sagt NVZoom das und öffnet den Reiter. Der Knopf <strong>Programm: rechts/links</strong> im Reiter stellt das Programm auf die andere Seite. Stellen Sie ein Programm auf "links", geht das Teilen von selbst an; ist ein Fenster des Programms offen, teilt NVZoom den Bildschirm sofort. Von Hand eingeschaltet bleibt die Teilung, auch wenn das Programm gerade nicht offen ist. Standardmäßig ist <strong>rechts</strong> die <strong>Apps-Seite</strong> (für Tafelbildkameras): Dort liegt die App unvergrößert und direkt bedienbar, <strong>bildschirmhoch, ohne Titelleiste und über der Taskleiste</strong>. Links liegt das ganze übrige Windows, und die Lupe zeigt es vergrößert - wie auf einem zweiten Bildschirm - samt Taskleiste mit Start und Programmen: NVZoom stellt die Symbole der Taskleiste dafür vorübergehend nach links und danach wieder zurück (auch nach einem Absturz von NVDA). Maximierte Fenster füllen nur die Seite der Lupe; ein Fenster, das in die Apps-Seite ragt, rückt zur Lupe hin. Fährt die Maus auf die Apps-Seite, bleibt die Lupe, wo sie war. <strong>Anfasser:</strong> An der Trennlinie sitzt ein breiter Knopf mit drei Rillen, in der Mitte der Bildschirmhöhe (auch mit dem Finger zu greifen). Ziehen Sie ihn mit der Maus, folgen beide Seiten; beim Loslassen sagt NVZoom die Breiten an. Bei 25, 33, 50, 67 und 75 Prozent rastet er ein (mit gehaltener Umschalttaste nicht). Schieben Sie ihn ganz an den Rand, ist das Programm <strong>weggeschoben</strong>: die Lupe füllt wieder den ganzen Bildschirm, und am Rand bleibt eine schmale <strong>Lasche</strong>. Das Programm läuft hinter dem vorderen Fenster weiter und verdeckt nichts. Ein Klick auf die Lasche holt das Programm mit der letzten Breite zurück. Schließen Sie das Programm, verschwindet die Lasche. Die Tasten Alt+Pfeile (Schicht) gehen weiter.</p>
+<p>Schließen Sie die App, endet die Teilung nach einer Sekunde, und alle Fenster kommen an ihren Platz zurück.</p>
+<ul>
+<li><strong>Welche Apps:</strong> im NVZoom-Fenster, Reiter <strong>Bildschirm teilen</strong> (siehe "Apps ausnehmen"), oder mit Taste A in der Schicht (die App im Vordergrund).</li>
+<li><strong>Breite:</strong> Alt+Pfeiltasten in der Schicht verschieben die Linie zwischen Apps-Seite und Lupe. NVZoom merkt sich die Breite für jede App.</li>
+<li>Haben Sie die Teilung selbst eingeschaltet (Taste T), gilt Ihre, und die Apps-Seite endet.</li>
+</ul>
+<ul>
+<li><strong>T</strong> in der Schicht (wie NVDA+Umschalt+T) schaltet "Bildschirm teilen" an oder aus. Die Seite einer Teilung ohne Programme (Lupe oben, rechts, unten, links) stellen Sie auf der Einstellungsseite NVZoom ein.</li>
+<li><strong>Alt+Pfeiltasten</strong> in der Schicht schieben die Trennlinie um 5 Prozent, <strong>Alt+Umschalt+Pfeiltasten</strong> um 1 Prozent. NVDA sagt zum Beispiel "Lupe 55 Prozent". Ein Pfeil in Richtung der Lupe macht die Lupe kleiner.</li>
+<li>Die Trennlinie lässt sich auch mit der Maus ziehen. Die Fenster rücken erst beim Loslassen nach.</li>
+<li>Die Kachel "Bildschirm teilen" im NVZoom-Fenster schaltet ebenso; die Seite wählen Sie auf der Einstellungsseite NVZoom (Gruppe Ansicht und Teilung: "Teilung" und "Anteil der Lupe bei Teilung", 20 bis 80 Prozent). Teilung und Anteil bleiben nach einem Neustart von NVDA erhalten.</li>
+</ul>
+<p>Wie es mit den Fenstern geht:</p>
+<ul>
+<li>Das Fenster mit dem Fokus füllt die freie Hälfte. Seine alte Lage merkt sich NVZoom nur im Arbeitsspeicher. Wenn Sie die Teilung ausschalten, kehrt das Fenster dorthin zurück, aber nur, wenn es noch dort liegt, wo NVZoom es hingesetzt hat.</li>
+<li>NVZoom fasst nicht an: NVDA- und NVZoom-Fenster, maximierte Fenster (der Explorer rückt sie selbst), Vollbild (die Teilung pausiert), Menüs, Tooltips und ausgenommene Programme.</li>
+<li>Dialoge behalten ihre Größe und werden nur in die freie Hälfte geschoben.</li>
+<li>Lässt sich ein Fenster nicht anpassen (feste Größe, Mindestgröße, Programm mit Administratorrechten), sagt NVDA einmal "Dieses Fenster lässt sich nicht anpassen".</li>
+<li>Manche Programme öffnen ihre Menüleiste, wenn Sie Alt loslassen. Das kann bei Alt+Pfeiltasten in der Schicht passieren.</li>
+<li>Die Ansicht, die Sie mit Z gewählt haben, bleibt gespeichert und gilt wieder, wenn die Teilung aus ist.</li>
+</ul>
+<h3 id="lokator">Lokator</h3>
+<p>Bei angedockter Ansicht und bei der Teilung markiert der <strong>Lokator</strong> in der <strong>nicht vergrößerten</strong> Hälfte, welcher Bereich gerade vergrößert ist. Er bewegt sich mit der Lupe.</p>
+<ul>
+<li><strong>Umschalt+O</strong> in der Schicht schaltet weiter: aus, Rahmen, Block (halbdurchsichtig gefüllt), Kreuz. Ist die Ansicht nicht angedockt, schaltet die Taste trotzdem um und sagt dazu, dass er nur bei angedockter Ansicht oder Teilung sichtbar ist.</li>
+<li>Einstellungsseite NVZoom, Gruppe Ansicht und Teilung: "Lokator" (Standard Rahmen). Das Feld ist nur bedienbar, wenn eine angedockte Ansicht oder die Teilung gewählt ist. Die Farbe ist die <strong>Markierungsfarbe</strong> (siehe Kapitel 7); der Lokator blinkt nicht.</li>
+<li>Im Bedienfenster gibt es die Kachel "Lokator" im Reiter Lupe.</li>
+</ul>
+<h3 id="uebersicht">Übersicht</h3>
+<p><strong>O</strong> in der Schicht schaltet die Übersicht an oder aus. Sie sehen den ganzen Bildschirm 1-fach mit einem Rahmen um den Ausschnitt, den die Lupe zeigen würde. Der Rahmen folgt der Maus. Beim Ausschalten springt die Lupe an den Ort des Rahmens mit gleicher Vergrößerung.</p>
+<h3 id="einfrieren">Einfrieren</h3>
+<p><strong>Strg+N</strong> in der Schicht friert die Ansicht ein. Der Ausschnitt bleibt stehen. Maus und Fokus werden nicht mehr verfolgt. Das Bild darin bleibt aber live. Noch einmal Strg+N gibt die Ansicht wieder frei. Die Kachel "Einfrieren" liegt im Reiter Werkzeuge.</p>
+<p>(Etwas anderes sind die Einfrieransichten, siehe Kapitel 10.)</p>
+<h3 id="apps-ausnehmen">Apps ausnehmen</h3>
+<p>Ein Programm, das nicht vergrößert wird, bleibt unvergrößert und direkt bedienbar. Das hilft zum Beispiel bei der Anzeige einer Dokumentenkamera. Jedes Programm hat einen von drei Zuständen:</p>
+<ul>
+<li><strong>vergrößert</strong>: wird vergrößert (so ist es am Anfang).</li>
+<li><strong>links, nur jetzt</strong>: wird nicht vergrößert und steht beim Teilen links, bis NVDA neu startet. Nichts davon wird gespeichert.</li>
+<li><strong>links, immer</strong>: wird dauerhaft nicht vergrößert und steht beim Teilen links.</li>
+</ul>
+<p>Am einfachsten geht es im NVZoom-Fenster, Reiter <strong>Bildschirm teilen</strong>. Ein Satz oben erklärt die Liste. Dort stehen alle offenen Programme, darunter Programme, die "links, immer" haben oder eigene Einstellungen, auch wenn sie gerade nicht offen sind. Wählen Sie ein Programm mit den Pfeiltasten. <strong>Leertaste</strong> oder <strong>Eingabe</strong> schaltet weiter: vergrößert, links nur jetzt, links immer, vergrößert. Mit der Maus klicken Sie auf das Feld rechts in der Zeile oder auf den Knopf <strong>Platz</strong> darunter. Der Knopf <strong>Bildschirm teilen</strong> schaltet die Teilung an und aus. Ein Stern ★ in der Zeile zeigt, dass das Programm eigene Einstellungen hat; sie schalten Sie mit der Kachel <strong>Eigene Einstellungen</strong> im Reiter Werkzeuge (siehe Kapitel 12).</p>
+<p>Mit <strong>A</strong> in der Schicht schalten Sie das Programm im Vordergrund genauso eine Stufe weiter. NVDA sagt zum Beispiel "winword: links, nur jetzt". Änderungen gelten sofort. Es können höchstens 16 Programme zugleich nicht vergrößert werden.</p>
+<h2 id="6-farben-und-schrift">6. Farben und Schrift</h2>
+<h3 id="farbfilter">Farbfilter</h3>
+<p>Taste <strong>C</strong> in der Schicht wechselt den Farbfilter. Es gibt fünf:</p>
+<table>
+<thead><tr><th scope="col">Filter</th><th scope="col">Wirkung</th></tr></thead>
+<tbody>
+<tr><td>normal</td><td>Die Farben bleiben, wie sie sind.</td></tr>
+<tr><td>invertiert</td><td>Alle Farben werden umgekehrt. Weiß wird Schwarz.</td></tr>
+<tr><td>grau</td><td>Alles wird in Graustufen gezeigt.</td></tr>
+<tr><td>smart invertiert</td><td>Text und Oberflächen werden invertiert. Fotos und Bilder bleiben, wie sie sind.</td></tr>
+<tr><td>Helligkeit invertiert</td><td>Nur die Helligkeit wird gespiegelt, der Farbton bleibt. Weiß wird Schwarz, aber Rot bleibt rötlich und Blau bläulich.</td></tr>
+</tbody>
+</table>
+<p><strong>Smart invertiert.</strong> Die Lupe schaut sich die Umgebung jeder Stelle an. Besteht sie fast nur aus zwei Farben (Schrift und Grund) oder aus einer ruhigen Fläche, ist es Text oder Oberfläche und wird invertiert. Verteilen sich die Farben über viele Töne (Verläufe, Fotos), ist es ein Bild und bleibt unverändert. Am Rand eines Bildes gibt es einen weichen Übergang von wenigen Pixeln. Ein ganz glatter Verlauf ohne jedes Rauschen sieht für die Lupe wie ein Bild aus.</p>
+<p>Die Taste <strong>I</strong> schaltet die smarte Invertierung ein. Noch einmal I stellt den Farbfilter wieder her, den Sie vorher hatten.</p>
+<p><strong>Helligkeit invertiert</strong> ist gut für Leser, die helle Seiten dunkel haben möchten, ohne dass die Farben ins Gegenteil kippen. Der Filter gilt in allen Glättungen und auch auf alter Grafikkarte.</p>
+<h3 id="helligkeit-kontrast-saettigung-und-toenung">Helligkeit, Kontrast, Sättigung und Tönung</h3>
+<p>Diese vier Einstellungen wirken <strong>nach</strong> dem Farbfilter. Helligkeit und Kontrast stehen auf der Einstellungsseite NVZoom (Gruppe "Vergrößerung und Farben"). <strong>Alle vier</strong> stehen im Bedienfenster (Reiter Farben); Sättigung und Tönung gibt es nur dort.</p>
+<table>
+<thead><tr><th scope="col">Einstellung</th><th scope="col">Auswahl</th></tr></thead>
+<tbody>
+<tr><td>Helligkeit</td><td>-50 % bis +50 % in Schritten von 10. Null heißt unverändert.</td></tr>
+<tr><td>Kontrast</td><td>-50 % bis +50 %. -50 % ist halb so viel Kontrast, +50 % doppelt so viel.</td></tr>
+<tr><td>Sättigung</td><td>-50 % bis +50 %. -50 % ist ganz grau, +50 % doppelt so kräftig.</td></tr>
+<tr><td>Tönung</td><td>aus, Sepia, Blau, Gelb, Grün, Rot. Färbt den Grund der ganzen Ansicht leicht ein.</td></tr>
+</tbody>
+</table>
+<h3 id="glaettung">Glättung</h3>
+<p>Wenn die Lupe ein Bild vergrößert, werden aus jedem Bildpunkt viele. Die Glättung bestimmt, wie die Lücken dazwischen gefüllt werden. Das ist keine Entscheidung, die Sie treffen müssen: NVZoom zeichnet immer <strong>Scharf</strong>, und das passt für Schrift und fast alles andere. Nur wer es genau wissen will, stellt die Glättung auf der Einstellungsseite <strong>NVZoom: Erweitert</strong> (Gruppe <strong>Für Fachleute</strong>) um:</p>
+<table>
+<thead><tr><th scope="col">Glättung</th><th scope="col">Wirkung</th></tr></thead>
+<tbody>
+<tr><td>Pixel (eckig)</td><td>Jeder Bildpunkt wird ein großes Quadrat. Treppenstufen an schrägen Kanten, aber nichts verschwimmt.</td></tr>
+<tr><td>Weich</td><td>Sanfte Übergänge zwischen den Bildpunkten. Gut für Fotos; Schrift wirkt etwas unscharf.</td></tr>
+<tr><td>Scharf (empfohlen)</td><td>Erkennt Kanten zwischen zwei Farben (z. B. Schrift auf Papier) und zeichnet sie glatt <strong>und</strong> scharf. Fotos werden weich gezeichnet. Das ist die Standardeinstellung.</td></tr>
+</tbody>
+</table>
+<p>Ist der Rechner zu langsam, regelt die Lupe die Qualität selbst und unsichtbar nach, ohne Ansage und ohne Schild. Die Lupe läuft dabei immer weiter. Die Messwerte (NVDA+Z, dann Umschalt+S) nennen nur Zahlen.</p>
+<p><strong>ClearType-Farbsäume</strong> werden immer entfernt, dafür gibt es kein Kästchen mehr. ClearType ist Windows' Verfahren, Schrift mit bunten Randpixeln glatter zu zeigen. Bei starker Vergrößerung sieht man diese bunten Ränder. NVZoom entfernt sie.</p>
+<h2 id="7-zeiger-schreibmarke-und-fokus">7. Zeiger, Schreibmarke und Fokus</h2>
+<h3 id="mauszeiger">Mauszeiger</h3>
+<p>Die Lupe zeichnet einen eigenen, großen Mauszeiger.</p>
+<ul>
+<li><strong>Größe:</strong> Taste <strong>P</strong> in der Schicht. Die Stufen sind 1-fach, 1,5-fach, 2-fach und "Eigener Zeiger aus". Bei der letzten zeigt die Lupe keinen eigenen Zeiger.</li>
+<li><strong>Farbe:</strong> <strong>Umschalt+P</strong>. Die Farben sind Standard (weiß mit schwarzem Rand, wie Windows), Invertiert, Gelb, Grün, Rot, Magenta und Cyan. Die Farben sind einfarbig bis zum Rand, wie bei ZoomText: ein heller Rand störte auf hellem, ein dunkler auf dunklem Grund. <strong>Invertiert</strong> wird je Bildpunkt weiß über dunklem und schwarz über hellem Grund - so bleibt der Zeiger überall gut zu sehen.</li>
+</ul>
+<h3 id="zeiger-finden-kurz">Zeiger finden (kurz)</h3>
+<p>Taste <strong>L</strong> in der Schicht: Für 2,5 Sekunden zeigen schrumpfende Ringe, wo der Mauszeiger ist. Die Ringe haben einen dunklen Saum und sind auf hellem und dunklem Grund zu sehen.</p>
+<h3 id="zeiger-lokator-dauerhaft">Zeiger-Lokator (dauerhaft)</h3>
+<p>Der Zeiger-Lokator zeichnet <strong>dauerhaft</strong> eine Markierung um die Spitze des Mauszeigers, damit Sie ihn nie aus den Augen verlieren. Anders als "Zeiger finden" bleibt er stehen. Die Linie hat einen dunklen und einen hellen Saum. Bei Kreuz und Fadenkreuz bleibt um die Zeigerspitze eine kleine Lücke frei.</p>
+<p>Taste <strong>Umschalt+L</strong> in der Schicht schaltet weiter: aus, Kreis, Kreuz, Fadenkreuz, aus. NVDA sagt zum Beispiel "Zeiger-Lokator: Kreis, mittel, immer".</p>
+<table>
+<thead><tr><th scope="col">Art</th><th scope="col">Aussehen</th></tr></thead>
+<tbody>
+<tr><td>Kreis</td><td>Ein Ring um den Zeiger.</td></tr>
+<tr><td>Kreuz</td><td>Eine waagrechte und eine senkrechte Linie über das ganze vergrößerte Bild.</td></tr>
+<tr><td>Fadenkreuz</td><td>Ein kurzes Kreuz mit vier Armen.</td></tr>
+</tbody>
+</table>
+<p>Auf den Einstellungsseiten (NVZoom, Gruppe "Mauszeiger und Markierungen": die Art; NVZoom: Erweitert, Gruppe "Zeiger-Lokator": die Bedingung):</p>
+<ul>
+<li>"Zeiger-Lokator": die Art. Standard aus.</li>
+<li><strong>Farbe und Größe</strong> sind keine Felder mehr: Der Zeiger-Lokator hat die <strong>Farbe des Mauszeigers</strong> (Füllfarbe der Zeigerfarbe; bei "Standard Weiß/Schwarz" Gelb) und wird <strong>mit dem Zeiger größer</strong> (mittel bei 1-fach, groß bei 1,5- und 2-fach).</li>
+<li>"Zeiger-Lokator zeigen": immer, oder nur bei Mausbewegung. Bei der zweiten Wahl blendet er nach etwa anderthalb Sekunden Ruhe weich aus und kommt mit der nächsten Bewegung zurück. Das Feld ist nur bedienbar, wenn der Zeiger-Lokator an ist.</li>
+</ul>
+<p>Die Farbfilter färben den Zeiger-Lokator nicht um. Er liegt unter dem eigenen Mauszeiger der Lupe und über dem Bild, der Schreibmarke und dem Fokus-Rahmen. Im Bedienfenster gibt es dafür noch keine Kachel.</p>
+<h3 id="schreibmarke">Schreibmarke</h3>
+<p>Die Schreibmarke ist der blinkende Strich im Text. Taste <strong>R</strong> in der Schicht schaltet die Hervorhebung weiter:</p>
+<table>
+<thead><tr><th scope="col">Art</th><th scope="col">Aussehen</th></tr></thead>
+<tbody>
+<tr><td>aus</td><td>Keine Hervorhebung.</td></tr>
+<tr><td>Balken</td><td>Eine kräftige senkrechte Linie.</td></tr>
+<tr><td>Keile</td><td>Dreiecke oben und unten.</td></tr>
+<tr><td>Rahmen</td><td>Ein Rahmen um die Stelle.</td></tr>
+</tbody>
+</table>
+<p>Auf der Einstellungsseite NVZoom (Gruppe "Mauszeiger und Markierungen") wählen Sie die Art. <strong>Farbe und Stärke</strong> sind die gemeinsame Markierungsfarbe und Markierungsstärke (siehe unten). Die Schreibmarke gibt es nur in Textfeldern (Dokument, Eingabefeld), nicht bei Schaltern und Listen.</p>
+<p>Die Farbfilter färben die Hervorhebung nicht um.</p>
+<h3 id="fokus-rahmen">Fokus-Rahmen</h3>
+<p>Der Fokus-Rahmen liegt um das Element, das gerade den Fokus hat. Taste <strong>F</strong> in der Schicht schaltet ihn an oder aus. Standard: an.</p>
+<p>Auf der Einstellungsseite NVZoom (Gruppe "Mauszeiger und Markierungen") wählen Sie im Feld <strong>Fokus-Rahmen</strong> zwischen <strong>aus</strong> und den drei Arten (wie bei ZoomText "Fokus-Verbesserung"): <strong>Rahmen</strong> (Standard, farbiger Rahmen außen um das Objekt), <strong>Block</strong> (halbdurchsichtige Fläche in der Markierungsfarbe über dem Objekt, die Schrift bleibt lesbar) oder <strong>Unterstrich</strong> (Balken in Markierungsfarbe und -stärke direkt unter dem Objekt). Elemente, die mehr als 70 Prozent des Bildschirms füllen (ein ganzes Dokument oder Fenster), bekommen keinen Rahmen.</p>
+<h3 id="markierungsfarbe-und-markierungsstaerke">Markierungsfarbe und Markierungsstärke</h3>
+<p>Schreibmarke, Fokus-Rahmen, Lokator und Mitlesen haben <strong>eine gemeinsame Farbe</strong>, damit Sie nur einmal eine gut sichtbare Farbe wählen. Auf der Einstellungsseite NVZoom (Gruppe "Mauszeiger und Markierungen"):</p>
+<ul>
+<li><strong>Markierungsfarbe:</strong> Magenta (Standard), Orange, Rot, Grün, Gelb oder Cyan.</li>
+<li><strong>Markierungsstärke:</strong> dünn, mittel (Standard), dick oder sehr dick. Sie gilt für die Schreibmarke und für die Linie von Fokus-Rahmen und Unterstrich (und für die Linie der Mitlesen-Marke, wenn sie ein Rahmen ist).</li>
+<li><strong>Rahmendicke:</strong> auf der Einstellungsseite NVZoom in der Gruppe "Rahmen" (am Ende der Seite) und als Kachel <strong>Rahmendicke</strong> im Reiter Zeiger des NVZoom-Fensters. "automatisch" (Standard) nimmt die Dicke aus der Markierungsstärke (2, 4, 8 oder 12 Pixel); sonst stellen Sie 1 bis 16 Pixel in feinen Schritten ein (ein Klick auf die Kachel macht den Rahmen eine Stufe dicker, die Liste wählt direkt). Die Dicke gilt für Fokus-Rahmen, Unterstrich, die Mitlesen-Marke als Rahmen und den Rahmen der Einfrieransicht - und, wenn Sie in NVDA unter Einstellungen &gt; Sehhilfen die <strong>Visuelle Hervorhebung</strong> eingeschaltet haben, auch für deren Rahmen (Fokus, Navigator, Lesemodus). Bei "automatisch" bleibt NVDAs eigene Dicke unverändert.</li>
+</ul>
+<p>Der Zeiger-Lokator folgt dagegen der <strong>Zeigerfarbe</strong>. Die Markierungen sind immer zu sehen (die frühere Wahl "nur bei Bewegung" und "nur in Ruhe" gibt es nicht mehr). <strong>Wer die Einstellungen vom alten Stand hat:</strong> Beim ersten Start nach dem Update übernimmt NVZoom Farbe und Stärke des alten Fokus-Rahmens als Markierungsfarbe und -stärke.</p>
+<h3 id="lesezeile">Lesezeile</h3>
+<p>Die Lesezeile ist ein Streifen mit einer klaren, großen Zeile: der Text an der Schreibmarke, sonst Name und Art des Elements mit dem Fokus. Sie hilft besonders im Browser, wo der Pixeltext schlecht ist. In ZoomText heißt das Live-Textansicht.</p>
+<p>Taste <strong>E</strong> in der Schicht schaltet sie an oder aus. Auf der Einstellungsseite NVZoom: Lesen (Gruppe "Lesezeile") stellen Sie ein: Höhe in Prozent des Bildschirms (5 bis 50), Farbpaar und Schriftart (Segoe UI, Verdana, Arial, Tahoma, Atkinson Hyperlegible) und die Kante: unten oder oben.</p>
+<p><strong>Die Lesezeile ist eine echte Leiste am Bildschirmrand.</strong> Im <strong>Vollbild</strong> liegt sie ganz am Rand, auch unter der Taskleiste: Das ganze Windows-Bild samt Taskleiste steht im Lupenbild oberhalb der Leiste. Fahren Sie mit der Maus nach unten, erscheint die Taskleiste direkt über der Leiste, und Klicks darauf funktionieren wie immer. Bei 1-facher Vergrößerung passt das Bild nicht ganz über die Leiste und läuft mit der Maus mit. Bei <strong>angedockter Ansicht und Teilung</strong> sehen Sie daneben den echten Bildschirm; darum bleibt die Taskleiste dort sichtbar an ihrem Rand, und die Leiste sitzt darüber, Windows hält ihr den Platz frei. <strong>Umschalt+E</strong> in der Schicht wechselt zwischen unten und oben. Steht die Teilung oben, sitzt die Leiste unten, und umgekehrt (zwei Leisten an derselben Kante würden sich um den Platz streiten); die Ansage sagt es. Bei Lupenfenster und Zeilenlupe gibt es keine Leiste: dort liegt die Zeile wie früher unten über dem Bild.</p>
+<h2 id="8-verfolgung-und-bewegen">8. Verfolgung und Bewegen</h2>
+<h3 id="wem-die-lupe-folgt">Wem die Lupe folgt</h3>
+<p>Die Lupe folgt dem NVDA-Fokus, der Schreibmarke und der Maus. In der Ansicht Lupenfenster und Zeilenlupe folgt sie der Maus.</p>
+<p><strong>Lupe folgt.</strong> Auf der Einstellungsseite NVZoom: Erweitert (Gruppe "Verfolgung und Maus") wählen Sie, wem die Lupe beim Fokus folgt:</p>
+<ul>
+<li><strong>allem</strong> (Standard): Menüs, Steuerelemente (zum Beispiel Schaltflächen) und Text (editierbare Felder und Dokumente).</li>
+<li><strong>Text und Maus:</strong> Die Ansicht folgt nur dem Text und der Maus; bei Menüs und Schaltflächen bleibt sie stehen.</li>
+<li><strong>nur der Maus:</strong> Fokus und Schreibmarke bewegen die Ansicht nicht.</li>
+</ul>
+<p><strong>Meldungen und Tooltips.</strong> Erscheint eine Meldung (zum Beispiel eine Benachrichtigung) oder ein Tooltip (die kleine Hilfeblase) außerhalb der Ansicht, gleitet die Ansicht kurz dorthin und danach zurück. Das geschieht nur, wenn Sie inzwischen nichts bewegt haben (Maus, Fokus, Ansicht).</p>
+<ul>
+<li>"Kurz zu Meldungen und Tooltips springen": ein Kästchen für beides, Standard an.</li>
+<li>Die <strong>Dauer</strong> richtet sich nach der Länge des Meldungstextes: 2 Sekunden, bei langen Texten bis zu 6.</li>
+<li>Zu große Objekte (mehr als 40 Prozent des Bildschirms) gelten nicht als Meldung.</li>
+</ul>
+<h3 id="ausrichtung">Ausrichtung</h3>
+<p>Die Einstellung "Ausrichtung bei Maus, Fokus und Schreibmarke" bestimmt, wie die Ansicht der Maus, dem Fokus oder der Schreibmarke folgt. "Zentriert" (Standard) hält den Mauszeiger in der Mitte; den Bildschirmrand sieht man dann schon, wenn der Zeiger eine halbe Ansicht davor steht. Ein kleines Zittern der Maus (bis etwa 6 Pixel) lässt die Lupe beim Fokus.</p>
+<ul>
+<li><strong>zentriert</strong> (Standard): Der Fokus oder die Schreibmarke wandert immer in die Mitte der Ansicht.</li>
+<li><strong>innerhalb der Kante:</strong> Die Ansicht bleibt stehen, solange der Punkt im Ausschnitt abzüglich eines Randes liegt. Kommt er an den Rand, wandert die Ansicht gerade so weit, dass er wieder innerhalb liegt. Das ruhige Bild hilft beim Tippen und Lesen.</li>
+</ul>
+<p>Der Rand ist einstellbar: 5 bis 45 Prozent der Ansicht, Standard 15. Ein Objekt, das größer ist als die Ansicht, zeigt seinen Anfang.</p>
+<h3 id="maus-mitfuehren-und-maus-holen">Maus mitführen und Maus holen</h3>
+<ul>
+<li><strong>K</strong> in der Schicht: Die Maus folgt dem Fokus. Dann treffen Klicks das, was die Lupe zeigt. Ist "Maus mitführen" an und die Ausrichtung "innerhalb der Kante", folgt die Maus nur, wenn die Ansicht sich bewegt.</li>
+<li><strong>M</strong> in der Schicht: Holt den Mauszeiger in die Ansicht.</li>
+</ul>
+<h3 id="sanftes-gleiten">Sanftes Gleiten</h3>
+<p>Die Ansicht kann weich zum neuen Ort gleiten, statt zu springen. Einstellungsseite NVZoom: Erweitert, Gruppe "Zoomschritte, Ausrichtung und Scrollen", "Sanftes Gleiten": aus, schnell (100 ms), mittel (150 ms, Standard), langsam (250 ms).</p>
+<h3 id="verschieben-und-springen">Verschieben und Springen</h3>
+<ul>
+<li><strong>Umschalt+Pfeiltasten</strong> in der Schicht: Die Ansicht rückt um ein Viertel in diese Richtung. Die Schicht bleibt 2 Sekunden offen. Am Rand ertönt ein tiefer Ton.</li>
+<li><strong>Strg+Pfeiltasten</strong>: Die Ansicht springt an diesen Bildschirmrand.</li>
+</ul>
+<p>Nach dem Verschieben holt die nächste Mausbewegung oder Fokusänderung die Verfolgung zurück.</p>
+<h3 id="stetiges-scrollen">Stetiges Scrollen</h3>
+<p><strong>Strg+Umschalt+Pfeiltasten</strong> in der Schicht: Die Ansicht gleitet in die Richtung, bis etwas sie anhält. Die Schicht schließt sich dabei.</p>
+<ul>
+<li><strong>Plus</strong> und <strong>Minus</strong> (auch Ziffernblock) ändern das Tempo. Es gibt 5 Stufen: 150, 300, 600, 1200 und 2400 Bildschirmpixel je Sekunde. Standard ist Stufe 3. NVDA sagt zum Beispiel "Tempo 4 von 5". Das Tempo steht auch auf der Einstellungsseite NVZoom: Erweitert.</li>
+<li><strong>Strg+Umschalt+anderer Pfeil</strong> ändert die Richtung.</li>
+<li><strong>Escape</strong>, <strong>jede andere Taste</strong> (sie wirkt dann ganz normal), <strong>Mausbewegung</strong> oder ein <strong>Fokuswechsel</strong> halten an. Am Bildschirmrand ertönt ein tiefer Ton, und das Scrollen hält an.</li>
+</ul>
+<h3 id="mitte-und-ansicht-merken">Mitte und Ansicht merken</h3>
+<ul>
+<li><strong>Pos1</strong> in der Schicht setzt die Ansicht in die Mitte des Bildschirms.</li>
+<li><strong>G</strong> merkt Mitte und Vergrößerung. Die Merkung gilt nur, bis NVDA beendet wird.</li>
+<li><strong>Umschalt+G</strong> stellt die gemerkte Ansicht wieder her.</li>
+</ul>
+<h3 id="zoomschritte">Zoomschritte</h3>
+<p>Die Einstellung "Zoomschritte der Tasten" gilt für die Schicht, die direkten Tasten und die Knöpfe Plus und Minus im Bedienfenster.</p>
+<table>
+<thead><tr><th scope="col">Auswahl</th><th scope="col">Stufen</th></tr></thead>
+<tbody>
+<tr><td>fein (Standard)</td><td>1, 1,25, 1,5, 1,75, 2, 2,5, 3, 3,5, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64</td></tr>
+<tr><td>grob</td><td>Ganze Zahlen von 1 bis 16, dann 20, 24, 32, 48, 64.</td></tr>
+<tr><td>stufenlos</td><td>Mal oder geteilt durch 1,25.</td></tr>
+</tbody>
+</table>
+<p>Steht der Zoom zwischen zwei Stufen, springt die Taste zur nächsten Stufe. An den Enden (1 und 64) ertönt ein tiefer Ton.</p>
+<h3 id="zoom-mit-dem-mausrad">Zoom mit dem Mausrad</h3>
+<p>Auf der Einstellungsseite NVZoom (Gruppe "Ansicht und Teilung") gibt es die Wahl "Zoom mit Mausrad":</p>
+<table>
+<thead><tr><th scope="col">Auswahl</th><th scope="col">Wirkung</th></tr></thead>
+<tbody>
+<tr><td>aus (Standard)</td><td>Das Mausrad bleibt unverändert. Sicher für alle, die Strg+Mausrad in Browsern nutzen.</td></tr>
+<tr><td>Strg + Mausrad</td><td>Strg halten und drehen. Vom Benutzer weg heißt näher heran, zum Benutzer heißt weiter weg.</td></tr>
+<tr><td>Strg + Alt + Mausrad</td><td>Dasselbe mit Strg und Alt.</td></tr>
+<tr><td>Strg + Umschalt + Mausrad</td><td>Dasselbe mit Strg und Umschalt.</td></tr>
+</tbody>
+</table>
+<p>Es zählen <strong>genau</strong> die gewählten Tasten. Bei "Strg + Mausrad" zoomt Strg+Alt+Rad nicht, sondern geht an das Programm. Der neue Zoom wird angesagt (bei schnellem Drehen nur der Endwert). Das Mausrad wirkt nur, solange die Lupe an ist.</p>
+<h2 id="9-lesen">9. Lesen</h2>
+<p>Dieses Kapitel hat vier Teile: Mitlesen, Sprich-Werkzeug, Textansicht (mit Zonen) und Zwischenablage. Die Lesetasten liegen in der Schicht. Im Bedienfenster liegen sie im Reiter <strong>Lesen</strong>.</p>
+<p>Alle Lesewerkzeuge benutzen dieselbe Mechanik wie das Mitlesen: NVDA spricht Wort für Wort, und die Lupe hebt das gesprochene Wort hervor. Die Stimme, das Tempo und die Lautstärke bestimmt NVDA.</p>
+<h3 id="mitlesen-mit-wort-hervorhebung">Mitlesen mit Wort-Hervorhebung</h3>
+<p>NVDA liest, und die Lupe zeigt dazu <strong>das gerade gesprochene Wort</strong>. Die Ansicht folgt dem Wort. Das ist wie AppReader und "Sprich und hervorheben" in ZoomText.</p>
+<table>
+<thead><tr><th scope="col">Taste (erst NVDA+Z)</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>D</td><td>Mitlesen ab der Schreibmarke. Im Browser ab dem Cursor im Lesemodus, sonst ab dem Fokus.</td></tr>
+<tr><td>Umschalt+D</td><td>Mitlesen ab dem Mauszeiger. In Programmen mit Textfeldern ab dem Wort unter der Maus, im Browser ab dem Anfang des Absatzes oder Links unter der Maus.</td></tr>
+<tr><td>D oder Umschalt+D noch einmal</td><td>Mitlesen beenden.</td></tr>
+</tbody>
+</table>
+<p><strong>Wann es aufhört:</strong> bei Escape, Strg oder jeder anderen Taste, bei einem Fokuswechsel (anderes Fenster, anderes Feld) oder am Ende des Textes. Umschalt hält NVDAs Sprache an wie immer. Die Marke bleibt dann stehen.</p>
+<p><strong>Die Ansicht folgt dem Wort, ohne zu zittern.</strong> Sie bewegt sich nur, wenn das Wort in die äußeren 12 Prozent der Ansicht kommt oder ganz draußen liegt.</p>
+<p><strong>Einstellungen</strong> (Einstellungsseite NVZoom: Lesen, Gruppe "Mitlesen"):</p>
+<table>
+<thead><tr><th scope="col">Einstellung</th><th scope="col">Auswahl</th><th scope="col">Standard</th></tr></thead>
+<tbody>
+<tr><td>Form der Hervorhebung</td><td>Block (halbdurchsichtig), Unterstrich, Rahmen</td><td>Block</td></tr>
+<tr><td>Farbe der Hervorhebung</td><td>die Markierungsfarbe (Kapitel 7)</td><td>Magenta</td></tr>
+<tr><td>Deckkraft</td><td>fest 40 Prozent (wirkt beim Block)</td><td>40</td></tr>
+<tr><td>Einheit der Hervorhebung</td><td>Wort, Zeile, Satz</td><td>Wort</td></tr>
+</tbody>
+</table>
+<p><strong>Grenzen:</strong></p>
+<ul>
+<li>Programme ohne Text-Zugriff (Bilder, manche Spiele, einfache Schaltflächen): NVZoom sagt "Hier kann NVZoom nicht mitlesen" und liest bei D mit NVDAs normalem "Alles lesen" weiter.</li>
+<li>Stimmen, die keine Wörter melden: NVZoom sagt es an und hebt nur Zeilen hervor.</li>
+<li>Liefert das Programm für ein Wort kein Rechteck (manche Browser-Seiten), zeigt NVZoom ersatzweise die Zeile oder das ganze Objekt.</li>
+<li>Ist die Lupe aus, liest NVZoom trotzdem mit, aber ohne Marke.</li>
+</ul>
+<h3 id="sprich-werkzeug">Sprich-Werkzeug</h3>
+<p>Mit <strong>Q</strong> in der Schicht wählen Sie einen Bereich des Bildschirms, der vorgelesen wird.</p>
+<ul>
+<li><strong>Mit der Maus:</strong> Ein durchsichtiges Fenster legt sich über den Bildschirm. Ziehen Sie einen Bereich auf. Beim Loslassen wird vorgelesen. Ein einfacher Klick liest die Zeile an dieser Stelle. Rechte Maustaste oder Escape bricht ab.</li>
+<li><strong>Ohne Maus:</strong> Die Pfeiltasten holen einen Rahmen und verschieben ihn (20 Pixel, mit Strg 100 Pixel). Umschalt+Pfeiltasten ändern seine Größe. Eingabe liest vor.</li>
+</ul>
+<p><strong>Wie der Text gefunden wird.</strong> NVZoom fragt NVDA an einem Raster von Punkten im Bereich, was dort liegt. Textfelder und Dokumente liefern ihre Zeilen, Schaltflächen und Links ihren Namen. Gelesen werden die Wörter im Bereich, von oben nach unten und von links nach rechts. Findet sich so kein Text (Bilder, gezeichnete Schrift), benutzt NVZoom die <strong>Windows-Texterkennung (OCR)</strong>. Das dauert einen Augenblick. Sie liest in der Sprache, die NVDA für die Texterkennung eingestellt hat. Jede Taste beendet das Vorlesen.</p>
+<h3 id="textansicht-prompter-und-ticker">Textansicht: Prompter und Ticker</h3>
+<p><strong>Strg+T</strong> in der Schicht öffnet die Textansicht. Noch einmal Strg+T schließt sie. Der Text des aktuellen Dokuments (im Browser: der Seite) ab der Schreibmarke bis zum Ende erscheint in einem Fenster, in großer Schrift und in einem Farbpaar nach Wahl. Das ist wie Prompter und Ticker in ZoomText. Es gibt zwei Arten:</p>
+<ul>
+<li><strong>Prompter:</strong> Zeilen umgebrochen, das gesprochene Wort ist farbig unterlegt, das Fenster rollt mit.</li>
+<li><strong>Ticker:</strong> Eine Zeile läuft von rechts nach links. Das gesprochene Wort ist unterlegt und bleibt etwa bei einem Drittel der Breite. Darunter steht der Text klein in einem normalen Textfeld, damit NVDA ihn lesen kann.</li>
+</ul>
+<p>Das Fenster füllt den Bildschirm oder die untere Hälfte. Der Text steht in einem schreibgeschützten Textfeld. NVDA kann es mit seinen Lesebefehlen lesen.</p>
+<table>
+<thead><tr><th scope="col">Taste im Fenster</th><th scope="col">Was passiert</th></tr></thead>
+<tbody>
+<tr><td>Leertaste</td><td>Pause. Noch einmal: weiter ab dem Wort, an dem es stand.</td></tr>
+<tr><td>Pfeil links oder rechts</td><td>Ein Wort zurück oder vor. In der Pause nennt NVDA das Wort.</td></tr>
+<tr><td>Pfeil hoch oder runter</td><td>Ein Satz zurück oder vor.</td></tr>
+<tr><td>Plus oder Minus</td><td>Schrift größer oder kleiner (Schritte von 4 Punkt, 24 bis 96). Gilt auch für das nächste Öffnen.</td></tr>
+<tr><td>F1</td><td>Tasten ansagen.</td></tr>
+<tr><td>Escape</td><td>Textansicht schließen. Sie schließt sich auch, wenn Sie in ein anderes Fenster wechseln.</td></tr>
+</tbody>
+</table>
+<p>Ist "Beim Öffnen vorlesen" aus, zeigt die Textansicht nur den Text. Im Ticker läuft die Zeile dann gleichmäßig, die Leertaste hält sie an. Die Textansicht zeigt nur Text, keine Formatierung (Überschriften, Fettdruck, Bilder fehlen).</p>
+<h3 id="zonen">Zonen</h3>
+<p>Eine <strong>Zone</strong> hat einen Namen und ist ein Bereich des Bildschirms. Sie ist entweder <strong>fest</strong> (immer dieselbe Stelle) oder <strong>relativ zum Fenster</strong> eines Programms (sie wandert mit, wenn Sie das Fenster verschieben).</p>
+<ul>
+<li><strong>Anlegen und ändern:</strong> NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; <strong>Verwalten …</strong>, Reiter <strong>Zonen</strong>. Dort gibt es: <em>Neue Zone</em> (den Bereich ziehen Sie auf wie beim Sprich-Werkzeug, dann geben Sie den Namen ein. Liegt der Bereich in einem Programmfenster, fragt NVZoom, ob die Zone dem Fenster folgen soll), <em>Umbenennen</em>, <em>Löschen</em>, <em>Vorlesen</em> (zum Testen) und das Kästchen <strong>Änderungen melden</strong>.</li>
+<li><strong>Vorlesen:</strong> <strong>Y</strong> in der Schicht liest die zuletzt gewählte Zone. <strong>Umschalt+Y</strong> wählt die nächste Zone, sagt ihren Namen und liest sie.</li>
+<li><strong>Änderungen melden:</strong> NVZoom prüft alle 2 Sekunden, ob sich die Zone verändert hat. Dann kommt ein kurzer Ton, und die Zone wird vorgelesen (höchstens alle 4 Sekunden je Zone). Bei Zonen mit Uhrzeit oder Animation meldet es dauernd.</li>
+<li>Die Zonen liegen in der Datei <code>%APPDATA%\nvda\nvZoom-zonen.json</code>. Alle NVDA-Profile teilen dieselben Zonen.</li>
+</ul>
+<h3 id="zwischenablage-vorlesen">Zwischenablage vorlesen</h3>
+<p><strong>J</strong> in der Schicht liest den Text, der in der Zwischenablage liegt (Hintergrundleser). Mit der Einstellung "Text in der Textansicht zeigen" (Standard an) erscheint er dabei in der Textansicht, sonst wird nur gesprochen.</p>
+<p>NVDA selbst kann Sprache <strong>nicht</strong> in eine Audiodatei schreiben. Die frühere Möglichkeit, den Text zusätzlich als Audiodatei zu speichern, ist als Feld entfallen (Nischenfunktion); sie ist standardmäßig aus.</p>
+<h3 id="einstellungen-fuer-die-lesewerkzeuge">Einstellungen für die Lesewerkzeuge</h3>
+<p>Einstellungsseite NVZoom: Lesen, Gruppe "Textansicht und Zwischenablage":</p>
+<table>
+<thead><tr><th scope="col">Einstellung</th><th scope="col">Auswahl</th><th scope="col">Standard</th></tr></thead>
+<tbody>
+<tr><td>Textansicht: Art</td><td>Prompter, Ticker</td><td>Prompter</td></tr>
+<tr><td>Textansicht: Platz auf dem Bildschirm</td><td>Vollbild, Untere Hälfte</td><td>Vollbild</td></tr>
+<tr><td>Textansicht: beim Öffnen vorlesen</td><td>an oder aus</td><td>an</td></tr>
+<tr><td>Zwischenablage: Text in der Textansicht zeigen</td><td>an oder aus</td><td>an</td></tr>
+</tbody>
+</table>
+<p><strong>Farbpaar und Schriftart</strong> der Textansicht sind die der Lesezeile (eine Lese-Darstellung statt zwei). Die Schriftgröße (24 bis 96 Punkt, Standard 48) ändern Sie in der Textansicht mit Plus und Minus.</p>
+<p><strong>Grenzen:</strong></p>
+<ul>
+<li>Die Texterkennung von Windows liest keine Handschrift. Bei sehr kleiner oder verzierter Schrift macht sie Fehler.</li>
+<li>Wird das Vorlesen von einer Taste unterbrochen, ist es beendet. Nur in der Textansicht geht es nach einer fremden Unterbrechung (zum Beispiel einer NVDA-Ansage) nach einem Moment weiter.</li>
+</ul>
+<h2 id="10-einfrieransichten">10. Einfrieransichten</h2>
+<p>Eine <strong>Einfrieransicht</strong> zeigt einen Bereich des Bildschirms ständig vergrößert in einem eigenen Kasten in der Lupe, egal wohin die Lupe gerade schaut. Das ist praktisch für eine Uhr, eine Statuszeile, einen Chat-Bereich oder eine Formelzeile. Es gibt bis zu vier Kästen gleichzeitig (wie bei ZoomText).</p>
+<p><strong>Anlegen:</strong> NVDA+Z, dann <strong>Strg+F</strong>. Ein durchsichtiges Auswahlfenster legt sich über den Bildschirm (dasselbe wie beim Sprich-Werkzeug). Ziehen Sie mit der Maus einen Rahmen um den Bereich, oder nehmen Sie die Tastatur: Pfeile verschieben den Rahmen, Umschalt+Pfeile ändern die Größe, Eingabe bestätigt, Escape bricht ab. Der Kasten erscheint dann rechts oben in der Lupe (der nächste in der nächsten freien Ecke), mit einem Rahmen in der Farbe des Fokus-Rahmens und einer Nummer von 1 bis 4.</p>
+<p><strong>Größe:</strong> Der Bereich wird doppelt so stark vergrößert wie die Lupe (höchstens 16-fach), der Kasten nimmt höchstens 45 Prozent der Höhe ein und normalerweise 45 Prozent der Breite. Bei breiten Bereichen (Statuszeile, Textzeile) darf er bis 95 Prozent breit werden, damit er mindestens so stark vergrößert wie die Lupe.</p>
+<p><strong>Live oder Standbild:</strong> Ein Kasten ist normalerweise <strong>live</strong>: Er zeigt immer den aktuellen Inhalt des Bereichs. Als <strong>Standbild</strong> zeigt er den Bereich so, wie er beim Einschalten war.</p>
+<p><strong>Breite Bereiche (Zeilenumbruch):</strong> Eine Statuszeile, Textzeile oder Excel-Bearbeitungsleiste ist viel breiter als hoch. In einem Kasten, der höchstens knapp die halbe Breite der Lupe einnimmt, käme sie kaum über 2-fach. Darum schneidet NVZoom einen solchen Bereich automatisch in gleich breite Stücke und zeigt sie <strong>untereinander</strong> (das erste Stück oben), getrennt durch eine dünne Linie in der Rahmenfarbe. Es nimmt so wenige Zeilen wie nötig für die gewünschte Vergrößerung, höchstens acht; reicht auch das nicht, die Zeilenzahl mit der größten möglichen Vergrößerung. Beispiel: Eine 1500 Pixel breite und 40 Pixel hohe Statuszeile auf einem 4K-Bildschirm wird bei 8-fach gewünscht statt mit etwa 2,4-fach in fünf Zeilen mit etwa 4,8-fach gezeigt. Kleine und hohe Bereiche bleiben einzeilig. Beim Anlegen sagt NVDA "in N Zeilen untereinander" an. Das gilt auch für Standbilder und für die Kontextansicht. Eine ältere Lupenmaschine ohne diese Funktion zeigt wie bisher eine Zeile.</p>
+<p><strong>Ausschalten:</strong> NVDA+Z, dann <strong>Umschalt+F</strong> schaltet alle Kästen aus. Drücken Sie innerhalb von 8 Sekunden noch einmal Umschalt+F, wird die Liste gelöscht.</p>
+<p><strong>Verwalten:</strong> NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; <strong>Verwalten …</strong>, Reiter <strong>Einfrieransichten</strong> (oder die Kachel "Einfrieransichten" im Reiter Werkzeuge des Bedienfensters). Dort gibt es die Liste der Kästen und für jeden: an/aus, Vergrößerung, Platz (vier Ecken, Mitte oben, Mitte unten), live oder Standbild, Löschen und Neu. Änderungen gelten sofort.</p>
+<p>Die Kästen werden gespeichert (<code>%APPDATA%\nvda\nvZoom-einfrieren.json</code>) und sind beim nächsten Start der Lupe wieder da. Sie gelten in allen Ansichten; bei angedockter Ansicht und Teilung liegen sie in der Lupenhälfte. Farbfilter, Helligkeit und Kontrast wirken auch im Kasten.</p>
+<p><strong>Grenzen:</strong> Der Bereich ist eine feste Stelle auf dem Bildschirm. Verschieben Sie das Fenster, das Sie beobachten, bleibt der Kasten bei der alten Stelle; legen Sie ihn dann neu an. In den Kästen wird "Scharf" als "Weich" gezeichnet. In einem Standbild wird "smart invertiert" zur einfachen Invertierung.</p>
+<h3 id="kontextansicht">Kontextansicht</h3>
+<p>Die <strong>Kontextansicht</strong> (wie ZoomTexts "kontextbezogene Ansicht") zeigt Zusatzinformation, die woanders auf dem Bildschirm steht, <strong>automatisch</strong> in einem Kasten in der Lupe, solange der Fokus an der passenden Stelle ist. Sie ist ab Werk an. NVDA+Z, dann <strong>Umschalt+K</strong> schaltet sie an oder aus; NVDA sagt es an.</p>
+<table>
+<thead><tr><th scope="col">Regel</th><th scope="col">Wann</th><th scope="col">Was der Kasten zeigt</th></tr></thead>
+<tbody>
+<tr><td>Excel</td><td>Der Fokus ist in einer Tabellenzelle.</td><td>Namenfeld und Bearbeitungsleiste (Formelzeile).</td></tr>
+<tr><td>Suche</td><td>Der Fokus ist in der Ergebnisliste der Startmenü- oder Windows-Suche.</td><td>Das Suchfeld, damit man sieht, was man getippt hat.</td></tr>
+<tr><td>Dialog</td><td>Der Fokus ist auf einer Schaltfläche wie OK, Abbrechen, Ja oder Nein in einem Dialog.</td><td>Der Meldungstext des Dialogs.</td></tr>
+<tr><td>Word</td><td>Die Schreibmarke steht in Word in kommentiertem Text.</td><td>Die Kommentarkarte neben der Schreibmarke (Spalte rechts neben der Seite); sonst der Überarbeitungsbereich.</td></tr>
+</tbody>
+</table>
+<p><strong>Suche in Windows 11:</strong> Dort bleibt der Fokus immer im Suchfeld; Windows markiert das Ergebnis nur. Sobald ein Ergebnis markiert ist (zum Beispiel mit Pfeil runter), zeigt der Kasten das Suchfeld, wenn die Lupe es gerade nicht zeigt (folgt die Lupe dem Suchfeld, erscheint nichts doppelt).</p>
+<p><strong>Word-Kommentare:</strong> Solange die Schreibmarke in kommentiertem Text steht, zeigt der Kasten die passende Kommentarkarte aus der Spalte rechts neben der Seite (die Karte, die der Schreibmarke am nächsten liegt). Gibt es diese Spalte nicht, zeigt er den Überarbeitungsbereich; ist auch der nicht offen, bleibt der Kasten aus. Den Kommentartext sagt NVDA wie gewohnt an.</p>
+<p>Der Kasten sitzt <strong>nahe beim Fokus</strong> (darüber, darunter oder daneben, ohne ihn zu verdecken); passt dort nichts hin, sitzt er in einer Ecke. In <strong>Excel</strong> sitzt er am Rand gegenüber der Zelle (Mitte oben oder Mitte unten), damit die Zeilen über und unter der aktiven Zelle sichtbar bleiben. Er erscheint nur, wenn die Information nicht schon in der Lupe zu sehen ist, und verschwindet, wenn der Fokus die Stelle verlässt. Bei ausgeschalteter Lupe, in der Übersicht und in ausgenommenen Programmen zeigt die Kontextansicht nichts.</p>
+<p>Die Kontextansicht ist der <strong>vierte Kasten</strong> der Einfrieransichten (mit der Nummer 4). Solange sie an ist, kann man deshalb <strong>höchstens drei eigene Einfrieransichten</strong> anlegen; eine schon vorhandene vierte wird dann nicht gezeigt, aber auch nicht gelöscht. Beim Versuch, eine vierte anzulegen, sagt NVDA das an.</p>
+<p><strong>Einstellungen:</strong> Auf der Einstellungsseite NVZoom: Erweitert gibt es die Gruppe <strong>Kontextansicht</strong> mit zwei Feldern: ein und aus, und der <strong>Platz</strong> (automatisch nahe beim Fokus oder eine feste Stelle; nur bedienbar, wenn die Kontextansicht an ist). Alle Regeln (Excel, Suche, Dialog, Word) gelten immer, der Kasten erscheint nur, wenn die Information nicht schon in der Lupe zu sehen ist, und seine Vergrößerung ist automatisch (doppelt so stark wie die Lupe, wie bei den Einfrieransichten).</p>
+<p><strong>Grenzen:</strong> Die Stellen werden über Rollen, Namen und Fensterklassen gefunden, die Excel und Windows an NVDA melden. Bei einer anderen Programmversion kann eine Stelle unauffindbar sein; dann bleibt der Kasten einfach aus.</p>
+<h2 id="11-das-bedienfenster">11. Das Bedienfenster</h2>
+<p>Das Bedienfenster ist die Werkzeugleiste von NVZoom, wie bei ZoomText.</p>
+<p><strong>Öffnen:</strong> <strong>NVDA+Strg+Umschalt+O</strong>, oder in der Schicht <strong>U</strong>, oder NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; <strong>Bedienfenster</strong>. <strong>Verkleinern:</strong> dieselbe Taste noch einmal oder <strong>Escape</strong>. Das Fenster wird dann zum schwebenden Knopf (siehe unten), geschlossen wird es nicht.</p>
+<p><strong>Beim Einschalten der Lupe</strong> (Taste, Zoom hoch, Schalter oder automatisch mit NVDA) öffnet sich das Bedienfenster von selbst und bekommt den Fokus. So finden auch Menschen, die NVDA nur über NVZoom kennen, gleich alles Wichtige. Abschalten: Einstellungsseite NVZoom, Gruppe "Start", "Bedienfenster beim Start der Lupe öffnen".</p>
+<p><strong>Schwebender Knopf:</strong> Machen Sie das Bedienfenster mit dem Minimieren-Knopf der Titelleiste klein, bleibt ein runder, halbdurchsichtiger Knopf mit Lupen-Symbol über allen Fenstern liegen, auch über der vergrößerten Ansicht, und er wird nicht mit vergrößert. Ein Klick darauf öffnet das Bedienfenster wieder. Mit gedrückter Maustaste ziehen Sie ihn an eine andere Stelle; NVZoom merkt sich den Ort. Die Taste für das Bedienfenster (NVDA+Strg+Umschalt+O) holt das Fenster ebenfalls zurück. <strong>Escape</strong> im Bedienfenster macht dasselbe wie der Minimieren-Knopf: Das Fenster wird klein, der schwebende Knopf erscheint, und NVDA sagt es an. Ist die Auswahlliste einer Kachel offen, schließt Escape nur die Liste. In NVDA finden Sie den Knopf mit der Objektnavigation als Schaltfläche "NVZoom-Bedienfenster öffnen"; NVDA+Eingabe löst ihn aus.</p>
+<p><strong>Aufbau:</strong></p>
+<ul>
+<li>Oben fünf <strong>Reiter</strong>: Lupe, Lesen, Zeiger, Farben, Werkzeuge. Sie wechseln mit <strong>Strg+Tab</strong> und <strong>Strg+Umschalt+Tab</strong>.</li>
+<li>Daneben der Schalter <strong>Lupe an/aus</strong> und ein Pfeil zur <strong>Mini-Leiste</strong>. Die Mini-Leiste zeigt nur Zoom und An/Aus.</li>
+<li>Links die <strong>Vergrößerung</strong> mit Minus, Plus und den Schnellwahlen 2×, 4×, 8× und 16×.</li>
+<li>Rechts bis zu sechs <strong>Kacheln</strong> (zwei Reihen zu je drei). Jede Kachel zeigt oben ein großes Symbol und, wenn sie kurz ist, die Taste in der Ecke, darunter ihren <strong>Namen</strong> und den aktuellen Wert in fetter Schrift. Ein großes Schild rechts neben der Kachel nennt Name und Taste noch einmal, sobald die Maus darüber ist oder die Kachel den Tastaturfokus hat. Der Fokus-Ring liegt außen um die ganze Kachel.</li>
+</ul>
+<p><strong>Bedienen:</strong></p>
+<ul>
+<li>Klick, <strong>Leertaste</strong> oder <strong>Eingabe</strong> macht dasselbe wie die Taste: nächster Wert, oder an und aus.</li>
+<li>Kacheln mit mehreren Werten haben unten rechts einen Pfeil. Klick darauf, <strong>Alt+Pfeil runter</strong> oder <strong>F4</strong> öffnet die Liste aller Werte. Die Liste ist im gleichen Design wie das Fenster gezeichnet (große Schrift, Häkchen am aktuellen Wert, Markierung in der Farbe des Fokus-Rings) und liegt direkt unter der Kachel. Bedienung: <strong>Pfeil hoch</strong> und <strong>Pfeil runter</strong>, <strong>Pos1</strong>, <strong>Ende</strong>, <strong>Bild hoch</strong> und <strong>Bild runter</strong> bewegen die Markierung, ein <strong>Anfangsbuchstabe</strong> springt zum nächsten passenden Eintrag, <strong>Eingabe</strong> oder <strong>Leertaste</strong> wählt, <strong>Escape</strong> schließt nur die Liste, ein Klick wählt, ein Klick daneben schließt. NVDA sagt jeden Eintrag mit Namen, Position ("2 von 5") und "aktuell" an. Bei Kacheln, die mehrere Funktionen bündeln (zum Beispiel "Zeiger finden"), wählt die Liste die Funktion; ein Klick auf die Kachel löst die zuletzt gewählte aus.</li>
+<li>NVDA sagt bei jeder Kachel Name, Wert und Taste an, zum Beispiel "Ansicht: Vollbild, Taste Z".</li>
+</ul>
+<p><strong>Farben des Fensters:</strong> Standard ist <strong>automatisch</strong>: Das Fenster folgt Windows (heller oder dunkler Modus, bei hohem Kontrast Gelb auf Schwarz). Wer will, wählt auf der Einstellungsseite NVZoom: Erweitert, Gruppe "Bedienfenster", "Farben des Bedienfensters" fest Dunkel, Hell oder Gelb auf Schwarz.</p>
+<h3 id="reiter-lupe">Reiter Lupe</h3>
+<table>
+<thead><tr><th scope="col">Kachel</th><th scope="col">Taste</th><th scope="col">Was sie tut</th></tr></thead>
+<tbody>
+<tr><td>Ansicht</td><td>Z</td><td>Ansicht wechseln.</td></tr>
+<tr><td>Bildschirm teilen</td><td>T</td><td>An oder aus: Programme aus dem Reiter "Bildschirm teilen" unvergrößert auf einer Seite (Standard rechts), Windows vergrößert auf der anderen.</td></tr>
+<tr><td>Lesezeile, Übersicht</td><td>E, O</td><td>Auswahl: Lesezeile oder Übersicht an- und ausschalten. Ein Klick schaltet die zuletzt gewählte um; die Kachel zeigt, was an ist.</td></tr>
+<tr><td>Lokator</td><td>Umschalt+O</td><td>Lokator wechseln (markiert den vergrößerten Bereich).</td></tr>
+</tbody>
+</table>
+<p>Die Farbfilter stehen im Reiter <strong>Farben</strong>, nicht mehr doppelt hier. Nur noch mit Taste (keine Kachel mehr): Lupenbild speichern (B), Status (S) und Messwerte (Umschalt+S).</p>
+<h3 id="reiter-lesen">Reiter Lesen</h3>
+<p>Dieser Reiter vereint alles zum Lesen. Früher gab es dazu noch einen eigenen Reiter "Vorlesen". Er war nur eine zweite Fernbedienung für NVDAs Sprache und fiel weg. Stimme, Tempo, Lautstärke, Tastaturecho und Satzzeichen stellen Sie in NVDA ein. Die Kachel "Stimme und Tempo" öffnet dafür NVDAs Seite <strong>Sprache</strong>.</p>
+<table>
+<thead><tr><th scope="col">Kachel</th><th scope="col">Taste</th><th scope="col">Was sie tut</th></tr></thead>
+<tbody>
+<tr><td>Alles lesen</td><td>NVDA+Pfeil runter</td><td>NVDAs "Alles lesen" starten oder stoppen. Es liest im zuletzt benutzten Programm ab der Schreibmarke.</td></tr>
+<tr><td>Mitlesen</td><td>D, Umschalt+D</td><td>Auswahl: aus, ab der Schreibmarke (D) oder ab dem Mauszeiger (Umschalt+D). Ein Klick startet oder beendet das Mitlesen ab der Schreibmarke.</td></tr>
+<tr><td>Sprich-Werkzeug</td><td>Q</td><td>Bereich wählen und vorlesen.</td></tr>
+<tr><td>Textansicht</td><td>Strg+T</td><td>Textansicht öffnen oder schließen.</td></tr>
+<tr><td>Zone oder Zwischenablage</td><td>Y, J</td><td>Auswahl: eine Zone vorlesen (Y und Umschalt+Y) oder die Zwischenablage (J).</td></tr>
+<tr><td>Stimme und Tempo</td><td>keine</td><td>Öffnet NVDAs Einstellungen auf der Seite Sprache (Stimme, Tempo, Lautstärke, Satzzeichen).</td></tr>
+</tbody>
+</table>
+<h3 id="reiter-zeiger">Reiter Zeiger</h3>
+<table>
+<thead><tr><th scope="col">Kachel</th><th scope="col">Taste</th><th scope="col">Was sie tut</th></tr></thead>
+<tbody>
+<tr><td>Mauszeiger</td><td>P</td><td>Größe des Mauszeigers.</td></tr>
+<tr><td>Zeigerfarbe</td><td>Umschalt+P</td><td>Farbe des Mauszeigers.</td></tr>
+<tr><td>Zeiger finden</td><td>L, M</td><td>Auswahl: Ringe um den Mauszeiger zeigen (L) oder die Maus in die Ansicht holen (M).</td></tr>
+<tr><td>Schreibmarke</td><td>R</td><td>Hervorhebung der Schreibmarke.</td></tr>
+<tr><td>Zeiger-Lokator</td><td>Umschalt+L</td><td>Dauerhafte Markierung um den Mauszeiger wechseln.</td></tr>
+<tr><td>Fokus-Rahmen</td><td>F</td><td>An oder aus: zusätzlicher Rahmen um das Element mit dem Tastaturfokus (Standard aus, weil viele Programme selbst einen zeichnen). „Maus mitführen“ schaltet die Taste K.</td></tr>
+</tbody>
+</table>
+<h3 id="reiter-farben">Reiter Farben</h3>
+<table>
+<thead><tr><th scope="col">Kachel</th><th scope="col">Taste</th><th scope="col">Was sie tut</th></tr></thead>
+<tbody>
+<tr><td>Farben</td><td>C</td><td>Farbfilter wechseln.</td></tr>
+<tr><td>Tönung</td><td>keine</td><td>Tönung wählen.</td></tr>
+<tr><td>Sättigung</td><td>keine</td><td>Sättigung wählen.</td></tr>
+<tr><td>Helligkeit</td><td>keine</td><td>Helligkeit wählen.</td></tr>
+<tr><td>Kontrast</td><td>keine</td><td>Kontrast wählen.</td></tr>
+</tbody>
+</table>
+<h3 id="reiter-bildschirm-teilen">Reiter Bildschirm teilen</h3>
+<p>Statt Kacheln steht hier oben ein erklärender Satz und darunter die Liste der Programme. Jede Zeile nennt das Programm, seinen Fenstertitel (oder "nicht offen") und rechts, wo es steht: <strong>vergrößert</strong>, <strong>links, nur jetzt</strong> (bis NVDA neu startet) oder <strong>links, immer</strong>. Ein Stern ★ heißt: Das Programm hat eigene Einstellungen.</p>
+<ul>
+<li><strong>Pfeiltasten</strong> wählen ein Programm. <strong>Leertaste</strong> oder <strong>Eingabe</strong> schaltet weiter: vergrößert, links nur jetzt, links immer, vergrößert. Ein Klick auf das Feld rechts in der Zeile tut dasselbe.</li>
+<li>Knopf <strong>Bildschirm teilen</strong>: Teilung an oder aus (wie NVDA+Umschalt+T).</li>
+<li>Knopf <strong>Platz</strong>: wie die Leertaste, für das gewählte Programm.</li>
+<li>Steht ein offenes Programm auf "links", kommt es von selbst auf die Apps-Seite (siehe "Teilung").</li>
+</ul>
+<p>Mehr dazu unter "Apps ausnehmen" in Kapitel 5.</p>
+<h3 id="reiter-werkzeuge">Reiter Werkzeuge</h3>
+<table>
+<thead><tr><th scope="col">Kachel</th><th scope="col">Taste</th><th scope="col">Was sie tut</th></tr></thead>
+<tbody>
+<tr><td>Einfrieren</td><td>Strg+N</td><td>Ansicht einfrieren.</td></tr>
+<tr><td>Kontextansicht</td><td>Umschalt+K</td><td>Kasten mit Zusatzinformation (zum Beispiel die Bearbeitungsleiste von Excel) an oder aus.</td></tr>
+<tr><td>Verwalten</td><td>keine</td><td>Öffnet die Verwaltung (zum Beispiel der Einfrieransichten, feste Kästen mit einem Bildschirmbereich).</td></tr>
+<tr><td>Tasten und Handbuch</td><td>H</td><td>Auswahl: alle Tasten der Schicht ansagen (H) oder dieses Handbuch im Browser öffnen.</td></tr>
+<tr><td>Einstellungen</td><td>keine</td><td>Öffnet die Einstellungsseite NVZoom.</td></tr>
+<tr><td>Eigene Einstellungen</td><td>Umschalt+U</td><td>Merkt die jetzigen Einstellungen für das Programm, in dem Sie zuletzt waren, oder vergisst sie nach einer Rückfrage wieder (siehe Kapitel 12).</td></tr>
+</tbody>
+</table>
+<h2 id="12-einstellungen-pro-programm-export-und-import">12. Einstellungen pro Programm, Export und Import</h2>
+<h3 id="einstellungen-fuer-ein-programm">Einstellungen für ein Programm</h3>
+<p>NVZoom kann sich für jedes Programm andere Einstellungen merken. Zum Beispiel starker Zoom in Word und schwacher Zoom im Browser.</p>
+<ol>
+<li>Stellen Sie die Lupe so ein, wie sie in dem Programm sein soll.</li>
+<li>Öffnen Sie das NVZoom-Fenster, Reiter <strong>Werkzeuge</strong>, und drücken Sie die Kachel <strong>Eigene Einstellungen</strong> (sie gilt für das Programm, in dem Sie zuletzt waren). Oder holen Sie das Programm in den Vordergrund und drücken Sie <strong>NVDA+Z, dann Umschalt+U</strong>.</li>
+<li>NVZoom legt ein NVDA-Konfigurationsprofil an, das "NVZoom - winword" heißt (bei Word; der Programmname steht klein und ohne .exe). Es schreibt die aktuellen NVZoom-Werte hinein und sagt zum Beispiel: "Einstellungen für winword gespeichert, gelten ab jetzt automatisch".</li>
+<li>Sobald dieses Programm im Vordergrund ist, wechselt NVDA das Profil, und die Lupe übernimmt die Werte sofort. Ändern Sie in dem Programm etwas an der Lupe, landet es im Profil dieses Programms.</li>
+</ol>
+<p>Gut zu wissen:</p>
+<ul>
+<li>Ins Profil kommen <strong>nur die NVZoom-Werte</strong>, keine anderen NVDA-Einstellungen. Nicht dabei sind die Werte, die für das ganze Add-on gelten: Start mit NVDA, ausgenommene Programme und ob der Assistent schon gezeigt wurde.</li>
+<li>Ist ein NVDA-Fenster vorn (zum Beispiel die Einstellungen), gilt das zuletzt benutzte fremde Programm.</li>
+<li>Gibt es das Profil schon, fragt bei Umschalt+U ein kleiner Dialog: "Aktuelle Werte übernehmen", "Profil löschen" oder "Abbrechen".</li>
+<li>Im NVZoom-Fenster, Reiter <strong>Bildschirm teilen</strong>, haben Programme mit eigenen Einstellungen einen Stern ★. Die Kachel <strong>Eigene Einstellungen</strong> im Reiter Werkzeuge vergisst sie nach einer Rückfrage wieder.</li>
+<li>Alle Profile sehen Sie auch in NVDAs Dialog "Konfigurationsprofile". Dort können Sie den Auslöser von Hand ändern.</li>
+</ul>
+<h3 id="export-und-import">Export und Import</h3>
+<p>Auf der Einstellungsseite <strong>NVZoom</strong>, Gruppe <strong>Sichern</strong> (ganz unten):</p>
+<ul>
+<li><strong>Einstellungen exportieren…</strong> speichert die zuletzt gespeicherten NVZoom-Werte in eine Datei (Standardname <code>NVZoom-Einstellungen.json</code>). Die Datei ist Text und lässt sich mit jedem Editor lesen.</li>
+<li><strong>Einstellungen importieren…</strong> liest eine solche Datei. Jeder Wert wird geprüft: Unbekannte Einträge werden ignoriert, Werte vom falschen Typ übersprungen, Zahlen außerhalb der Grenzen an die Grenzen angepasst. Danach sagt NVZoom an, wie viele Einstellungen übernommen wurden. Schließen Sie die Einstellungen mit <strong>OK</strong>, damit alles wirksam wird. Änderungen, die Sie vorher auf derselben Seite gemacht haben, gelten dann nicht.</li>
+<li>Eine Datei, die kein JSON ist oder nicht von NVZoom stammt, wird mit einer Fehlermeldung abgelehnt. Es ändert sich nichts.</li>
+</ul>
+<p>Mit Export und Import können Sie Ihre Einstellungen auf einen anderen PC mitnehmen oder sichern.</p>
+<h2 id="13-die-einstellungsseiten">13. Die Einstellungsseiten</h2>
+<p>Öffnen: <strong>NVDA-Menü &gt; Einstellungen &gt; Einstellungen…</strong>. NVZoom hat dort <strong>drei Seiten</strong> (Kategorien). Damit die erste Seite kurz bleibt, stehen selten gebrauchte Feinheiten auf der dritten. Alle Einstellungen gelten sofort und nach einem Profilwechsel. Jede Seite speichert nur ihre eigenen Felder.</p>
+<ul>
+<li><strong>NVZoom</strong> – das, was man oft ändert. Das Bedienfenster öffnet diese Seite mit der Kachel Einstellungen.</li>
+<li><strong>NVZoom: Lesen</strong> – alles zum Lesen.</li>
+<li><strong>NVZoom: Erweitert</strong> – Feinheiten.</li>
+</ul>
+<p><strong>Jedes Feld erklärt sich selbst.</strong> Zu jedem Feld gibt es einen Satz, was es tut, und einen, wann man es braucht. Sie sehen ihn als Kurzinfo, wenn die Maus über dem Feld steht, und NVDA sagt ihn als Beschreibung des Feldes an. <strong>F1</strong> auf einem Feld öffnet dieses Handbuch an der passenden Stelle.</p>
+<p><strong>Felder, die nur manchmal gelten</strong>, bleiben stehen und sind dann abgeschaltet (NVDA meldet sie als "nicht verfügbar"): die Größe der Lupe nur bei einer Ansicht ungleich Vollbild, der Anteil nur bei Teilung, der Lokator nur bei angedockter Ansicht oder Teilung, die Felder der Lesezeile nur bei eingeschalteter Lesezeile, der Platz des Kontextkastens nur bei eingeschalteter Kontextansicht, die Bedingung des Zeiger-Lokators nur bei eingeschaltetem Zeiger-Lokator.</p>
+<h3 id="seite-nvzoom">Seite NVZoom</h3>
+<table>
+<thead><tr><th scope="col">Gruppe</th><th scope="col">Was dort steht</th></tr></thead>
+<tbody>
+<tr><td>Vergrößerung und Farben</td><td>Vergrößerung, Farbfilter, Helligkeit, Kontrast.</td></tr>
+<tr><td>Mauszeiger und Markierungen</td><td>Mauszeiger-Größe und -Farbe, Zeiger-Lokator (Art), Schreibmarke (Art), Fokus-Rahmen (aus, Rahmen, Block, Unterstrich), Markierungsfarbe, Markierungsstärke. Am Ende der Seite die Gruppe Rahmen mit der Rahmendicke.</td></tr>
+<tr><td>Ansicht und Teilung</td><td>Ansicht, Größe der Lupe, Teilung, Anteil bei Teilung, Lokator (Art).</td></tr>
+<tr><td>Start</td><td>Lupe beim Start von NVDA, Bedienfenster beim Start der Lupe öffnen, Knopf <strong>Startassistent …</strong>.</td></tr>
+</tbody>
+</table>
+<h3 id="seite-nvzoom-lesen">Seite NVZoom: Lesen</h3>
+<table>
+<thead><tr><th scope="col">Gruppe</th><th scope="col">Was dort steht</th></tr></thead>
+<tbody>
+<tr><td>Lesezeile</td><td>Lesezeile anzeigen, Höhe, Farbpaar, Schriftart, Kante (unten oder oben). Farbpaar und Schriftart gelten auch für die Textansicht.</td></tr>
+<tr><td>Mitlesen</td><td>Form und Einheit der Hervorhebung (die Farbe ist die Markierungsfarbe).</td></tr>
+<tr><td>Textansicht und Zwischenablage</td><td>Textansicht (Art, Platz, Vorlesen), Zwischenablage in der Textansicht zeigen.</td></tr>
+</tbody>
+</table>
+<h3 id="seite-nvzoom-erweitert">Seite NVZoom: Erweitert</h3>
+<table>
+<thead><tr><th scope="col">Gruppe</th><th scope="col">Was dort steht</th></tr></thead>
+<tbody>
+<tr><td>Zoomschritte, Ausrichtung und Scrollen</td><td>Zoomschritte, Ausrichtung und Rand, Tempo des stetigen Scrollens, Sanftes Gleiten.</td></tr>
+<tr><td>Verfolgung und Maus</td><td>Lupe folgt (allem, Text und Maus, nur der Maus), kurz zu Meldungen und Tooltips springen, Maus beim Fokus mitführen, Zoom mit Mausrad.</td></tr>
+<tr><td>Zeiger-Lokator</td><td>Wann der Zeiger-Lokator gezeigt wird (immer oder nur bei Mausbewegung).</td></tr>
+<tr><td>Kontextansicht</td><td>Ein und aus, Platz des Kastens.</td></tr>
+<tr><td>Bedienfenster</td><td>Farben des Bedienfensters (automatisch, Dunkel, Hell, Gelb auf Schwarz).</td></tr>
+<tr><td>Für Fachleute</td><td>Glättung (Standard Scharf).</td></tr>
+</tbody>
+</table>
+<p>Die Listen <strong>Zonen</strong> und <strong>Einfrieransichten</strong> stehen nicht auf den Einstellungsseiten, sondern im Dialog <strong>Verwalten …</strong> (NVDA-Menü &gt; Werkzeuge &gt; NVZoom). Welche Programme vergrößert werden und welche eigene Einstellungen haben, steht im NVZoom-Fenster, Reiter <strong>Bildschirm teilen</strong>.</p>
+<p><strong>Sichern:</strong> Am Ende der Seite NVZoom stehen die Knöpfe <strong>Einstellungen exportieren …</strong> und <strong>Einstellungen importieren …</strong> (siehe Kapitel 12).</p>
+<p><strong>Lupe beim Start von NVDA:</strong> aus (Standard), an, oder "wie beim Beenden". Bei der dritten Wahl startet die Lupe nur, wenn sie beim letzten Beenden von NVDA an war. Der Start kommt einige Sekunden nach dem Laden des Add-ons.</p>
+<p><strong>Startassistent …:</strong> Der Knopf am Ende der Gruppe Start öffnet den Assistenten mit den wichtigsten Fragen. Er übernimmt seine Auswahl direkt; nicht gespeicherte Änderungen auf den NVZoom-Seiten werden dann nicht mehr gespeichert (NVZoom fragt vorher).</p>
+<p><strong>Automatisch und fest:</strong> Einige frühere Felder gibt es nicht mehr, weil es für sie nur eine sinnvolle Wahl gibt. ClearType-Farbsäume werden immer entfernt. Die <strong>Qualität passt sich immer automatisch an</strong>: Die Lupe misst, wie lange ein Bild braucht, und wählt auf einem langsamen Rechner selbst eine leichtere Darstellung. Das geschieht unsichtbar, ohne Ansage und ohne Schild. Auf einem schnellen Rechner passiert nichts. <strong>Text neu schreiben</strong> gibt es nicht mehr als Schalter, und auch die Glättung steht nur noch auf der Seite Erweitert. Ebenfalls fest: die Markierungen sind immer zu sehen, der Lokator blinkt nicht, die Hervorhebung beim Mitlesen hat 40 Prozent Deckkraft, der Hinweis oben im Bild bei offener Lupen-Schicht erscheint immer, und die Kontextansicht-Regeln gelten immer.</p>
+<p>Manche Felder erscheinen nur, wenn die Lupenmaschine sie kann. Eine ältere Version zeigt sie nicht.</p>
+<h2 id="14-fuer-umsteiger-von-zoomtext">14. Für Umsteiger von ZoomText</h2>
+<p>Die Tasten sind so gewählt, dass Sie dieselben Buchstaben wiederfinden.</p>
+<h3 id="der-unterschied-im-prinzip">Der Unterschied im Prinzip</h3>
+<p>In ZoomText drücken Sie die ZoomText-Taste (Feststelltaste) plus Leertaste und danach <strong>eine einzelne Taste</strong>. Das nennt ZoomText Befehlsmodus. In NVZoom heißt das <strong>Lupen-Schicht</strong>. Es geht so:</p>
+<ol>
+<li><strong>NVDA+Z</strong> drücken und loslassen. Bei Feststelltaste als NVDA-Taste ist das Feststelltaste+Z.</li>
+<li>Die Taste drücken, die Sie von ZoomText kennen.</li>
+</ol>
+<p>Warum nicht Feststelltaste+Leertaste? Ist die Feststelltaste die NVDA-Taste, ist das NVDA+Leertaste. Diese Taste schaltet bei NVDA zwischen Lesemodus und Fokusmodus um, und sie ist unantastbar.</p>
+<h3 id="zoomtext-tasten-und-nvzoom-tasten">ZoomText-Tasten und NVZoom-Tasten</h3>
+<p>In der Schicht (erst NVDA+Z, dann die Taste):</p>
+<table>
+<thead><tr><th scope="col">ZoomText</th><th scope="col">NVZoom in der Schicht</th><th scope="col">Anmerkung</th></tr></thead>
+<tbody>
+<tr><td>Zoom ein oder aus: Pfeil hoch oder runter</td><td>Pfeil hoch oder Pfeil runter</td><td>Die Schicht bleibt 2 Sekunden offen.</td></tr>
+<tr><td>Zoom und 1x umschalten: Eingabe</td><td>Eingabe</td><td>Die Lupe merkt sich die Vergrößerung.</td></tr>
+<tr><td>ZoomText ein oder aus: Strg+Eingabe</td><td>Strg+Eingabe</td><td>Lupe an oder aus.</td></tr>
+<tr><td>C: Farbe verbessern</td><td>C</td><td>Nächster Farbfilter.</td></tr>
+<tr><td>Smart Invert: I</td><td>I</td><td>Arbeitet mit Pixeln und gilt daher in jedem Programm.</td></tr>
+<tr><td>P: Zeiger</td><td>P</td><td>Größe. Dazu Umschalt+P für die Farbe.</td></tr>
+<tr><td>R: Schreibmarke</td><td>R</td><td>Nächste Art der Hervorhebung.</td></tr>
+<tr><td>L: Locator</td><td>L</td><td>Zeiger finden. Dazu Umschalt+L für den dauerhaften Zeiger-Lokator.</td></tr>
+<tr><td>F: Fokus</td><td>F</td><td>Fokus-Rahmen.</td></tr>
+<tr><td>Z: Fensterart</td><td>Z</td><td>Nächste Ansicht.</td></tr>
+<tr><td>O: Übersicht</td><td>O</td><td>Dazu Umschalt+O für den Ansicht-Lokator.</td></tr>
+<tr><td>Strg+N: Einfrieren</td><td>Strg+N</td><td>Ansicht einfrieren.</td></tr>
+<tr><td>E: Live-Textansicht</td><td>E</td><td>Lesezeile.</td></tr>
+<tr><td>AppReader: Feststelltaste+Alt+R</td><td>D</td><td>Mitlesen. Dazu Umschalt+D ab Maus.</td></tr>
+<tr><td>Strg+U: Benutzeroberfläche</td><td>U</td><td>Bedienfenster.</td></tr>
+<tr><td>Umschalt+Pfeile: Verschieben</td><td>Umschalt+Pfeiltasten</td><td>Ein Viertel der Ansicht.</td></tr>
+<tr><td>Strg+Pfeile: Springen</td><td>Strg+Pfeiltasten</td><td>An den Bildschirmrand.</td></tr>
+<tr><td>Strg+Umschalt+Pfeile: Scrollen</td><td>Strg+Umschalt+Pfeiltasten</td><td>Stetiges Scrollen.</td></tr>
+<tr><td>Strg+Pos1: in die Mitte</td><td>Pos1</td><td>Ansicht in die Bildschirmmitte.</td></tr>
+<tr><td>Ansicht speichern und zurück</td><td>G und Umschalt+G</td><td>Nur bis NVDA beendet wird.</td></tr>
+<tr><td>F1: Befehlshilfe</td><td>H oder F1</td><td>Tasten ansagen.</td></tr>
+<tr><td>Sprich-Werkzeug</td><td>Q</td><td>Bereich aufziehen und vorlesen.</td></tr>
+<tr><td>Textansicht: Prompter, Ticker</td><td>Strg+T</td><td>Textansicht.</td></tr>
+<tr><td>Zonen</td><td>Y und Umschalt+Y</td><td>Zone vorlesen, nächste Zone.</td></tr>
+<tr><td>Hintergrundleser</td><td>J</td><td>Zwischenablage vorlesen.</td></tr>
+</tbody>
+</table>
+<h3 id="was-nvzoom-zusaetzlich-hat">Was NVZoom zusätzlich hat</h3>
+<p>Tasten, die ZoomText nicht hat: M (Maus holen), K (Maus mitführen), A (Programm ausnehmen), S und Umschalt+S (Status und Messwerte), B (Lupenbild speichern), T (Teilung), Alt+Pfeiltasten (Trennlinie), Umschalt+U (Einstellungen für ein Programm), Umschalt+I (Systeminfo).</p>
+<p>Dazu: Zoom bis 64-fach in feinen Stufen, Helligkeit invertiert, Sättigung, Teilung mit echter Fensterverwaltung, Lupenfenster und Zeilenlupe, kantenscharfe Glättung und eine unsichtbare Qualitätsregelung für alte Rechner.</p>
+<h3 id="was-anders-ist">Was anders ist</h3>
+<ul>
+<li><strong>Konfigurationen</strong> (Einstellungsgruppen) heißen bei NVDA <strong>Profile</strong>. Ein Profil für ein Programm legen Sie mit Umschalt+U an (Kapitel 12). Alles Weitere zu Profilen finden Sie in NVDAs Handbuch.</li>
+<li><strong>Einstellungen</strong> liegen in NVDAs Einstellungsdialog, nicht in einem eigenen Fenster. Das Bedienfenster ist die Werkzeugleiste.</li>
+<li><strong>Startassistent:</strong> Es gibt ihn, als "NVZoom: Einrichten". Sie öffnen ihn mit dem Knopf <strong>Startassistent …</strong> auf der Einstellungsseite NVZoom.</li>
+<li><strong>Vorlesen</strong> macht NVDA, nicht die Lupe. Stimme, Tempo, Tastaturecho und Satzzeichen stellen Sie in NVDA ein. Die Kachel "Stimme und Tempo" im Reiter Lesen des Bedienfensters öffnet NVDAs Seite Sprache.</li>
+</ul>
+<h3 id="was-nvda-selbst-uebernimmt">Was NVDA selbst übernimmt</h3>
+<ul>
+<li>Die Sprachausgabe: Stimme, Tempo, Tonhöhe, Lautstärke, Sprachmodus, Satzzeichen.</li>
+<li>Echo beim Tippen, Mausecho, Ansage von Zeit und Datum.</li>
+<li>"Alles lesen" (NVDA+Pfeil runter).</li>
+<li>Suchen im Dokument und die Elementliste (NVDA+F7).</li>
+<li>Texterkennung (OCR) für das Element unter dem Navigator mit NVDA+R.</li>
+<li>Braille.</li>
+</ul>
+<h3 id="was-es-bei-zoomtext-gibt-und-bei-nvzoom-noch-nicht">Was es bei ZoomText gibt und bei NVZoom noch nicht</h3>
+<ul>
+<li><strong>Einfrieransichten</strong> (mehrere feste Fenster): in Arbeit, siehe Kapitel 10.</li>
+<li><strong>Lupe auf dem Windows-Anmeldebildschirm.</strong> Sie geht, wenn Sie NVZoom in die Systemkonfiguration kopiert haben (Kapitel 2, "Lupe auf dem Anmeldebildschirm"). Dort fehlen alle Funktionen, die etwas speichern oder öffnen.</li>
+<li><strong>Kontextansicht</strong> (zum Beispiel die Formelleiste von Excel neben dem Fokus): fehlt.</li>
+<li><strong>Dokumentenkamera:</strong> Dafür gibt es keine eigene Kamerafunktion. Nehmen Sie das Kameraprogramm mit der Taste A von der Vergrößerung aus oder nutzen Sie die angedockte Ansicht.</li>
+<li><strong>Skripte und Steuerung von außen:</strong> gibt es nicht.</li>
+</ul>
+<h2 id="15-probleme-loesen-und-grenzen">15. Probleme lösen und Grenzen</h2>
+<h3 id="zuerst-probieren">Zuerst probieren</h3>
+<ol>
+<li><strong>Lupe geht nicht an.</strong> Drücken Sie NVDA+Z, dann S. NVDA sagt den Status an. Sagt NVDA, dass die Lupenmaschine fehlt oder eine neuere Lupenmaschine nötig ist, installieren Sie das Add-on neu und starten Sie NVDA neu.</li>
+<li><strong>Eine Taste tut nichts.</strong> Prüfen Sie in NVDAs Dialog "Eingaben zuweisen", Kategorie NVZoom, ob eine andere Belegung die Taste verdrängt. Drücken Sie NVDA+Z, dann H. Dann sagt NVDA alle Tasten an.</li>
+<li><strong>Das Bild ruckelt.</strong> Prüfen Sie die Messwerte: NVDA+Z, dann Umschalt+S. Die automatische Qualitätsanpassung ist immer an und arbeitet unsichtbar; die Messwerte nennen die Zahlen.</li>
+<li><strong>Das Bild sieht falsch aus.</strong> Schalten Sie die Lupe mit NVDA+Umschalt+W aus und wieder an. Sehen Sie dann immer noch etwas Falsches, stellen Sie die Glättung auf Weich (Einstellungsseite NVZoom: Erweitert, Gruppe Für Fachleute).</li>
+</ol>
+<h3 id="systeminfo-fuer-fehlermeldungen">Systeminfo für Fehlermeldungen</h3>
+<p>Drücken Sie <strong>NVDA+Z, dann Umschalt+I</strong>. NVZoom kopiert einen Text in die Zwischenablage und sagt "Systeminfo kopiert". Der Text enthält:</p>
+<ul>
+<li>NVDA-Version, Add-on-Version, Windows-Version,</li>
+<li>ob die Lupenmaschine da ist und was sie kann,</li>
+<li>die Grafik (Feature-Level, Qualitätsstufe),</li>
+<li>alle Bildschirme mit Größe und Skalierung,</li>
+<li>alle NVZoom-Einstellungen.</li>
+</ul>
+<p>Pfade mit Ihrem Benutzernamen stehen nicht darin. Fügen Sie den Text in Ihre Fehlermeldung ein.</p>
+<p>Mit <strong>NVDA+Z, dann B</strong> (oder <strong>Druck</strong>) speichern Sie das Bild der Lupe. NVZoom legt es als PNG-Datei in den Ordner <strong>Bilder\NVZoom</strong> (der Name enthält Datum und Uhrzeit, zum Beispiel <code>NVZoom 2026-11-12 14.30.05.png</code>) und zugleich in die Zwischenablage. Sie können es also gleich mit Strg+V in eine Mail oder ein Dokument einfügen. NVDA sagt "Lupenbild gespeichert". Die normale Druck-Taste und das Snipping Tool zeigen die Lupe nicht, denn die Lupe ist von Bildschirmfotos ausgenommen.</p>
+<h3 id="alter-oder-schwacher-rechner">Alter oder schwacher Rechner</h3>
+<ul>
+<li>Die automatische Qualität (Kapitel 13) senkt die Darstellung selbst und unsichtbar, wenn es zu langsam wird.</li>
+<li>Bei einer <strong>alten Grafikkarte</strong> (Direct3D-Feature-Level 10_0 oder 10_1) läuft die Lupe mit einer einfachen Darstellung: Vergrößern aus, bilinear oder bikubisch, alle Farbfilter außer smart invertiert, Zeiger, Rahmen, Schreibmarke, Lesezeile. "Kantenscharf" zeichnet dann bikubisch, "smart invertiert" wie "normal". NVZoom wählt das still und ohne Ansage.</li>
+</ul>
+<h3 id="grenzen-ehrlich-gesagt">Grenzen, ehrlich gesagt</h3>
+<ul>
+<li><strong>Mehrere Bildschirme.</strong> Die Lupe kann mehrere Bildschirme erfassen, aber das Wechseln zwischen ihnen ist <strong>nicht getestet</strong>. Probieren Sie es vorsichtig und melden Sie, was passiert.</li>
+<li><strong>Windows-Anmeldebildschirm und Sicherheitsabfragen (UAC).</strong> Die Lupe geht dort nur, wenn NVZoom in die Systemkonfiguration von NVDA kopiert ist (Kapitel 2). Ohne diesen Schritt nutzen Sie dort die Windows-Lupe (Windows-Taste+Plus). Ob die Lupe nach einer solchen Abfrage sauber zurückkommt, ist nicht geprüft. Schalten Sie sie im Zweifel aus und wieder an.</li>
+<li><strong>Startmenü und Benachrichtigungen.</strong> Ob sie über oder unter der Lupe liegen, ist nicht abschließend geprüft. Liegt ein Fenster über der Lupe, erscheint es klein und unvergrößert an seiner echten Stelle. NVDA liest Benachrichtigungen vor, wenn Sie das in NVDAs Einstellungen so wählen.</li>
+<li><strong>Tragbares NVDA.</strong> Dort liegt die Lupe nicht über Fenstern mit Administratorrechten und Systemabfragen. Nur das installierte NVDA hat dafür das Recht (UIAccess).</li>
+<li><strong>Alte Programme ohne Unterstützung für die Windows-Skalierung (DPI).</strong> Bei Skalierung über 100 % meldet Windows für sie die Lage einzelner Zeichen falsch (bei 200 % halb so weit vom Fensterrand). Dann sitzt die Wort-Hervorhebung beim Mitlesen und die Schreibmarke an falscher Stelle. Das liegt an Windows, nicht an NVZoom; moderne Programme (Editor, Word, Edge) sind nicht betroffen.</li>
+<li><strong>Programme mit Administratorrechten und feste Fenstergrößen</strong> lassen sich bei der Teilung nicht anpassen.</li>
+<li><strong>Mitlesen</strong> braucht Programme, die NVDA ihren Text zeigen (Kapitel 9).</li>
+<li><strong>Kein Einfluss auf Windows.</strong> NVZoom ändert nichts an Windows-Einstellungen.</li>
+</ul>
+<h3 id="problem-melden">Problem melden</h3>
+<p>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; <strong>NVZoom: Problem melden</strong>. Beschreiben, was passiert ist, und auf <strong>Senden</strong> drücken. Eine E-Mail für Rückfragen ist freiwillig. Mitgeschickt werden die Versionen von Add-on, NVDA und Windows, Sprache, Braillezeile und Sprachausgabe. Fehler aus dem NVDA-Protokoll gehen nur mit, wenn man es ankreuzt. Eine eigene Taste lässt sich unter Eingaben zuweisen, Kategorie NVZoom, festlegen.</p>
+<h2 id="16-kurzreferenz">16. Kurzreferenz</h2>
+<h3 id="lupen-schicht-erst-nvda-z">Lupen-Schicht (erst NVDA+Z)</h3>
+<table>
+<thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Funktion</th></tr></thead>
+<tbody>
+<tr><td>H oder F1</td><td>Alle Tasten ansagen</td></tr>
+<tr><td>Escape</td><td>Schicht verlassen</td></tr>
+<tr><td>Pfeil hoch oder Ziffernblock Plus</td><td>Zoom höher</td></tr>
+<tr><td>Pfeil runter oder Ziffernblock Minus</td><td>Zoom niedriger</td></tr>
+<tr><td>Eingabe oder Ziffernblock Eingabe</td><td>Zoom und 1-fach umschalten</td></tr>
+<tr><td>Strg+Eingabe oder Strg+Ziffernblock Eingabe</td><td>Lupe an oder aus</td></tr>
+<tr><td>Z oder V</td><td>Nächste Ansicht</td></tr>
+<tr><td>T</td><td>Bildschirm teilen an oder aus</td></tr>
+<tr><td>Alt+Pfeiltasten</td><td>Trennlinie 5 Prozent</td></tr>
+<tr><td>Alt+Umschalt+Pfeiltasten</td><td>Trennlinie 1 Prozent</td></tr>
+<tr><td>O</td><td>Übersicht</td></tr>
+<tr><td>Umschalt+O</td><td>Lokator weiter</td></tr>
+<tr><td>Strg+N</td><td>Einfrieren</td></tr>
+<tr><td>Strg+F</td><td>Neue Einfrieransicht</td></tr>
+<tr><td>Umschalt+F</td><td>Einfrieransichten aus (zweimal: löschen)</td></tr>
+<tr><td>Umschalt+K</td><td>Kontextansicht an oder aus</td></tr>
+<tr><td>E</td><td>Lesezeile</td></tr>
+<tr><td>Umschalt+E</td><td>Lesezeile oben oder unten</td></tr>
+<tr><td>A</td><td>Programm vergrößern: ja, jetzt nicht, nie</td></tr>
+<tr><td>C</td><td>Nächster Farbfilter</td></tr>
+<tr><td>I</td><td>Smarte Invertierung</td></tr>
+<tr><td>P</td><td>Zeigergröße</td></tr>
+<tr><td>Umschalt+P</td><td>Zeigerfarbe</td></tr>
+<tr><td>L</td><td>Zeiger finden</td></tr>
+<tr><td>Umschalt+L</td><td>Zeiger-Lokator weiter</td></tr>
+<tr><td>R</td><td>Schreibmarke hervorheben</td></tr>
+<tr><td>F</td><td>Fokus-Rahmen</td></tr>
+<tr><td>Umschalt+Pfeiltasten</td><td>Ansicht verschieben</td></tr>
+<tr><td>Strg+Pfeiltasten</td><td>Ansicht an den Rand</td></tr>
+<tr><td>Strg+Umschalt+Pfeiltasten</td><td>Stetiges Scrollen</td></tr>
+<tr><td>Pos1</td><td>Ansicht in die Mitte</td></tr>
+<tr><td>G</td><td>Ansicht merken</td></tr>
+<tr><td>Umschalt+G</td><td>Gemerkte Ansicht zurück</td></tr>
+<tr><td>M</td><td>Maus in die Ansicht holen</td></tr>
+<tr><td>K</td><td>Maus mitführen</td></tr>
+<tr><td>D</td><td>Mitlesen ab Schreibmarke</td></tr>
+<tr><td>Umschalt+D</td><td>Mitlesen ab Maus</td></tr>
+<tr><td>Q</td><td>Sprich-Werkzeug</td></tr>
+<tr><td>Strg+T</td><td>Textansicht</td></tr>
+<tr><td>Y</td><td>Zone vorlesen</td></tr>
+<tr><td>Umschalt+Y</td><td>Nächste Zone</td></tr>
+<tr><td>J</td><td>Zwischenablage vorlesen</td></tr>
+<tr><td>U</td><td>Bedienfenster</td></tr>
+<tr><td>Umschalt+U</td><td>Einstellungen für das Programm speichern</td></tr>
+<tr><td>S</td><td>Status ansagen</td></tr>
+<tr><td>Umschalt+S</td><td>Messwerte ansagen</td></tr>
+<tr><td>B oder Druck</td><td>Lupenbild speichern</td></tr>
+<tr><td>Umschalt+I</td><td>Systeminfo kopieren</td></tr>
+</tbody>
+</table>
+<h3 id="direkte-tasten">Direkte Tasten</h3>
+<table>
+<thead><tr><th scope="col">Direkte Taste</th><th scope="col">Funktion</th></tr></thead>
+<tbody>
+<tr><td>NVDA+Umschalt+W oder NVDA+Strg+Umschalt+Z</td><td>Lupe an oder aus.</td></tr>
+<tr><td>NVDA+Umschalt+Plus oder NVDA+Strg+Umschalt+U oder NVDA+Strg+Umschalt+Ziffernblock Plus</td><td>Vergrößerung erhöhen.</td></tr>
+<tr><td>NVDA+Umschalt+Minus oder NVDA+Strg+Umschalt+J oder NVDA+Strg+Umschalt+Ziffernblock Minus</td><td>Vergrößerung verringern.</td></tr>
+<tr><td>NVDA+Umschalt+I</td><td>Farben invertieren an oder aus (smart: Fotos bleiben).</td></tr>
+<tr><td>NVDA+Umschalt+T</td><td>Bildschirm teilen an oder aus.</td></tr>
+<tr><td>NVDA+Umschalt+L</td><td>Übersicht an oder aus.</td></tr>
+<tr><td>NVDA+Alt+Pfeiltasten</td><td>Ansicht verschieben.</td></tr>
+<tr><td>NVDA+Umschalt+Alt+Pfeiltasten</td><td>Ansicht an den Bildschirmrand.</td></tr>
+<tr><td>NVDA+Strg+W oder NVDA+Strg+Umschalt+O</td><td>NVZoom-Fenster zeigen oder verbergen.</td></tr>
+<tr><td>NVDA+Z</td><td>Lupen-Schicht öffnen (danach eine einzelne Taste, H = Hilfe).</td></tr>
+</tbody>
+</table>
+<h3 id="wichtige-wege-im-nvda-menue">Wichtige Wege im NVDA-Menü</h3>
+<table>
+<thead><tr><th scope="col">Wo</th><th scope="col">Was</th></tr></thead>
+<tbody>
+<tr><td>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; Bedienfenster</td><td>Bedienfenster</td></tr>
+<tr><td>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; Einstellungen …</td><td>Einstellungsseite NVZoom (dort auch der Knopf Startassistent …)</td></tr>
+<tr><td>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; Verwalten …</td><td>Dialog "NVZoom verwalten" mit den Reitern Zonen und Einfrieransichten. <strong>Strg+Tab</strong> wechselt den Reiter</td></tr>
+<tr><td>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; Handbuch</td><td>Dieses Handbuch</td></tr>
+<tr><td>NVDA-Menü &gt; Einstellungen &gt; Einstellungen…, Kategorien NVZoom, NVZoom: Lesen und NVZoom: Erweitert</td><td>Die drei Einstellungsseiten</td></tr>
+<tr><td>NVDA-Menü &gt; Einstellungen &gt; Eingaben zuweisen…, Kategorie NVZoom</td><td>Tasten ändern</td></tr>
+<tr><td>NVDA-Menü &gt; Konfigurationsprofile…</td><td>Profile ansehen und ändern</td></tr>
+</tbody>
+</table>
+</main>
+</body>
+</html>

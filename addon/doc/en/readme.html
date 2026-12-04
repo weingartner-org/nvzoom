@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NVZoom – User Guide</title>
+<style>
+:root { color-scheme: light dark; --text: #000000; --grund: #ffffff; --link: #0033cc; --rand: #000000; --kopf: #e6e6e6; --fokus: #cc0066; }
+@media (prefers-color-scheme: dark) {
+	:root { --text: #ffffff; --grund: #000000; --link: #ffd84d; --rand: #ffffff; --kopf: #262626; --fokus: #ff66cc; }
+}
+html { font-size: 125%; }
+body { margin: 0; background: var(--grund); color: var(--text); font-family: Verdana, "Segoe UI", Arial, sans-serif; line-height: 1.6; }
+main { max-width: 48rem; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin: 2rem 0 0.75rem; }
+h1 { font-size: 2rem; margin-top: 1rem; }
+h2 { font-size: 1.6rem; border-bottom: 3px solid var(--rand); padding-bottom: 0.25rem; }
+h3 { font-size: 1.3rem; }
+h4 { font-size: 1.1rem; }
+p, li { margin: 0.6rem 0; }
+ul, ol { padding-left: 1.6rem; }
+a { color: var(--link); text-decoration: underline; }
+a:focus, a:hover { outline: 3px solid var(--fokus); outline-offset: 2px; }
+code, pre { font-family: Consolas, "Courier New", monospace; font-size: 0.95em; }
+pre { padding: 0.75rem; border: 2px solid var(--rand); overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 2px solid var(--rand); padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; }
+th { background: var(--kopf); }
+nav ol { list-style: decimal; }
+strong { font-weight: 700; }
+@media print { html { font-size: 100%; } a { color: inherit; } }
+</style>
+</head>
+<body>
+<main>
+<h1 id="nvzoom-user-guide">NVZoom – User Guide</h1>
+<p>NVZoom is a free screen magnifier for the NVDA screen reader. This guide is for people who can still see something and want to enlarge the screen. Many of you come from ZoomText. There is a chapter just for you (chapter 14).</p>
+<p>The text is written in short chapters. At the start you will find the list of chapters. In the browser, press H in NVDA to jump from heading to heading. Press 2 to jump to the next second-level heading, which is always a chapter.</p>
+<p>Status: October 2026. Everything described here really exists in NVZoom. What is missing is listed in chapter 15.</p>
+<p>A note on names: NVZoom has an English and a German user interface. It follows the language of NVDA: with NVDA in German you see German names, with any other language you see English names. This guide uses the English names. The names of tiles, settings and menu items are written in quotation marks or in bold type, exactly as they appear on screen.</p>
+<nav aria-label="Contents">
+<h2 id="inhaltsverzeichnis">Contents</h2>
+<ol>
+<li><a href="#1-what-is-nvzoom">What is NVZoom</a></li>
+<li><a href="#2-installing-and-first-start">Installing and first start</a></li>
+<li><a href="#3-the-most-important-things-in-5-minutes">The most important things in 5 minutes</a></li>
+<li><a href="#4-the-magnifier-layer-all-keys">The magnifier layer: all keys</a></li>
+<li><a href="#5-views">Views</a></li>
+<li><a href="#6-colours-and-text">Colours and text</a></li>
+<li><a href="#7-pointer-text-cursor-and-focus">Pointer, text cursor and focus</a></li>
+<li><a href="#8-tracking-and-moving">Tracking and moving</a></li>
+<li><a href="#9-reading">Reading</a></li>
+<li><a href="#10-freeze-views">Freeze views</a></li>
+<li><a href="#11-the-control-panel">The control panel</a></li>
+<li><a href="#12-settings-per-program-export-and-import">Settings per program, export and import</a></li>
+<li><a href="#13-the-settings-pages">The settings pages</a></li>
+<li><a href="#14-for-switchers-from-zoomtext">For switchers from ZoomText</a></li>
+<li><a href="#15-solving-problems-and-limits">Solving problems and limits</a></li>
+<li><a href="#16-quick-reference">Quick reference</a></li>
+</ol>
+</nav>
+<h2 id="1-what-is-nvzoom">1. What is NVZoom</h2>
+<p>NVZoom enlarges the screen. It runs as an add-on inside NVDA. You do not need a second program. NVZoom is free and has no ads. It needs no activation and no licence key.</p>
+<p><strong>What NVZoom can do:</strong></p>
+<ul>
+<li>Enlarge the whole screen or a part of it, from 1x to 64x.</li>
+<li>Seven views: full screen, lens window, line lens, and four docked strips. In addition the split: the screen is divided, the magnifier on one side and the program on the other.</li>
+<li>Change colours: invert, grey, smart invert and more.</li>
+<li>A large mouse pointer, a highlighted text cursor (the blinking line while you type) and a frame around the item that has the focus.</li>
+<li>Follow the focus, the text cursor and the mouse.</li>
+<li>Reading: NVDA reads aloud, and the magnifier marks the word being spoken.</li>
+<li>Control everything with the keyboard, without a mouse.</li>
+</ul>
+<p><strong>What NVZoom does better than you might be used to:</strong></p>
+<ul>
+<li><strong>Sharpness.</strong> Small text stays sharp even at high magnification. The magnifier smooths edges and removes coloured fringes. If you wish, it redraws the text from scratch at the large size (chapter 6).</li>
+<li><strong>Low use of resources.</strong> NVZoom needs very little processing power and memory. It starts in a fraction of a second. On an old computer it switches itself to a lighter display.</li>
+<li><strong>Free.</strong> For everyone.</li>
+<li><strong>No changes to Windows.</strong> NVZoom does not change any Windows setting.</li>
+<li><strong>Keyboard and screen reader first.</strong> NVDA tells you the name, value and key of every control.</li>
+</ul>
+<p><strong>A few words used in this guide:</strong></p>
+<ul>
+<li><strong>Add-on:</strong> An extension for NVDA. NVZoom is an add-on.</li>
+<li><strong>Focus:</strong> The item that currently receives keyboard input, for example an edit field or a button.</li>
+<li><strong>Text cursor (caret):</strong> The blinking line in a text field. It shows where the next letter will appear.</li>
+<li><strong>Mouse pointer:</strong> The arrow you move with the mouse.</li>
+<li><strong>Profile:</strong> A saved group of settings in NVDA. You can have a separate profile for each program.</li>
+<li><strong>Magnifier engine:</strong> The part of NVZoom that draws the enlarged picture. It is part of the add-on.</li>
+</ul>
+<p>In NVDA's add-on list the add-on is called "NVZoom - free screen magnifier for NVDA" (with NVDA in German: "NVZoom - Bildschirmlupe für NVDA"). Internally (folder name, settings) it is called "nvZoom". Earlier versions were called "freieLupe" internally, after the former name of NVZoom.</p>
+<h2 id="2-installing-and-first-start">2. Installing and first start</h2>
+<h3 id="what-you-need">What you need</h3>
+<ul>
+<li>NVDA 2026.2 or newer.</li>
+<li>Windows in the version that NVDA 2026.2 requires. Screen capture needs Windows 8 or newer and a graphics driver of type WDDM 1.2. This is true for almost every PC.</li>
+<li>Preferably the <strong>installed</strong> NVDA, not the portable one. Only the installed NVDA may place the magnifier above all other windows, including system prompts. With a portable NVDA, the magnifier does not lie above windows that run with administrator rights.</li>
+</ul>
+<h3 id="installing">Installing</h3>
+<ol>
+<li>Find the file with the extension <strong>.nvda-addon</strong>. It is called, for example, <code>nvZoom-0.2.0.nvda-addon</code>.</li>
+<li>Open the file in File Explorer with the Enter key.</li>
+<li>NVDA asks whether you want to install the add-on. Answer Yes.</li>
+<li>NVDA offers to restart. Restart.</li>
+</ol>
+<p><strong>If you have an earlier version (internally "freieLupe"):</strong> Simply install the new package over it. NVZoom marks the old add-on for removal, and it disappears at the restart. NVZoom takes over your settings (including those in program profiles) and your files by itself at the first start: the section <code>freieLupe</code> in the NVDA configuration becomes <code>nvZoom</code>, the folder <code>%LOCALAPPDATA%\FreieLupe</code> becomes <code>%LOCALAPPDATA%\NVZoom</code>, and the files <code>freieLupe-zonen.json</code> and <code>freieLupe-einfrieren.json</code> are then called <code>nvZoom-zonen.json</code> and <code>nvZoom-einfrieren.json</code>. You do not have to set anything again. If a folder cannot be moved, NVZoom keeps reading the old one.</p>
+<h3 id="first-start-the-setup-assistant">First start: the setup assistant</h3>
+<p>At the first start, the <strong>setup assistant "NVZoom: Set up"</strong> opens. It appears only when no other dialog is open, for example NVDA's welcome dialog. It does not appear on secure screens such as the Windows sign-in.</p>
+<p>The assistant has a few pages. Each page has a heading, an explanation and a choice. At the bottom there are the buttons <strong>Back</strong>, <strong>Next</strong> (on the last page <strong>Finish</strong>) and <strong>Cancel</strong>. Escape cancels.</p>
+<table>
+<thead><tr><th scope="col">Page</th><th scope="col">What you choose</th></tr></thead>
+<tbody>
+<tr><td>Welcome</td><td>text only</td></tr>
+<tr><td>Magnification</td><td>2x, 3x, 4x, 6x or 8x</td></tr>
+<tr><td>Colours</td><td>normal, inverted, smart invert, brightness inverted</td></tr>
+<tr><td>Mouse pointer</td><td>size, and colour</td></tr>
+<tr><td>Text cursor</td><td>highlight (off, bar, wedges, frame) and colour</td></tr>
+<tr><td>Start</td><td>whether the magnifier starts with NVDA: off, on or as when you last quit</td></tr>
+<tr><td>View</td><td>full screen or split</td></tr>
+<tr><td>Finish</td><td>summary</td></tr>
+</tbody>
+</table>
+<p>The choice first shows your <strong>current</strong> value. With Finish the values are saved and applied at once. With Cancel nothing changes. In both cases the assistant does not come back by itself.</p>
+<p>You can open it again at any time: <strong>NVDA menu &gt; Preferences &gt; Settings … &gt; NVZoom &gt; Setup assistant …</strong>.</p>
+<h3 id="changing-everything-later">Changing everything later</h3>
+<p>All settings are in NVDA's settings: <strong>NVDA menu &gt; Preferences &gt; Settings…</strong>. NVZoom has three categories there: <strong>NVZoom</strong> (the important things), <strong>NVZoom: Reading</strong> and <strong>NVZoom: Advanced</strong> (chapter 13).</p>
+<h3 id="magnifier-on-the-sign-in-screen">Magnifier on the sign-in screen</h3>
+<p>NVZoom can also magnify the Windows sign-in screen and other secure screens (for example User Account Control prompts, UAC). To do this, copy NVZoom once into NVDA's system configuration:</p>
+<ol>
+<li>Set NVZoom up the way you want it on the sign-in screen (magnification, colours, "Magnifier at NVDA start").</li>
+<li>Open <strong>NVDA menu &gt; Preferences &gt; Settings… &gt; General</strong>.</li>
+<li>Choose the button <strong>Use currently saved settings during sign-in and on secure screens…</strong>. A dialog opens in which you tick the add-ons to copy there. Tick <strong>NVZoom</strong>. Windows asks for administrator rights (UAC).</li>
+<li>Repeat this after every new version of NVZoom and after every change to the settings that should apply there.</li>
+</ol>
+<p>On the sign-in screen the magnifier starts according to your setting "Magnifier at NVDA start". If it is set to "as when last closed", it always starts there. The control panel and all magnifier keys work, as do reading with the text view and following along.</p>
+<p><strong>What deliberately does not work there:</strong> on secure screens NVZoom writes nothing to disk and opens nothing. So there is no setup assistant, no per-program settings (Shift+U), no saving of the magnifier picture, no export and import, no saving of zones and freeze views (existing ones are read), no audio files and no manual. The <strong>Manage</strong> dialog shows only the Zones and Freeze views tabs there. Changes to the settings last only until the secure screen closes. The fast first picture comes from shaders that are already compiled inside the package.</p>
+<h2 id="3-the-most-important-things-in-5-minutes">3. The most important things in 5 minutes</h2>
+<h3 id="magnifier-on-and-off">Magnifier on and off</h3>
+<ul>
+<li><strong>NVDA+Shift+W</strong> turns the magnifier on or off (like NVDA's built-in magnifier; NVDA+Ctrl+Shift+Z still works).</li>
+<li>Or: Press <strong>NVDA+Z</strong>, let go, and then press <strong>Ctrl+Enter</strong>.</li>
+</ul>
+<p>When the magnifier is off, you see the screen as usual.</p>
+<h3 id="zooming">Zooming</h3>
+<p>Press <strong>NVDA+Z</strong>, then <strong>Up arrow</strong> to enlarge or <strong>Down arrow</strong> to reduce. The layer stays open for 2 seconds. So you can press several times in a row.</p>
+<p>Without the layer, use <strong>NVDA+Shift+Plus</strong> (larger) and <strong>NVDA+Shift+Minus</strong> (smaller) - the plus and minus keys on the main keyboard. <strong>NVDA+Ctrl+Shift+U</strong> and <strong>J</strong> as well as <strong>NVDA+Ctrl+Shift+Numpad Plus</strong> and <strong>Minus</strong> work too.</p>
+<p>With <strong>NVDA+Z, then Enter</strong> you switch between your magnification and 1x. The magnifier remembers the magnification and jumps back to it.</p>
+<h3 id="the-magnifier-layer-nvda-z">The magnifier layer NVDA+Z</h3>
+<p>Most NVZoom keys are in the <strong>magnifier layer</strong>. "Layer" means: you first press <strong>NVDA+Z</strong> and let go. You hear a short tone and "Magnifier". Then you press <strong>one single key</strong>. The command runs, and the layer closes.</p>
+<p>If you do not know the key: press <strong>H</strong> in the layer. NVDA announces the most important keys. Press <strong>H again</strong> right away and NVDA announces all keys. Press <strong>Escape</strong> to leave the layer.</p>
+<p>While the layer is open, a small plaque appears at the top centre of the screen: "NVZoom commands: press a letter, H = help, Esc = back". It disappears when the layer ends (a key, Escape or the timeout). If the magnifier is off, the plaque appears in a small window of its own. To turn it off: Settings, page "NVZoom: Advanced", group "Magnifier layer".</p>
+<p>If you use Caps Lock as your NVDA key, this is Caps Lock+Z.</p>
+<h3 id="the-control-panel">The control panel</h3>
+<p>The control panel is a bar with large tiles. It is like the toolbar of ZoomText. Open it with <strong>NVDA+Ctrl+Shift+O</strong>, or with <strong>U</strong> in the layer. Make it small with the same key again or <strong>Escape</strong>. More in chapter 11.</p>
+<h3 id="a-tip-for-the-start">A tip for the start</h3>
+<p>Try these three things:</p>
+<ol>
+<li><strong>NVDA+Shift+W</strong>: magnifier on.</li>
+<li><strong>NVDA+Z, then C</strong>: next colour filter. Repeat until you like a picture.</li>
+<li><strong>NVDA+Z, then S</strong>: NVDA announces the status.</li>
+</ol>
+<h2 id="4-the-magnifier-layer-all-keys">4. The magnifier layer: all keys</h2>
+<p>How it works: press <strong>NVDA+Z</strong> and let go, then press <strong>one</strong> key from the tables below.</p>
+<p><strong>Special features of the layer:</strong></p>
+<ul>
+<li>Keys that change something step by step (zoom, move, split line) keep the layer open for <strong>2 seconds</strong>. Then you can press several times in a row. After 2 seconds without a key, the layer ends with a low tone.</li>
+<li><strong>Escape</strong> or <strong>NVDA+Z</strong> again leaves the layer at once. With no key at all, it ends by itself after 10 seconds.</li>
+<li>An <strong>unknown key</strong> gives a short hint and leaves the layer. The key is not passed on to the program.</li>
+<li>If you press another NVDA command with the NVDA key in the layer, the layer is left. The command runs as usual.</li>
+<li>The letters <strong>inside</strong> the layer are fixed. You can change the entry key and the direct keys (see "Changing keys yourself" below).</li>
+</ul>
+<p><strong>Why a layer?</strong> For most people, Caps Lock is also the NVDA key. Many key combinations with the NVDA key are already used by NVDA itself. The layer does not get in NVDA's way, because it is open only for a short time.</p>
+<p>A key written with "arrow keys" applies to all four arrows: up, down, left, right.</p>
+<h3 id="all-keys-and-exit">All keys and exit</h3>
+<table>
+<thead><tr><th scope="col">Key in the layer</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>H or F1</td><td>"All keys": H once = the most important keys (short); H again right away = all keys of the layer.</td></tr>
+<tr><td>Escape</td><td>Leave the layer.</td></tr>
+</tbody>
+</table>
+<h3 id="on-off-and-zoom">On, off and zoom</h3>
+<table>
+<thead><tr><th scope="col">Key in the layer</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>Up arrow or Numpad Plus</td><td>Increase magnification. The layer stays open for 2 seconds.</td></tr>
+<tr><td>Down arrow or Numpad Minus</td><td>Decrease magnification. The layer stays open for 2 seconds.</td></tr>
+<tr><td>Enter or Numpad Enter</td><td>Switch between magnification and 1x. The magnifier remembers the magnification.</td></tr>
+<tr><td>Ctrl+Enter or Ctrl+Numpad Enter</td><td>Magnifier on or off.</td></tr>
+</tbody>
+</table>
+<h3 id="views-and-screen">Views and screen</h3>
+<table>
+<thead><tr><th scope="col">Key in the layer</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>Z or V</td><td>Next view: full screen, lens window, line lens, docked left, right, top, bottom, then full screen again.</td></tr>
+<tr><td>T</td><td>Split screen on or off: programs from the "Split screen" tab unmagnified on the left, Windows magnified on the right.</td></tr>
+<tr><td>Alt+arrow keys</td><td>Move the split line by 5 percent. The layer stays open.</td></tr>
+<tr><td>Alt+Shift+arrow keys</td><td>Move the split line by 1 percent. The layer stays open.</td></tr>
+<tr><td>O</td><td>Overview on or off: the whole screen with a frame around the enlarged section.</td></tr>
+<tr><td>Shift+O</td><td>Switch the locator: off, frame, block, cross. Visible with a docked view or split.</td></tr>
+<tr><td>Ctrl+N</td><td>Freeze the view, or release it again.</td></tr>
+<tr><td>Ctrl+F</td><td>New freeze view: drag out an area, it appears as its own box in the magnifier (see chapter 10).</td></tr>
+<tr><td>Shift+F</td><td>All freeze views off; a second press within 8 seconds deletes the list.</td></tr>
+<tr><td>Shift+K</td><td>Context view on or off: shows extra information (Excel formula bar, search box, message text of a dialog, comments pane in Word) in a box (see chapter 10).</td></tr>
+<tr><td>E</td><td>Reading line on or off.</td></tr>
+<tr><td>Shift+E</td><td>Reading line at the top or bottom of the screen (a real bar that pushes the content aside).</td></tr>
+<tr><td>A</td><td>Magnify the program in the foreground: cycle between yes, not now (until NVDA restarts) and never.</td></tr>
+</tbody>
+</table>
+<h3 id="colours-and-text">Colours and text</h3>
+<table>
+<thead><tr><th scope="col">Key in the layer</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>C</td><td>Next colour filter: normal, inverted, grey, smart invert, brightness inverted.</td></tr>
+<tr><td>I</td><td>Smart invert on or off. Pressing I again restores the previous colour filter.</td></tr>
+</tbody>
+</table>
+<h3 id="pointer-text-cursor-and-focus">Pointer, text cursor and focus</h3>
+<table>
+<thead><tr><th scope="col">Key in the layer</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>P</td><td>Change the size of the mouse pointer.</td></tr>
+<tr><td>Shift+P</td><td>Next colour of the mouse pointer.</td></tr>
+<tr><td>L</td><td>Find pointer: rings show for 2.5 seconds where the mouse pointer is.</td></tr>
+<tr><td>Shift+L</td><td>Switch the permanent pointer locator: off, circle, cross, crosshair.</td></tr>
+<tr><td>R</td><td>Highlight the text cursor: off, bar, wedges, frame. Each press gives the next kind.</td></tr>
+<tr><td>F</td><td>Focus frame on or off.</td></tr>
+</tbody>
+</table>
+<h3 id="moving-and-remembering">Moving and remembering</h3>
+<table>
+<thead><tr><th scope="col">Key in the layer</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>Shift+arrow keys</td><td>Move the view by a quarter in that direction. The layer stays open. At the edge: low tone.</td></tr>
+<tr><td>Ctrl+arrow keys</td><td>Put the view at that edge of the screen.</td></tr>
+<tr><td>Ctrl+Shift+arrow keys</td><td>Continuous scrolling: the view glides in that direction until something stops it.</td></tr>
+<tr><td>Home</td><td>View to the centre of the screen.</td></tr>
+<tr><td>G</td><td>Remember the view (centre and magnification).</td></tr>
+<tr><td>Shift+G</td><td>Restore the remembered view.</td></tr>
+<tr><td>M</td><td>Bring the mouse into the view.</td></tr>
+<tr><td>K</td><td>Move the mouse along with the focus, on or off.</td></tr>
+</tbody>
+</table>
+<h3 id="reading">Reading</h3>
+<table>
+<thead><tr><th scope="col">Key in the layer</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>D</td><td>Read along from the text cursor, with the spoken word highlighted. Press D again to end it.</td></tr>
+<tr><td>Shift+D</td><td>Read along from the mouse pointer.</td></tr>
+<tr><td>Q</td><td>Speak tool: drag a region of the screen and have it read aloud.</td></tr>
+<tr><td>Ctrl+T</td><td>Open or close the text view (large text, prompter or ticker).</td></tr>
+<tr><td>Y</td><td>Read a zone aloud (the one chosen last).</td></tr>
+<tr><td>Shift+Y</td><td>Choose the next zone and read it aloud.</td></tr>
+<tr><td>J</td><td>Read the clipboard aloud.</td></tr>
+</tbody>
+</table>
+<h3 id="control-status-and-troubleshooting">Control, status and troubleshooting</h3>
+<table>
+<thead><tr><th scope="col">Key in the layer</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>U</td><td>Show or hide the control panel.</td></tr>
+<tr><td>Shift+U</td><td>Save settings for the program in the foreground (its own profile).</td></tr>
+<tr><td>S</td><td>Announce the status: magnification, colour filter, smoothing, view, reading line.</td></tr>
+<tr><td>Shift+S</td><td>Announce measured values: frames per second and drawing time.</td></tr>
+<tr><td>B or Print Screen</td><td>Save magnifier picture: as a PNG file in the folder Pictures\NVZoom and on the clipboard.</td></tr>
+<tr><td>Shift+I</td><td>Copy system information to the clipboard (for bug reports).</td></tr>
+</tbody>
+</table>
+<h3 id="direct-keys-without-the-layer">Direct keys without the layer</h3>
+<p>The most important things work without the layer, with <strong>the same keys as NVDA's built-in magnifier</strong> (NVDA 2026.3): if you know NVDA, you already know them. NVZoom turns the built-in magnifier off while it runs (two magnifiers at once do not work); its keys then control NVZoom. In addition, <strong>NVDA+Shift+T</strong> splits the screen. You reach everything else in the layer (<strong>first NVDA+Z, let go, then a letter</strong>) or in the NVZoom window. The old keys with NVDA+Ctrl+Shift still work.</p>
+<table>
+<thead><tr><th scope="col">Direct key</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>NVDA+Shift+W or NVDA+Ctrl+Shift+Z</td><td>Magnifier on or off.</td></tr>
+<tr><td>NVDA+Shift+Plus or NVDA+Ctrl+Shift+U or NVDA+Ctrl+Shift+Numpad Plus</td><td>Increase magnification.</td></tr>
+<tr><td>NVDA+Shift+Minus or NVDA+Ctrl+Shift+J or NVDA+Ctrl+Shift+Numpad Minus</td><td>Decrease magnification.</td></tr>
+<tr><td>NVDA+Shift+I</td><td>Invert colours on or off (smart: photos stay).</td></tr>
+<tr><td>NVDA+Shift+T</td><td>Split screen on or off.</td></tr>
+<tr><td>NVDA+Shift+L</td><td>Overview on or off.</td></tr>
+<tr><td>NVDA+Alt+arrow keys</td><td>Pan the view.</td></tr>
+<tr><td>NVDA+Shift+Alt+arrow keys</td><td>View to the screen edge.</td></tr>
+<tr><td>NVDA+Ctrl+W or NVDA+Ctrl+Shift+O</td><td>Show or hide the NVZoom window.</td></tr>
+<tr><td>NVDA+Z</td><td>Open the magnifier layer (then a single key, H = help).</td></tr>
+</tbody>
+</table>
+<h3 id="changing-keys-yourself">Changing keys yourself</h3>
+<p>Every command is listed in NVDA's <strong>Input gestures</strong> dialog (NVDA menu &gt; Preferences &gt; Input gestures…), category <strong>NVZoom</strong>. There you can change keys or assign new ones. This also applies to the entry key NVDA+Z. All commands that have a key only in the layer (for example colour filter, smoothing, focus frame) are listed there <strong>without a default key</strong>. You can give any of them a direct key. The letters inside the layer are fixed.</p>
+<p>The keys of NVZoom do not override any default key of NVDA. NVDA's built-in magnifier uses different keys (NVDA+Shift+W, NVDA+Shift+Plus and Minus). NVZoom switches the built-in magnifier off at start. Running two magnifiers at once makes no sense.</p>
+<h2 id="5-views">5. Views</h2>
+<p>A <strong>view</strong> says how the magnifier lies on the screen. With <strong>NVDA+Z, then Z</strong> you switch on. The order is always:</p>
+<ol>
+<li>Full screen</li>
+<li>Lens window</li>
+<li>Line lens</li>
+<li>Docked left</li>
+<li>Docked right</li>
+<li>Docked top</li>
+<li>Docked bottom</li>
+<li>then full screen again</li>
+</ol>
+<p>The settings page NVZoom (group "View and split") and the control panel (tile "View") offer the same list.</p>
+<h3 id="full-screen">Full screen</h3>
+<p>The magnifier fills the whole screen.</p>
+<h3 id="lens-window">Lens window</h3>
+<p>A rectangle with the aspect ratio of the screen moves with the mouse. It shows enlarged what lies under it, in place: the point under the mouse lies in the same spot inside the window as on the screen. The rest of the screen stays visible and usable without magnification. Clicks go through the lens window. A frame shows the edge.</p>
+<p>You set the size as a percentage of the screen (10 to 80, settings page NVZoom, group "View and split").</p>
+<h3 id="line-lens">Line lens</h3>
+<p>A strip of full screen width lies upright with the mouse and shows the line around the mouse enlarged. The rest stays free. You set the height as a percentage (5 to 80).</p>
+<p>In lens window and line lens, the magnifier follows the mouse. With focus tracking, it follows the NVDA focus. The lens window jumps along; it does not glide.</p>
+<h3 id="docked-left-right-top-bottom">Docked (left, right, top, bottom)</h3>
+<p>The magnifier takes a strip at the edge of the screen (20 to 80 percent). Maximised windows move into the rest. So you see the normal screen on one side and the enlarged one on the other.</p>
+<h3 id="split-dividing-the-screen">Split (dividing the screen)</h3>
+<p>The screen is divided into two halves. The window with the focus fills one half, <strong>not enlarged</strong>. The magnifier lies on the other half and shows what follows the focus, the mouse and the text cursor.</p>
+<p><strong>Split screen (apps side):</strong> <strong>NVDA+Shift+T</strong>, key T in the layer or the tile "Split screen" turns the split on and off. Which programs stand on the left is chosen in the NVZoom window, tab <strong>Split screen</strong>. If no program is chosen there yet, NVZoom takes the program that is in front right now (for example the camera) and remembers it permanently as "left, always"; if none that qualifies is in front, NVZoom says so and opens the tab. The button <strong>Program: right/left</strong> in the tab moves the program to the other side. If you set a program to "left", split screen turns on by itself; when a window of the program is open, NVZoom splits the screen at once. Turned on by hand, the split stays even when the program is not open. By default the <strong>apps side</strong> is on the <strong>right</strong> (made for board cameras): the app lies there unmagnified and directly usable, <strong>full screen height, without a title bar and above the taskbar</strong>. On the left lies all the rest of Windows, and the magnifier shows it magnified - like on a second screen - including the taskbar with Start and your programs: NVZoom temporarily moves the taskbar icons to the left for this and back afterwards (also after a crash of NVDA). Maximized windows fill only the magnifier side; a window that reaches into the apps side moves toward the magnifier. If the mouse moves to the apps side, the magnifier stays where it was. <strong>Handle:</strong> On the dividing line sits a wide knob with three grooves, in the middle of the screen height (big enough for a finger). Drag it with the mouse and both sides follow; when you let go, NVZoom announces the widths. It snaps at 25, 33, 50, 67 and 75 percent (not while Shift is held). Push it all the way to the edge and the program is <strong>pushed away</strong>: the magnifier fills the whole screen again and a narrow <strong>tab</strong> stays at the edge. The program keeps running behind the front window and covers nothing. A click on the tab brings the program back with its last width. When you close the program, the tab disappears. The keys Alt+arrows (layer) still work.</p>
+<p>When you close the app, the split ends after one second and all windows return to their places.</p>
+<ul>
+<li><strong>Which apps:</strong> in the NVZoom window, tab <strong>Split screen</strong> (see "Excluding apps"), or with key A in the layer (the app in the foreground).</li>
+<li><strong>Width:</strong> Alt+arrow keys in the layer move the line between the apps side and the magnifier. NVZoom remembers the width for each app.</li>
+<li>If you switched the split on yourself (key T), yours applies and the apps side ends.</li>
+</ul>
+<ul>
+<li><strong>T</strong> in the layer (like NVDA+Shift+T) turns "Split screen" on or off. The side of a split without programs (magnifier top, right, bottom, left) is set on the settings page NVZoom.</li>
+<li><strong>Alt+arrow keys</strong> in the layer move the split line by 5 percent, <strong>Alt+Shift+arrow keys</strong> by 1 percent. NVDA says, for example, "Magnifier 55 percent". An arrow towards the magnifier makes the magnifier smaller.</li>
+<li>You can also drag the split line with the mouse. The windows move into place only when you let go.</li>
+<li>The tile "Split screen" in the NVZoom window switches the same way; the side is chosen on the settings page NVZoom (group "View and split": "Split" and "Magnifier share when split in %", 20 to 80 percent). Split and share are kept after a restart of NVDA.</li>
+</ul>
+<p>How it works with windows:</p>
+<ul>
+<li>The window with the focus fills the free half. NVZoom remembers its old position only in memory. When you switch the split off, the window returns there, but only if it is still where NVZoom put it.</li>
+<li>NVZoom does not touch: NVDA and NVZoom windows, maximised windows (File Explorer moves them itself), full screen (the split pauses), menus, tooltips and excluded programs.</li>
+<li>Dialogs keep their size and are only moved into the free half.</li>
+<li>If a window cannot be resized (fixed size, minimum size, program with administrator rights), NVDA says once "This window cannot be resized".</li>
+<li>Some programs open their menu bar when you let go of Alt. This can happen with Alt+arrow keys in the layer.</li>
+<li>The view you chose with Z stays saved and applies again when the split is off.</li>
+</ul>
+<h3 id="locator">Locator</h3>
+<p>With a docked view and with the split, the <strong>locator</strong> marks, in the <strong>non-enlarged</strong> half, which area is currently enlarged. It moves with the magnifier.</p>
+<ul>
+<li><strong>Shift+O</strong> in the layer switches on: off, frame, block (filled, semi-transparent), cross. If the view is not docked, the key still switches, and says that the locator is only visible with a docked view or split.</li>
+<li>Settings page NVZoom, group "View and split": "Locator" (default frame). The field can be used only when a docked view or the split is chosen. The colour is the <strong>marking colour</strong> (see chapter 7); the locator does not blink.</li>
+<li>In the control panel there is the tile "Locator" on the tab Magnifier.</li>
+</ul>
+<h3 id="overview">Overview</h3>
+<p><strong>O</strong> in the layer switches the overview on or off. You see the whole screen at 1x with a frame around the section that the magnifier would show. The frame follows the mouse. When you switch it off, the magnifier jumps to the place of the frame with the same magnification.</p>
+<h3 id="freezing">Freezing</h3>
+<p><strong>Ctrl+N</strong> in the layer freezes the view. The section stays where it is. Mouse and focus are no longer followed. The picture inside stays live. Ctrl+N again releases the view. The tile "Freeze" is on the tab Tools.</p>
+<p>(Freeze views are something different, see chapter 10.)</p>
+<h3 id="excluding-apps">Excluding apps</h3>
+<p>A program that is not magnified stays unmagnified and directly usable. This helps, for example, with the display of a document camera. Every program has one of three states:</p>
+<ul>
+<li><strong>magnified</strong>: is magnified (this is how it starts).</li>
+<li><strong>left, for now</strong>: is not magnified and stands on the left when splitting, until NVDA restarts. Nothing of this is saved.</li>
+<li><strong>left, always</strong>: is permanently not magnified and stands on the left when splitting.</li>
+</ul>
+<p>The easiest way is the NVZoom window, tab <strong>Split screen</strong>. A sentence at the top explains the list. It lists all open programs, plus programs that have "left, always" or their own settings, even when they are not open. Choose a program with the arrow keys. <strong>Space</strong> or <strong>Enter</strong> cycles: magnified, left for now, left always, magnified. With the mouse, click the field on the right of the row or the button <strong>Place</strong> below. The button <strong>Split screen</strong> turns the split on and off. A star ★ in the row shows that the program has its own settings; you switch them with the tile <strong>Own settings</strong> in the tab Tools (see chapter 12).</p>
+<p>With <strong>A</strong> in the layer you cycle the program in the foreground one step in the same way. NVDA says, for example, "winword: left, for now". Changes apply at once. At most 16 programs can be left unmagnified at the same time.</p>
+<h2 id="6-colours-and-text">6. Colours and text</h2>
+<h3 id="colour-filters">Colour filters</h3>
+<p>The key <strong>C</strong> in the layer changes the colour filter. There are five:</p>
+<table>
+<thead><tr><th scope="col">Filter</th><th scope="col">Effect</th></tr></thead>
+<tbody>
+<tr><td>normal</td><td>Colours stay as they are.</td></tr>
+<tr><td>inverted</td><td>All colours are reversed. White becomes black.</td></tr>
+<tr><td>grey</td><td>Everything is shown in shades of grey.</td></tr>
+<tr><td>smart invert</td><td>Text and surfaces are inverted. Photos and pictures stay as they are.</td></tr>
+<tr><td>brightness inverted</td><td>Only the brightness is mirrored, the hue stays. White becomes black, but red stays reddish and blue stays bluish.</td></tr>
+</tbody>
+</table>
+<p><strong>Smart invert.</strong> The magnifier looks at the surroundings of each spot. If it consists almost only of two colours (text and background) or of a calm surface, it is text or interface and is inverted. If the colours are spread over many tones (gradients, photos), it is a picture and stays unchanged. At the edge of a picture there is a soft transition of a few pixels. A perfectly smooth gradient without any noise looks like a picture to the magnifier.</p>
+<p>The key <strong>I</strong> switches smart invert on. Pressing I again restores the colour filter you had before.</p>
+<p><strong>Brightness inverted</strong> is good for readers who want light pages dark, without the colours flipping to their opposites. The filter works with all smoothing modes and on an old graphics card too.</p>
+<h3 id="brightness-contrast-saturation-and-tint">Brightness, contrast, saturation and tint</h3>
+<p>These four settings work <strong>after</strong> the colour filter. Brightness and contrast are on the settings page NVZoom (group "Magnification and colours"). <strong>All four</strong> are in the control panel (tab Colours); saturation and tint exist only there.</p>
+<table>
+<thead><tr><th scope="col">Setting</th><th scope="col">Choice</th></tr></thead>
+<tbody>
+<tr><td>Brightness</td><td>-50 % to +50 % in steps of 10. Zero means unchanged.</td></tr>
+<tr><td>Contrast</td><td>-50 % to +50 %. -50 % is half the contrast, +50 % is double.</td></tr>
+<tr><td>Saturation</td><td>-50 % to +50 %. -50 % is fully grey, +50 % is twice as vivid.</td></tr>
+<tr><td>Tint</td><td>off, sepia, blue, yellow, green, red. Tints the background of the whole view slightly.</td></tr>
+</tbody>
+</table>
+<h3 id="smoothing">Smoothing</h3>
+<p>When the magnifier enlarges a picture, every screen pixel becomes many. Smoothing decides how the gaps between them are filled. This is not a decision you have to make: NVZoom always draws <strong>Sharp</strong>, which suits text and almost everything else. Only if you want to know exactly, change the smoothing on the settings page <strong>NVZoom: Advanced</strong> (group <strong>For experts</strong>):</p>
+<table>
+<thead><tr><th scope="col">Smoothing</th><th scope="col">Effect</th></tr></thead>
+<tbody>
+<tr><td>Pixels (square)</td><td>Every pixel becomes a big square. Steps on slanted edges, but nothing gets blurred.</td></tr>
+<tr><td>Soft</td><td>Gentle transitions between pixels. Good for photos; text looks a little blurred.</td></tr>
+<tr><td>Sharp (recommended)</td><td>Finds edges between two colours (such as text on paper) and draws them smooth <strong>and</strong> sharp. Photos are drawn soft. This is the default.</td></tr>
+</tbody>
+</table>
+<p>If the computer is too slow, the magnifier adjusts the quality by itself and invisibly, without an announcement and without a sign. The magnifier keeps running all the time. The measured values (NVDA+Z, then Shift+S) give only numbers.</p>
+<p><strong>ClearType colour fringes</strong> are always removed; there is no checkbox for it any more. ClearType is the way Windows makes text smoother with coloured edge pixels. At high magnification you can see these coloured edges. NVZoom removes them.</p>
+<h2 id="7-pointer-text-cursor-and-focus">7. Pointer, text cursor and focus</h2>
+<h3 id="mouse-pointer">Mouse pointer</h3>
+<p>The magnifier draws its own large mouse pointer.</p>
+<ul>
+<li><strong>Size:</strong> the key <strong>P</strong> in the layer. The steps are 1x, 1.5x, 2x and "Own pointer off". With the last one, the magnifier shows no pointer of its own.</li>
+<li><strong>Colour:</strong> <strong>Shift+P</strong>. The colours are Default (white with black outline, like Windows), Inverted, yellow, green, red, magenta and cyan. The colours are one colour right to the edge, as in ZoomText: a light outline was distracting on light, a dark one on dark backgrounds. <strong>Inverted</strong> turns each pixel white over dark and black over light backgrounds, so the pointer stays visible everywhere.</li>
+</ul>
+<h3 id="find-pointer-short">Find pointer (short)</h3>
+<p>The key <strong>L</strong> in the layer: for 2.5 seconds, shrinking rings show where the mouse pointer is. The rings have a dark edge and can be seen on light and dark backgrounds.</p>
+<h3 id="pointer-locator-permanent">Pointer locator (permanent)</h3>
+<p>The pointer locator draws a <strong>permanent</strong> mark around the tip of the mouse pointer, so that you never lose it. Unlike "Find pointer", it stays. The line has a dark and a light edge. With cross and crosshair, a small gap stays free around the pointer tip.</p>
+<p>The key <strong>Shift+L</strong> in the layer switches on: off, circle, cross, crosshair, off. NVDA says, for example, "Pointer locator: circle, medium, always".</p>
+<table>
+<thead><tr><th scope="col">Kind</th><th scope="col">Look</th></tr></thead>
+<tbody>
+<tr><td>Circle</td><td>A ring around the pointer.</td></tr>
+<tr><td>Cross</td><td>A horizontal and a vertical line across the whole enlarged picture.</td></tr>
+<tr><td>Crosshair</td><td>A short cross with four arms.</td></tr>
+</tbody>
+</table>
+<p>On the settings pages (NVZoom, group "Mouse pointer and markings": the kind; NVZoom: Advanced, group "Pointer locator": the condition):</p>
+<ul>
+<li>"Pointer locator": the kind. Default off.</li>
+<li><strong>Colour and size</strong> are no longer fields: the pointer locator has the <strong>colour of the mouse pointer</strong> (the fill colour of the pointer colour; yellow for "Standard white/black") and <strong>grows with the pointer</strong> (medium at 1x, large at 1.5x and 2x).</li>
+<li>"Show pointer locator when": always, or only when the mouse moves. With the second choice, it fades out softly after about one and a half seconds of rest and comes back with the next movement.</li>
+</ul>
+<p>The colour filters do not recolour the pointer locator. It lies under the magnifier's own mouse pointer and above the picture, the text cursor and the focus frame. There is no tile for it in the control panel yet.</p>
+<h3 id="text-cursor">Text cursor</h3>
+<p>The text cursor is the blinking line in text. The key <strong>R</strong> in the layer switches the highlight on:</p>
+<table>
+<thead><tr><th scope="col">Kind</th><th scope="col">Look</th></tr></thead>
+<tbody>
+<tr><td>off</td><td>No highlight.</td></tr>
+<tr><td>bar</td><td>A strong vertical line.</td></tr>
+<tr><td>wedges</td><td>Triangles above and below.</td></tr>
+<tr><td>frame</td><td>A frame around the spot.</td></tr>
+</tbody>
+</table>
+<p>On the settings page NVZoom (group "Mouse pointer and markings") you choose the kind. <strong>Colour and strength</strong> are the shared marking colour and marking strength (see below). The text cursor exists only in text fields (document, edit field), not on buttons and lists.</p>
+<p>The colour filters do not recolour the highlight.</p>
+<h3 id="focus-frame">Focus frame</h3>
+<p>The focus frame lies around the item that currently has the focus. The key <strong>F</strong> in the layer switches it on or off. Default: on.</p>
+<p>On the settings page NVZoom (group "Mouse pointer and markings") the field <strong>Focus frame</strong> chooses between <strong>off</strong> and the three types (as in ZoomText "Focus Enhancement"): <strong>Frame</strong> (default, coloured frame around the outside of the object), <strong>Block</strong> (semi-transparent area in the marking colour over the object, the text stays readable) or <strong>Underline</strong> (bar in the marking colour and strength directly below the object). Items that fill more than 70 percent of the screen (a whole document or window) get no frame.</p>
+<h3 id="marking-colour-and-marking-strength">Marking colour and marking strength</h3>
+<p>Text cursor, focus frame, locator and reading along share <strong>one colour</strong>, so you choose a clearly visible colour only once. On the settings page NVZoom (group "Mouse pointer and markings"):</p>
+<ul>
+<li><strong>Marking colour:</strong> magenta (default), orange, red, green, yellow or cyan.</li>
+<li><strong>Marking strength:</strong> thin, medium (default), thick or very thick. It applies to the text cursor and to the line of the focus frame and the underline (and to the line of the reading-along mark if it is a frame).</li>
+<li><strong>Frame thickness:</strong> on the settings page NVZoom in the group "Frame" (at the end of the page) and as the tile <strong>Frame thickness</strong> on the Pointer tab of the NVZoom window. "automatic" (default) takes the thickness from the marking strength (2, 4, 8 or 12 pixels); otherwise you set 1 to 16 pixels in fine steps (a click on the tile makes the frame one step thicker, the list picks directly). The thickness applies to the focus frame, the underline, the reading-along mark as a frame and the frame of the frozen view - and, if you have switched on NVDA's <strong>Visual Highlight</strong> under Settings &gt; Vision, to its frames too (focus, navigator, browse mode). With "automatic" NVDA's own thickness stays unchanged.</li>
+</ul>
+<p>The pointer locator follows the <strong>pointer colour</strong> instead. The markings are always visible (the former choices "only when moving" and "only when still" no longer exist). <strong>If you have settings from the old version:</strong> at the first start after the update NVZoom takes colour and thickness of the old focus frame as marking colour and strength.</p>
+<h3 id="reading-line">Reading line</h3>
+<p>The reading line is a strip with one clear, large line: the text at the text cursor, otherwise the name and kind of the item with the focus. It helps especially in the browser, where pixel text is poor. In ZoomText this is called live text view.</p>
+<p>The key <strong>E</strong> in the layer switches it on or off. On the settings page NVZoom: Reading (group "Reading line") you set: height as a percentage of the screen (5 to 50), colour pair and font (Segoe UI, Verdana, Arial, Tahoma, Atkinson Hyperlegible) and the edge: bottom or top.</p>
+<p><strong>The reading line is a real bar at the edge of the screen.</strong> In <strong>full-screen</strong> view it lies right at the edge, also below the taskbar: the whole Windows picture including the taskbar is shown in the magnifier above the bar. Move the mouse down and the taskbar appears directly above the bar, and clicks on it work as usual. At 1x magnification the picture does not quite fit above the bar and moves along with the mouse. In <strong>docked view and screen split</strong> you see the real screen beside the magnifier; so the taskbar stays visible at its edge there and the bar sits above it, with Windows keeping its space free. <strong>Shift+E</strong> in the layer switches between bottom and top. If the screen split is at the top, the bar sits at the bottom, and the other way round (two bars at the same edge would fight over the space); the announcement says so. With the lens window and the line lens there is no bar: the line lies over the picture at the bottom as before.</p>
+<h2 id="8-tracking-and-moving">8. Tracking and moving</h2>
+<h3 id="what-the-magnifier-follows">What the magnifier follows</h3>
+<p>The magnifier follows the NVDA focus, the text cursor and the mouse. In the views lens window and line lens, it follows the mouse.</p>
+<p><strong>Magnifier follows.</strong> On the settings page NVZoom: Advanced (group "Tracking and mouse") you choose what the magnifier follows with the focus:</p>
+<ul>
+<li><strong>everything</strong> (default): menus, controls (for example buttons) and text (editable fields and documents).</li>
+<li><strong>text and mouse:</strong> the view follows only text and the mouse; on menus and buttons it stays where it is.</li>
+<li><strong>mouse only:</strong> focus and text cursor do not move the view.</li>
+</ul>
+<p><strong>Messages and tooltips.</strong> If a message (for example a notification) or a tooltip (the small help bubble) appears outside the view, the view glides there briefly and then back. This happens only if you have not moved anything in the meantime (mouse, focus, view).</p>
+<ul>
+<li>"Jump briefly to messages and tooltips": one checkbox for both, default on.</li>
+<li>The <strong>duration</strong> depends on the length of the message text: 2 seconds, up to 6 for long texts.</li>
+<li>Objects that are too large (more than 40 percent of the screen) do not count as messages.</li>
+</ul>
+<h3 id="alignment">Alignment</h3>
+<p>The setting "Alignment for mouse, focus and caret" decides how the view follows the mouse, the focus or the text cursor. "Centred" (default) keeps the mouse pointer in the middle, so the screen edge shows up as soon as the pointer is half a view away from it.</p>
+<ul>
+<li><strong>centred</strong> (default): the focus or text cursor always moves to the middle of the view.</li>
+<li><strong>within the edge:</strong> the view stays put as long as the point lies inside the section minus a margin. If it reaches the margin, the view moves just far enough for it to lie inside again. The calm picture helps with typing and reading.</li>
+</ul>
+<p>The margin is adjustable: 5 to 45 percent of the view, default 15. An object larger than the view shows its beginning.</p>
+<h3 id="mouse-follows-and-bring-the-mouse">Mouse follows and bring the mouse</h3>
+<ul>
+<li><strong>K</strong> in the layer: the mouse follows the focus. Then clicks hit what the magnifier shows. If "mouse follows" is on and the alignment is "within the edge", the mouse follows only when the view moves.</li>
+<li><strong>M</strong> in the layer: brings the mouse pointer into the view.</li>
+</ul>
+<h3 id="smooth-gliding">Smooth gliding</h3>
+<p>The view can glide softly to the new place instead of jumping. Settings page NVZoom: Advanced, group "Zoom steps, alignment and scrolling", "Smooth gliding": off, fast (100 ms), medium (150 ms, default), slow (250 ms).</p>
+<h3 id="moving-and-jumping">Moving and jumping</h3>
+<ul>
+<li><strong>Shift+arrow keys</strong> in the layer: the view moves by a quarter in that direction. The layer stays open for 2 seconds. At the edge you hear a low tone.</li>
+<li><strong>Ctrl+arrow keys</strong>: the view jumps to that edge of the screen.</li>
+</ul>
+<p>After moving, the next mouse movement or focus change brings tracking back.</p>
+<h3 id="continuous-scrolling">Continuous scrolling</h3>
+<p><strong>Ctrl+Shift+arrow keys</strong> in the layer: the view glides in that direction until something stops it. The layer closes in the process.</p>
+<ul>
+<li><strong>Plus</strong> and <strong>Minus</strong> (numpad too) change the speed. There are 5 steps: 150, 300, 600, 1200 and 2400 screen pixels per second. Default is step 3. NVDA says, for example, "Speed 4 of 5". The speed is also on the settings page NVZoom: Advanced.</li>
+<li><strong>Ctrl+Shift+another arrow</strong> changes the direction.</li>
+<li><strong>Escape</strong>, <strong>any other key</strong> (which then works normally), <strong>mouse movement</strong> or a <strong>focus change</strong> stop it. At the screen edge you hear a low tone and scrolling stops.</li>
+</ul>
+<h3 id="centre-and-remembering-a-view">Centre and remembering a view</h3>
+<ul>
+<li><strong>Home</strong> in the layer puts the view in the centre of the screen.</li>
+<li><strong>G</strong> remembers the centre and the magnification. The memory lasts only until NVDA is closed.</li>
+<li><strong>Shift+G</strong> restores the remembered view.</li>
+</ul>
+<h3 id="zoom-steps">Zoom steps</h3>
+<p>The setting "Zoom steps of the keys" applies to the layer, the direct keys and the Plus and Minus buttons in the control panel.</p>
+<table>
+<thead><tr><th scope="col">Choice</th><th scope="col">Steps</th></tr></thead>
+<tbody>
+<tr><td>fine (default)</td><td>1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64</td></tr>
+<tr><td>coarse</td><td>Whole numbers from 1 to 16, then 20, 24, 32, 48, 64.</td></tr>
+<tr><td>continuous</td><td>Times or divided by 1.25.</td></tr>
+</tbody>
+</table>
+<p>If the zoom is between two steps, the key jumps to the next step. At the ends (1 and 64) you hear a low tone.</p>
+<h3 id="zoom-with-the-mouse-wheel">Zoom with the mouse wheel</h3>
+<p>On the settings page NVZoom (group "View and split") there is the choice "Zoom with mouse wheel":</p>
+<table>
+<thead><tr><th scope="col">Choice</th><th scope="col">Effect</th></tr></thead>
+<tbody>
+<tr><td>off (default)</td><td>The mouse wheel stays unchanged. Safe for everyone who uses Ctrl+wheel in browsers.</td></tr>
+<tr><td>Ctrl + wheel</td><td>Hold Ctrl and turn. Away from you means closer, towards you means farther away.</td></tr>
+<tr><td>Ctrl + Alt + wheel</td><td>The same with Ctrl and Alt.</td></tr>
+<tr><td>Ctrl + Shift + wheel</td><td>The same with Ctrl and Shift.</td></tr>
+</tbody>
+</table>
+<p><strong>Exactly</strong> the chosen keys count. With "Ctrl + wheel", Ctrl+Alt+wheel does not zoom but goes to the program. The new zoom is announced (when turning fast, only the final value). The wheel works only while the magnifier is on.</p>
+<h2 id="9-reading">9. Reading</h2>
+<p>This chapter has four parts: reading along, speak tool, text view (with zones) and clipboard. The reading keys are in the layer. In the control panel they are on the tab <strong>Lesen</strong> (Reading).</p>
+<p>All reading tools use the same mechanism as reading along: NVDA speaks word by word, and the magnifier highlights the spoken word. NVDA decides the voice, speed and volume.</p>
+<h3 id="reading-along-with-word-highlighting">Reading along with word highlighting</h3>
+<p>NVDA reads, and the magnifier shows <strong>the word being spoken</strong>. The view follows the word. This is like AppReader and "speak and highlight" in ZoomText.</p>
+<table>
+<thead><tr><th scope="col">Key (first NVDA+Z)</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>D</td><td>Read along from the text cursor. In the browser from the cursor in browse mode, otherwise from the focus.</td></tr>
+<tr><td>Shift+D</td><td>Read along from the mouse pointer. In programs with text fields from the word under the mouse, in the browser from the start of the paragraph or link under the mouse.</td></tr>
+<tr><td>D or Shift+D again</td><td>End reading along.</td></tr>
+</tbody>
+</table>
+<p><strong>When it stops:</strong> at Escape, Ctrl or any other key, at a focus change (other window, other field) or at the end of the text. Shift pauses NVDA's speech as always. The mark then stays where it is.</p>
+<p><strong>The view follows the word without jitter.</strong> It moves only when the word comes into the outer 12 percent of the view or lies completely outside.</p>
+<p><strong>Settings</strong> (settings page NVZoom: Reading, group "Read along"):</p>
+<table>
+<thead><tr><th scope="col">Setting</th><th scope="col">Choice</th><th scope="col">Default</th></tr></thead>
+<tbody>
+<tr><td>Form of the highlight</td><td>Block (semi-transparent), underline, frame</td><td>Block</td></tr>
+<tr><td>Colour of the highlight</td><td>the marking colour (chapter 7)</td><td>Magenta</td></tr>
+<tr><td>Opacity</td><td>fixed at 40 percent (applies to the block)</td><td>40</td></tr>
+<tr><td>Unit of the highlight</td><td>Word, line, sentence</td><td>Word</td></tr>
+</tbody>
+</table>
+<p><strong>Limits:</strong></p>
+<ul>
+<li>Programs without text access (pictures, some games, simple buttons): NVZoom says "NVZoom cannot read along here" and with D continues with NVDA's normal "Say all".</li>
+<li>Voices that do not report words: NVZoom says so and highlights only lines.</li>
+<li>If the program gives no rectangle for a word (some web pages), NVZoom shows the line or the whole object instead.</li>
+<li>If the magnifier is off, NVZoom still reads along, but without a mark.</li>
+</ul>
+<h3 id="speak-tool">Speak tool</h3>
+<p>With <strong>Q</strong> in the layer you choose a region of the screen to be read aloud.</p>
+<ul>
+<li><strong>With the mouse:</strong> a transparent window lies over the screen. Drag a region. When you let go, it is read aloud. A single click reads the line at that spot. Right mouse button or Escape cancels.</li>
+<li><strong>Without a mouse:</strong> the arrow keys bring up a frame and move it (20 pixels, with Ctrl 100 pixels). Shift+arrow keys change its size. Enter reads aloud.</li>
+</ul>
+<p><strong>How the text is found.</strong> NVZoom asks NVDA, at a grid of points in the region, what lies there. Text fields and documents supply their lines, buttons and links their names. The words in the region are read, from top to bottom and left to right. If no text is found this way (pictures, drawn text), NVZoom uses <strong>Windows text recognition (OCR)</strong>. This takes a moment. It reads in the language that NVDA has set for text recognition. Any key ends the reading.</p>
+<h3 id="text-view-prompter-and-ticker">Text view: prompter and ticker</h3>
+<p><strong>Ctrl+T</strong> in the layer opens the text view. Ctrl+T again closes it. The text of the current document (in the browser: the page) from the text cursor to the end appears in a window, in large type and in a colour pair of your choice. This is like prompter and ticker in ZoomText. There are two kinds:</p>
+<ul>
+<li><strong>Prompter:</strong> lines wrapped, the spoken word has a coloured background, the window scrolls along.</li>
+<li><strong>Ticker:</strong> one line runs from right to left. The spoken word has a background and stays at about one third of the width. Below, the text appears small in a normal text field, so that NVDA can read it.</li>
+</ul>
+<p>The window fills the screen or the lower half. The text is in a read-only text field. NVDA can read it with its reading commands.</p>
+<table>
+<thead><tr><th scope="col">Key in the window</th><th scope="col">What happens</th></tr></thead>
+<tbody>
+<tr><td>Space</td><td>Pause. Again: continue from the word where it stopped.</td></tr>
+<tr><td>Left or right arrow</td><td>One word back or forward. In pause, NVDA says the word.</td></tr>
+<tr><td>Up or down arrow</td><td>One sentence back or forward.</td></tr>
+<tr><td>Plus or Minus</td><td>Text larger or smaller (steps of 4 points, 24 to 96). Applies to the next opening too.</td></tr>
+<tr><td>F1</td><td>Announce keys.</td></tr>
+<tr><td>Escape</td><td>Close the text view. It also closes when you switch to another window.</td></tr>
+</tbody>
+</table>
+<p>If "read aloud on opening" is off, the text view only shows the text. In the ticker the line then runs evenly, and Space stops it. The text view shows text only, no formatting (headings, bold type and pictures are missing).</p>
+<h3 id="zones">Zones</h3>
+<p>A <strong>zone</strong> has a name and is a region of the screen. It is either <strong>fixed</strong> (always the same place) or <strong>relative to the window</strong> of a program (it moves along when you move the window).</p>
+<ul>
+<li><strong>Create and change:</strong> NVDA menu &gt; Tools &gt; NVZoom &gt; <strong>Manage …</strong>, tab <strong>Zones</strong>. There you find: <em>New zone</em> (you drag the region as with the speak tool, then enter the name. If the region lies in a program window, NVZoom asks whether the zone should follow the window), <em>Rename</em>, <em>Delete</em>, <em>Read aloud</em> (for testing) and the checkbox <strong>Report and read changes aloud</strong>.</li>
+<li><strong>Reading aloud:</strong> <strong>Y</strong> in the layer reads the zone chosen last. <strong>Shift+Y</strong> chooses the next zone, says its name and reads it.</li>
+<li><strong>Report changes:</strong> every 2 seconds NVZoom checks whether the zone has changed. Then you hear a short tone, and the zone is read aloud (at most every 4 seconds per zone). For zones with a clock or an animation it reports constantly.</li>
+<li>The zones are stored in the file <code>%APPDATA%\nvda\nvZoom-zonen.json</code>. All NVDA profiles share the same zones.</li>
+</ul>
+<h3 id="read-the-clipboard">Read the clipboard</h3>
+<p><strong>J</strong> in the layer reads the text that is on the clipboard (background reader). With the setting "Read clipboard: show the text in the text view" (default on) it appears in the text view while being read; otherwise it is only spoken.</p>
+<p>NVDA itself <strong>cannot</strong> write speech to an audio file. The former option to also save the text as an audio file is no longer a field (niche function); it is off by default.</p>
+<h3 id="settings-for-the-reading-tools">Settings for the reading tools</h3>
+<p>Settings page NVZoom: Reading, group "Text view and clipboard":</p>
+<table>
+<thead><tr><th scope="col">Setting</th><th scope="col">Choice</th><th scope="col">Default</th></tr></thead>
+<tbody>
+<tr><td>Text view: kind</td><td>Prompter, Ticker</td><td>Prompter</td></tr>
+<tr><td>Text view: place on the screen</td><td>Full screen, lower half</td><td>Full screen</td></tr>
+<tr><td>Text view: read aloud on opening</td><td>on or off</td><td>on</td></tr>
+<tr><td>Clipboard: show text in the text view</td><td>on or off</td><td>on</td></tr>
+</tbody>
+</table>
+<p><strong>Colour pair and font</strong> of the text view are those of the reading line (one reading look instead of two). Change the font size (24 to 96 points, default 48) in the text view with Plus and Minus.</p>
+<p><strong>Limits:</strong></p>
+<ul>
+<li>Windows text recognition does not read handwriting. With very small or ornate type it makes mistakes.</li>
+<li>If reading is interrupted by a key, it is over. Only in the text view does it continue by itself after a moment when someone else interrupts (for example, an NVDA announcement).</li>
+</ul>
+<h2 id="10-freeze-views">10. Freeze views</h2>
+<p>A <strong>freeze view</strong> shows an area of the screen permanently magnified in its own box inside the magnifier, no matter where the magnifier is looking. This is handy for a clock, a status bar, a chat area or a formula bar. Up to four boxes can be shown at the same time (as in ZoomText).</p>
+<p><strong>Create:</strong> NVDA+Z, then <strong>Ctrl+F</strong>. A transparent selection window covers the screen (the same as for the speak tool). Drag a frame around the area with the mouse, or use the keyboard: arrow keys move the frame, Shift+arrow keys change its size, Enter confirms, Escape cancels. The box then appears at the top right of the magnifier (the next one in the next free corner), with a frame in the colour of the focus frame and a number from 1 to 4.</p>
+<p><strong>Size:</strong> The area is magnified twice as much as the magnifier (at most 16 times); the box takes at most 45 percent of the height and normally 45 percent of the width. For wide areas (status bar, line of text) it may become up to 95 percent wide, so that it magnifies at least as much as the magnifier.</p>
+<p><strong>Live or still picture:</strong> Normally a box is <strong>live</strong>: it always shows the current content of the area. As a <strong>still picture</strong> it shows the area as it was when it was switched on.</p>
+<p><strong>Wide areas (line wrap):</strong> A status bar, a line of text or the Excel formula bar is much wider than it is tall. In a box that may take up only a little less than half the width of the magnifier, it would barely get beyond 2x. NVZoom therefore cuts such an area automatically into pieces of equal width and shows them <strong>one below the other</strong> (the first piece on top), separated by a thin line in the frame colour. It uses as few lines as needed for the wanted magnification, at most eight; if even that is not enough, the number of lines with the greatest possible magnification. Example: a status bar 1500 pixels wide and 40 pixels high on a 4K screen, wanted at 8x, is shown in five lines at about 4.8x instead of about 2.4x. Small and tall areas stay on one line. When you create the box, NVDA announces "in N lines, one below the other". This also applies to still pictures and to the context view. An older magnifier engine without this function shows one line as before.</p>
+<p><strong>Switch off:</strong> NVDA+Z, then <strong>Shift+F</strong> switches all boxes off. Press Shift+F again within 8 seconds to delete the list.</p>
+<p><strong>Manage:</strong> NVDA menu &gt; Tools &gt; NVZoom &gt; <strong>Manage …</strong>, tab <strong>Freeze views</strong> (or the tile "Freeze views" on the Tools tab of the control panel). It lists the boxes, and for each one: on/off, magnification, place (four corners, top centre, bottom centre), live or still picture, delete and new. Changes apply at once.</p>
+<p>The boxes are saved (<code>%APPDATA%\nvda\nvZoom-einfrieren.json</code>) and come back the next time the magnifier starts. They work in all views; with a docked view or split they lie in the magnifier half. Colour filters, brightness and contrast also apply inside the box.</p>
+<p><strong>Limits:</strong> The area is a fixed place on the screen. If you move the window you are watching, the box stays at the old place; create it again. Inside the boxes "Sharp" is drawn as "Soft". In a still picture "smart invert" becomes plain inversion.</p>
+<h3 id="context-view">Context view</h3>
+<p>The <strong>context view</strong> (like the context view of ZoomText) shows extra information that sits somewhere else on the screen <strong>automatically</strong> in a box inside the magnifier, as long as the focus is at the matching place. It is on by default. NVDA+Z, then <strong>Shift+K</strong> switches it on or off; NVDA announces it.</p>
+<table>
+<thead><tr><th scope="col">Rule</th><th scope="col">When</th><th scope="col">What the box shows</th></tr></thead>
+<tbody>
+<tr><td>Excel</td><td>The focus is in a spreadsheet cell.</td><td>The name box and the formula bar.</td></tr>
+<tr><td>Search</td><td>The focus is in the result list of the Start menu or Windows search.</td><td>The search box, so that you can see what you typed.</td></tr>
+<tr><td>Dialog</td><td>The focus is on a button such as OK, Cancel, Yes or No in a dialog.</td><td>The message text of the dialog.</td></tr>
+<tr><td>Word</td><td>The caret is in commented text in Word.</td><td>The comment card next to the caret (column to the right of the page); otherwise the reviewing pane.</td></tr>
+</tbody>
+</table>
+<p><strong>Search in Windows 11:</strong> There the focus always stays in the search box; Windows only highlights the result. As soon as a result is highlighted (for example with Down Arrow), the box shows the search box if the magnifier is not showing it at that moment (if the magnifier follows the search box, nothing appears twice).</p>
+<p><strong>Word comments:</strong> As long as the caret is in commented text, the box shows the matching comment card from the column to the right of the page (the card closest to the caret). Without that column it shows the reviewing pane; if that is not open either, the box stays off. NVDA announces the comment text as usual.</p>
+<p>The box sits <strong>close to the focus</strong> (above, below or beside it, without covering it); if nothing fits there, it sits in a corner. In <strong>Excel</strong> it sits at the edge opposite the cell (top centre or bottom centre), so that the rows above and below the active cell stay visible. It appears only when the information is not already visible in the magnifier, and it disappears when the focus leaves the place. When the magnifier is off, in the overview and in excluded programs the context view shows nothing.</p>
+<p>The context view is the <strong>fourth box</strong> of the freeze views (with the number 4). While it is on, you can therefore create <strong>at most three freeze views of your own</strong>; an existing fourth one is not shown, but not deleted either. If you try to create a fourth one, NVDA announces this.</p>
+<p><strong>Settings:</strong> The settings page NVZoom: Advanced has the group <strong>Context view</strong> with two fields: on and off, and the <strong>place</strong> of the box (automatic, close to the focus, or a fixed place; available only when the context view is on). All rules (Excel, search, dialog, Word) always apply, the box appears only when the information is not already visible in the magnifier, and its magnification is automatic (twice the magnifier's, as for freeze views).</p>
+<p><strong>Limits:</strong> The places are found through roles, names and window classes that Excel and Windows report to NVDA. With another program version a place may not be found; then the box simply stays off.</p>
+<h2 id="11-the-control-panel">11. The control panel</h2>
+<p>The control panel is the toolbar of NVZoom, as in ZoomText.</p>
+<p><strong>Open:</strong> <strong>NVDA+Ctrl+Shift+O</strong>, or <strong>U</strong> in the layer, or NVDA menu &gt; Tools &gt; NVZoom &gt; <strong>Control panel</strong>. <strong>Make small:</strong> the same key again or <strong>Escape</strong>. The window then becomes the floating button (see below); it is not closed.</p>
+<p><strong>When the magnifier starts</strong> (key, zoom in, switch or automatically with NVDA), the control panel opens by itself and gets the focus. So people who know NVDA only through NVZoom find everything important right away. To turn this off: settings page NVZoom, group "Start", "Open control panel when the magnifier starts".</p>
+<p><strong>Floating button:</strong> If you minimize the control panel with the minimize button in its title bar, a round, semi-transparent button with a magnifier symbol stays on top of all windows, also above the magnified view, and it is not magnified. Clicking it opens the control panel again. Drag it with the mouse button held down to move it; NVZoom remembers the place. The control panel key (NVDA+Ctrl+Shift+O) also brings the window back. <strong>Escape</strong> in the control panel does the same as the minimize button: the window becomes small, the floating button appears and NVDA says so. If the choice list of a tile is open, Escape closes only the list. In NVDA you find the button with object navigation as the button "Open NVZoom control panel"; NVDA+Enter activates it.</p>
+<p><strong>Layout:</strong></p>
+<ul>
+<li>At the top five <strong>tabs</strong>: Magnifier, Reading, Pointer, Colours, Tools. Switch with <strong>Ctrl+Tab</strong> and <strong>Ctrl+Shift+Tab</strong>.</li>
+<li>Next to them the switch <strong>Magnifier on/off</strong> and an arrow to the <strong>mini bar</strong>. The mini bar shows only zoom and on/off.</li>
+<li>On the left the <strong>magnification</strong> with Minus, Plus and the quick choices 2×, 4×, 8× and 16×.</li>
+<li>On the right up to six <strong>tiles</strong> (two rows of three). Each tile shows a large symbol at the top and, if it is short, the key in the corner, below that its <strong>name</strong> and the current value in bold type. A large label to the right of the tile repeats name and key as soon as the mouse is over it or the tile has keyboard focus. The focus ring lies outside around the whole tile.</li>
+</ul>
+<p><strong>Using it:</strong></p>
+<ul>
+<li>Click, <strong>Space</strong> or <strong>Enter</strong> does the same as the key: next value, or on and off.</li>
+<li>Tiles with several values have an arrow at the bottom right. Click it, press <strong>Alt+Down arrow</strong> or <strong>F4</strong> to open the list of all values. The list is drawn in the same design as the window (large text, a check mark at the current value, the highlight in the colour of the focus ring) and sits right below the tile. Keys: <strong>Up arrow</strong> and <strong>Down arrow</strong>, <strong>Home</strong>, <strong>End</strong>, <strong>Page Up</strong> and <strong>Page Down</strong> move the highlight, a <strong>first letter</strong> jumps to the next matching entry, <strong>Enter</strong> or <strong>Space</strong> chooses, <strong>Escape</strong> closes only the list, a click chooses, a click elsewhere closes it. NVDA says each entry with its name, its position ("2 of 5") and "current". On tiles that bundle several functions (for example "Find pointer") the list chooses the function; a click on the tile runs the one chosen last.</li>
+<li>NVDA announces name, value and key for every tile, for example "View: full screen, key Z".</li>
+</ul>
+<p><strong>Colours of the window:</strong> the default is <strong>automatic</strong>: the window follows Windows (light or dark mode, Yellow on black with high contrast). If you like, choose Dark, Light or Yellow on black on the settings page NVZoom: Advanced, group "Control panel", "Colours of the control panel".</p>
+<h3 id="tab-magnifier">Tab Magnifier</h3>
+<table>
+<thead><tr><th scope="col">Tile</th><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td>View</td><td>Z</td><td>Change the view.</td></tr>
+<tr><td>Split screen</td><td>T</td><td>On or off: programs from the "Split screen" tab unmagnified on the left, Windows magnified on the right.</td></tr>
+<tr><td>Reading line, overview</td><td>E, O</td><td>Choice: switch the reading line or the overview on and off. A click toggles the one chosen last; the tile shows what is on.</td></tr>
+<tr><td>Locator</td><td>Shift+O</td><td>Change the locator (marks the enlarged area).</td></tr>
+</tbody>
+</table>
+<p>The colour filters are in the tab <strong>Colours</strong> only, no longer twice. Key only now (no tile any more): save magnifier picture (B), status (S) and measured values (Shift+S).</p>
+<h3 id="tab-reading">Tab Reading</h3>
+<p>This tab holds everything about reading. There used to be a separate tab "Read aloud". It was only a second remote control for NVDA's speech and was dropped. You set voice, rate, volume, typing echo and punctuation in NVDA. The tile "Voice and rate" opens NVDA's <strong>Speech</strong> page for that.</p>
+<table>
+<thead><tr><th scope="col">Tile</th><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td>Read all</td><td>NVDA+Down arrow</td><td>Start or stop NVDA's "Say all". It reads in the program last used, from the text cursor.</td></tr>
+<tr><td>Read along</td><td>D, Shift+D</td><td>Choice: off, from the text cursor (D) or from the mouse pointer (Shift+D). A click starts or ends reading along from the text cursor.</td></tr>
+<tr><td>Speak tool</td><td>Q</td><td>Choose a region and read it aloud.</td></tr>
+<tr><td>Text view</td><td>Ctrl+T</td><td>Open or close the text view.</td></tr>
+<tr><td>Zone or clipboard</td><td>Y, J</td><td>Choice: read a zone aloud (Y and Shift+Y) or the clipboard (J).</td></tr>
+<tr><td>Voice and rate</td><td>none</td><td>Opens NVDA's settings on the Speech page (voice, rate, volume, punctuation).</td></tr>
+</tbody>
+</table>
+<h3 id="tab-pointer">Tab Pointer</h3>
+<table>
+<thead><tr><th scope="col">Tile</th><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td>Mouse pointer</td><td>P</td><td>Size of the mouse pointer.</td></tr>
+<tr><td>Pointer colour</td><td>Shift+P</td><td>Colour of the mouse pointer.</td></tr>
+<tr><td>Find pointer</td><td>L, M</td><td>Choice: show rings around the mouse pointer (L) or bring the mouse into the view (M).</td></tr>
+<tr><td>Text cursor</td><td>R</td><td>Highlight of the text cursor.</td></tr>
+<tr><td>Pointer locator</td><td>Shift+L</td><td>Change the permanent mark around the mouse pointer.</td></tr>
+<tr><td>Focus frame</td><td>F</td><td>On or off: extra frame around the element with the keyboard focus (off by default, because many programs draw their own). "Mouse follows" is key K.</td></tr>
+</tbody>
+</table>
+<h3 id="tab-colours">Tab Colours</h3>
+<table>
+<thead><tr><th scope="col">Tile</th><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td>Colours</td><td>C</td><td>Change the colour filter.</td></tr>
+<tr><td>Tint</td><td>none</td><td>Choose the tint.</td></tr>
+<tr><td>Saturation</td><td>none</td><td>Choose the saturation.</td></tr>
+<tr><td>Brightness</td><td>none</td><td>Choose the brightness.</td></tr>
+<tr><td>Contrast</td><td>none</td><td>Choose the contrast.</td></tr>
+</tbody>
+</table>
+<h3 id="tab-split-screen">Tab Split screen</h3>
+<p>Instead of tiles, this tab shows an explaining sentence at the top and the list of programs below. Each row names the program, its window title (or "not open") and, on the right, where it stands: <strong>magnified</strong>, <strong>left, for now</strong> (until NVDA restarts) or <strong>left, always</strong>. A star ★ means: the program has its own settings.</p>
+<ul>
+<li>The <strong>arrow keys</strong> choose a program. <strong>Space</strong> or <strong>Enter</strong> cycles: magnified, left for now, left always, magnified. Clicking the field on the right of the row does the same.</li>
+<li>Button <strong>Split screen</strong>: split on or off (like NVDA+Shift+T).</li>
+<li>Button <strong>Place</strong>: like Space, for the chosen program.</li>
+<li>If an open program is set to "left", it moves to the apps side by itself (see "Split").</li>
+</ul>
+<p>More under "Excluding apps" in chapter 5.</p>
+<h3 id="tab-tools">Tab Tools</h3>
+<table>
+<thead><tr><th scope="col">Tile</th><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+<tbody>
+<tr><td>Freeze</td><td>Ctrl+N</td><td>Freeze the view.</td></tr>
+<tr><td>Context view</td><td>Shift+K</td><td>Box with extra information (for example the formula bar of Excel) on or off.</td></tr>
+<tr><td>Manage</td><td>none</td><td>Opens the management (for example of the freeze views, fixed boxes showing a screen area).</td></tr>
+<tr><td>Keys and manual</td><td>H</td><td>Choice: announce all keys of the layer (H) or open this manual in the browser.</td></tr>
+<tr><td>Settings</td><td>none</td><td>Opens the settings page NVZoom.</td></tr>
+<tr><td>Own settings</td><td>Shift+U</td><td>Keeps the current settings for the program you were last in, or forgets them after asking (see chapter 12).</td></tr>
+</tbody>
+</table>
+<h2 id="12-settings-per-program-export-and-import">12. Settings per program, export and import</h2>
+<h3 id="settings-for-one-program">Settings for one program</h3>
+<p>NVZoom can remember different settings for each program. For example strong zoom in Word and weak zoom in the browser.</p>
+<ol>
+<li>Set the magnifier the way it should be in that program.</li>
+<li>Open the NVZoom window, tab <strong>Tools</strong>, and press the tile <strong>Own settings</strong> (it applies to the program you were last in). Or bring the program to the foreground and press <strong>NVDA+Z, then Shift+U</strong>.</li>
+<li>NVZoom creates an NVDA configuration profile called "NVZoom - winword" (for Word; the program name is lower case and without .exe). It writes the current NVZoom values into it and says, for example: "Settings for winword saved, they now apply automatically".</li>
+<li>As soon as this program is in the foreground, NVDA switches the profile, and the magnifier takes over the values at once. If you change anything about the magnifier in that program, it goes into that program's profile.</li>
+</ol>
+<p>Good to know:</p>
+<ul>
+<li>Only the <strong>NVZoom values</strong> go into the profile, no other NVDA settings. The values that apply to the whole add-on are not included: start with NVDA, excluded programs, and whether the assistant has been shown.</li>
+<li>If an NVDA window is in front (for example the settings), the last used foreign program counts.</li>
+<li>If the profile already exists, Shift+U opens a small dialog: "Apply current values", "Delete profile" or "Cancel".</li>
+<li>In the NVZoom window, tab <strong>Split screen</strong>, programs with their own settings have a star ★. The tile <strong>Own settings</strong> in the tab Tools forgets them again after asking.</li>
+<li>You also see all profiles in NVDA's "Configuration profiles" dialog. There you can change the trigger by hand.</li>
+</ul>
+<h3 id="export-and-import">Export and import</h3>
+<p>On the settings page <strong>NVZoom</strong>, group <strong>Back up</strong> (at the very bottom):</p>
+<ul>
+<li><strong>Export settings…</strong> saves the most recently saved NVZoom values to a file (default name <code>NVZoom-Einstellungen.json</code>). The file is text and can be read with any editor.</li>
+<li><strong>Import settings…</strong> reads such a file. Every value is checked: unknown entries are ignored, values of the wrong type are skipped, numbers outside the limits are adjusted to the limits. Afterwards NVZoom announces how many settings were taken over. Close the settings with <strong>OK</strong> so that everything takes effect. Changes you made earlier on the same page then do not apply.</li>
+<li>A file that is not JSON or does not come from NVZoom is rejected with an error message. Nothing changes.</li>
+</ul>
+<p>With export and import you can take your settings to another PC or back them up.</p>
+<h2 id="13-the-settings-pages">13. The settings pages</h2>
+<p>Open: <strong>NVDA menu &gt; Preferences &gt; Settings…</strong>. NVZoom has <strong>three pages</strong> (categories) there. So that the first page stays short, rarely needed details are on the third. All settings apply at once and after a profile switch. Each page saves only its own fields.</p>
+<ul>
+<li><strong>NVZoom</strong> – what you change often. The tile Settings in the control panel opens this page.</li>
+<li><strong>NVZoom: Reading</strong> – everything about reading.</li>
+<li><strong>NVZoom: Advanced</strong> – details.</li>
+</ul>
+<p><strong>Every field explains itself.</strong> Each field has one sentence about what it does and one about when you need it. You see it as a tooltip when the mouse is over the field, and NVDA announces it as the description of the field. <strong>F1</strong> on a field opens this manual at the matching place.</p>
+<p><strong>Fields that apply only sometimes</strong> stay in place and are switched off then (NVDA reports them as unavailable): the size of the magnifier only for a view other than full screen, the share only with split, the locator only with a docked view or split, the reading-line fields only when the reading line is on, the place of the context box only when the context view is on, the condition of the pointer locator only when the pointer locator is on.</p>
+<h3 id="page-nvzoom">Page NVZoom</h3>
+<table>
+<thead><tr><th scope="col">Group</th><th scope="col">What is there</th></tr></thead>
+<tbody>
+<tr><td>Magnification and colours</td><td>Magnification, colour filter, brightness, contrast.</td></tr>
+<tr><td>Mouse pointer and markings</td><td>Mouse pointer size and colour, pointer locator (kind), text cursor (kind), focus frame (off, frame, block, underline), marking colour, marking strength. At the end of the page the group Frame with the frame thickness.</td></tr>
+<tr><td>View and split</td><td>View, size of the magnifier, split, share at split, locator (kind).</td></tr>
+<tr><td>Start</td><td>Magnifier at NVDA start, open control panel when the magnifier starts, button <strong>Setup assistant …</strong>.</td></tr>
+</tbody>
+</table>
+<h3 id="page-nvzoom-reading">Page NVZoom: Reading</h3>
+<table>
+<thead><tr><th scope="col">Group</th><th scope="col">What is there</th></tr></thead>
+<tbody>
+<tr><td>Reading line</td><td>Show reading line, height, colour pair, font, edge (bottom or top). Colour pair and font also apply to the text view.</td></tr>
+<tr><td>Read along</td><td>Shape and unit of the highlight (the colour is the marking colour).</td></tr>
+<tr><td>Text view and clipboard</td><td>Text view (kind, place, read aloud), show the clipboard in the text view.</td></tr>
+</tbody>
+</table>
+<h3 id="page-nvzoom-advanced">Page NVZoom: Advanced</h3>
+<table>
+<thead><tr><th scope="col">Group</th><th scope="col">What is there</th></tr></thead>
+<tbody>
+<tr><td>Zoom steps, alignment and scrolling</td><td>Zoom steps, alignment and margin, speed of continuous scrolling, smooth gliding.</td></tr>
+<tr><td>Tracking and mouse</td><td>Magnifier follows (everything, text and mouse, mouse only), jump briefly to messages and tooltips, mouse follows focus, zoom with mouse wheel.</td></tr>
+<tr><td>Pointer locator</td><td>When the pointer locator is shown (always or only when the mouse moves).</td></tr>
+<tr><td>Context view</td><td>On and off, place of the box.</td></tr>
+<tr><td>Control panel</td><td>Colours of the control panel (automatic, Dark, Light, Yellow on black).</td></tr>
+<tr><td>For experts</td><td>Smoothing (default Sharp).</td></tr>
+</tbody>
+</table>
+<p>The lists <strong>Zones</strong> and <strong>Freeze views</strong> are not on the settings pages but in the dialog <strong>Manage …</strong> (NVDA menu &gt; Tools &gt; NVZoom). Which programs are magnified and which have their own settings is in the NVZoom window, tab <strong>Split screen</strong>.</p>
+<p><strong>Back up:</strong> At the end of the page NVZoom there are the buttons <strong>Export settings …</strong> and <strong>Import settings …</strong> (see chapter 12).</p>
+<p><strong>Magnifier at the start of NVDA</strong> ("Magnifier when NVDA starts"): "Off: I switch the magnifier on myself" (default), "On: the magnifier starts with NVDA", or "As when NVDA was last closed". With the third choice the magnifier starts only if it was on when NVDA was last closed. The start comes a few seconds after the add-on has loaded.</p>
+<p><strong>Setup assistant …:</strong> The button at the end of the group Start opens the assistant with the most important questions. It applies its choice directly; unsaved changes on the NVZoom pages are then no longer saved (NVZoom asks first).</p>
+<p><strong>Automatic and fixed:</strong> Some former fields no longer exist because there is only one sensible choice for them. ClearType colour fringes are always removed. The <strong>quality always adjusts automatically</strong>: the magnifier measures how long a picture takes and, on a slow computer, chooses a lighter display by itself. This happens invisibly, without an announcement and without a sign. On a fast computer nothing happens. <strong>Rewrite text</strong> is no longer a switch, and the smoothing is only on the Advanced page now. Also fixed: the markings are always visible, the locator does not blink, the highlight of reading along has 40 percent opacity, the hint at the top of the picture while the magnifier layer is open always appears, and the context-view rules always apply.</p>
+<p>Some fields appear only if the magnifier engine can do them. An older version does not show them.</p>
+<h2 id="14-for-switchers-from-zoomtext">14. For switchers from ZoomText</h2>
+<p>The keys are chosen so that you find the same letters again.</p>
+<h3 id="the-difference-in-principle">The difference in principle</h3>
+<p>In ZoomText you press the ZoomText key (Caps Lock) plus Space and then <strong>one single key</strong>. ZoomText calls this command mode. In NVZoom it is called the <strong>magnifier layer</strong>. It works like this:</p>
+<ol>
+<li>Press <strong>NVDA+Z</strong> and let go. With Caps Lock as the NVDA key, this is Caps Lock+Z.</li>
+<li>Press the key you know from ZoomText.</li>
+</ol>
+<p>Why not Caps Lock+Space? If Caps Lock is the NVDA key, that is NVDA+Space. In NVDA this key switches between browse mode and focus mode, and it cannot be touched.</p>
+<h3 id="zoomtext-keys-and-nvzoom-keys">ZoomText keys and NVZoom keys</h3>
+<p>In the layer (first NVDA+Z, then the key):</p>
+<table>
+<thead><tr><th scope="col">ZoomText</th><th scope="col">NVZoom in the layer</th><th scope="col">Note</th></tr></thead>
+<tbody>
+<tr><td>Zoom in or out: Up or Down arrow</td><td>Up arrow or Down arrow</td><td>The layer stays open for 2 seconds.</td></tr>
+<tr><td>Switch zoom and 1x: Enter</td><td>Enter</td><td>The magnifier remembers the magnification.</td></tr>
+<tr><td>ZoomText on or off: Ctrl+Enter</td><td>Ctrl+Enter</td><td>Magnifier on or off.</td></tr>
+<tr><td>C: enhance colour</td><td>C</td><td>Next colour filter.</td></tr>
+<tr><td>Smart Invert: I</td><td>I</td><td>Works with pixels and so applies in every program.</td></tr>
+<tr><td>P: pointer</td><td>P</td><td>Size. Plus Shift+P for the colour.</td></tr>
+<tr><td>R: caret</td><td>R</td><td>Next kind of highlight.</td></tr>
+<tr><td>L: locator</td><td>L</td><td>Find pointer. Plus Shift+L for the permanent pointer locator.</td></tr>
+<tr><td>F: focus</td><td>F</td><td>Focus frame.</td></tr>
+<tr><td>Z: window type</td><td>Z</td><td>Next view.</td></tr>
+<tr><td>O: overview</td><td>O</td><td>Plus Shift+O for the view locator.</td></tr>
+<tr><td>Ctrl+N: freeze</td><td>Ctrl+N</td><td>Freeze the view.</td></tr>
+<tr><td>E: live text view</td><td>E</td><td>Reading line.</td></tr>
+<tr><td>AppReader: Caps Lock+Alt+R</td><td>D</td><td>Read along. Plus Shift+D from the mouse.</td></tr>
+<tr><td>Ctrl+U: user interface</td><td>U</td><td>Control panel.</td></tr>
+<tr><td>Shift+arrows: move</td><td>Shift+arrow keys</td><td>A quarter of the view.</td></tr>
+<tr><td>Ctrl+arrows: jump</td><td>Ctrl+arrow keys</td><td>To the screen edge.</td></tr>
+<tr><td>Ctrl+Shift+arrows: scroll</td><td>Ctrl+Shift+arrow keys</td><td>Continuous scrolling.</td></tr>
+<tr><td>Ctrl+Home: to the centre</td><td>Home</td><td>View to the centre of the screen.</td></tr>
+<tr><td>Save view and go back</td><td>G and Shift+G</td><td>Only until NVDA is closed.</td></tr>
+<tr><td>F1: command help</td><td>H or F1</td><td>Announce keys.</td></tr>
+<tr><td>Speak tool</td><td>Q</td><td>Drag a region and read it aloud.</td></tr>
+<tr><td>Text view: prompter, ticker</td><td>Ctrl+T</td><td>Text view.</td></tr>
+<tr><td>Zones</td><td>Y and Shift+Y</td><td>Read zone, next zone.</td></tr>
+<tr><td>Background reader</td><td>J</td><td>Read the clipboard aloud.</td></tr>
+</tbody>
+</table>
+<h3 id="what-nvzoom-has-in-addition">What NVZoom has in addition</h3>
+<p>Keys that ZoomText does not have: M (bring mouse), K (mouse follows), A (exclude program), S and Shift+S (status and measured values), B (save magnifier picture), T (split), Alt+arrow keys (split line), Shift+U (settings for one program), Shift+I (system information).</p>
+<p>In addition: zoom up to 64x in fine steps, brightness inverted, saturation, split with real window management, lens window and line lens, edge-sharp smoothing and an invisible quality control for old computers.</p>
+<h3 id="what-is-different">What is different</h3>
+<ul>
+<li><strong>Configurations</strong> (groups of settings) are called <strong>profiles</strong> in NVDA. You create a profile for a program with Shift+U (chapter 12). You find everything else about profiles in NVDA's user guide.</li>
+<li><strong>Settings</strong> are in NVDA's settings dialog, not in a window of their own. The control panel is the toolbar.</li>
+<li><strong>Setup assistant:</strong> There is one, called "NVZoom: Set up". You open it with the <strong>Setup assistant …</strong> button on the NVZoom settings page.</li>
+<li><strong>Reading aloud</strong> is done by NVDA, not by the magnifier. You set voice, speed, keyboard echo and punctuation in NVDA. The tile "Voice and rate" on the tab Reading of the control panel opens NVDA's Speech page.</li>
+</ul>
+<h3 id="what-nvda-does-itself">What NVDA does itself</h3>
+<ul>
+<li>Speech output: voice, speed, pitch, volume, speech mode, punctuation.</li>
+<li>Echo while typing, mouse echo, announcing time and date.</li>
+<li>"Say all" (NVDA+Down arrow).</li>
+<li>Searching in the document and the elements list (NVDA+F7).</li>
+<li>Text recognition (OCR) for the navigator object with NVDA+R.</li>
+<li>Braille.</li>
+</ul>
+<h3 id="what-zoomtext-has-and-nvzoom-does-not-have-yet">What ZoomText has and NVZoom does not have yet</h3>
+<ul>
+<li><strong>Freeze views</strong> (several fixed windows): in progress, see chapter 10.</li>
+<li><strong>Magnifier on the Windows sign-in screen.</strong> It works once you have copied NVZoom into the system configuration (chapter 2, "Magnifier on the sign-in screen"). All functions that save or open something are missing there.</li>
+<li><strong>Context view</strong> (for example the formula bar of Excel next to the focus): missing.</li>
+<li><strong>Document camera:</strong> there is no camera function of its own. Exclude the camera program from magnification with the key A, or use the docked view.</li>
+<li><strong>Scripts and control from outside:</strong> do not exist.</li>
+</ul>
+<h2 id="15-solving-problems-and-limits">15. Solving problems and limits</h2>
+<h3 id="try-first">Try first</h3>
+<ol>
+<li><strong>The magnifier does not start.</strong> Press NVDA+Z, then S. NVDA announces the status. If NVDA says that the magnifier engine is missing or a newer engine is needed, install the add-on again and restart NVDA.</li>
+<li><strong>A key does nothing.</strong> In NVDA's "Input gestures" dialog, category NVZoom, check whether another assignment overrides the key. Press NVDA+Z, then H. NVDA then announces all keys.</li>
+<li><strong>The picture stutters.</strong> Check the measured values: NVDA+Z, then Shift+S. The automatic quality adjustment is always on and works invisibly; the measured values give the numbers.</li>
+<li><strong>The picture looks wrong.</strong> Switch the magnifier off with NVDA+Shift+W and on again. If it still looks wrong, set the smoothing to Soft (settings page NVZoom: Advanced, group For experts).</li>
+</ol>
+<h3 id="system-information-for-bug-reports">System information for bug reports</h3>
+<p>Press <strong>NVDA+Z, then Shift+I</strong>. NVZoom copies a text to the clipboard and says "System information copied". The text contains:</p>
+<ul>
+<li>NVDA version, add-on version, Windows version,</li>
+<li>whether the magnifier engine is present and what it can do,</li>
+<li>the graphics (feature level, quality step),</li>
+<li>all screens with size and scaling,</li>
+<li>all NVZoom settings.</li>
+</ul>
+<p>Paths with your user name are not included. Paste the text into your bug report.</p>
+<p>With <strong>NVDA+Z, then B</strong> (or <strong>Print Screen</strong>) you save the picture of the magnifier. NVZoom puts it as a PNG file into the folder <strong>Pictures\NVZoom</strong> (the name contains date and time, for example <code>NVZoom 2026-11-12 14.30.05.png</code>) and on the clipboard at the same time. So you can paste it straight into an e-mail or a document with Ctrl+V. NVDA says "Magnifier picture saved". The normal Print Screen key and the Snipping Tool do not show the magnifier, because the magnifier is excluded from screenshots.</p>
+<h3 id="old-or-weak-computer">Old or weak computer</h3>
+<ul>
+<li>Automatic quality (chapter 13) lowers the display by itself and invisibly when things get too slow.</li>
+<li>With an <strong>old graphics card</strong> (Direct3D feature level 10_0 or 10_1), the magnifier runs with a simple display: magnifying off, bilinear or bicubic, all colour filters except smart invert, pointer, frames, text cursor, reading line. "Edge-sharp" then draws bicubic, "smart invert" like "normal". NVZoom chooses this silently, without an announcement.</li>
+</ul>
+<h3 id="limits-honestly-said">Limits, honestly said</h3>
+<ul>
+<li><strong>Several screens.</strong> The magnifier can capture several screens, but switching between them is <strong>not tested</strong>. Try it carefully and report what happens.</li>
+<li><strong>Windows sign-in screen and security prompts (UAC).</strong> The magnifier works there only if NVZoom is copied into NVDA's system configuration (chapter 2). Without that step use the Windows Magnifier (Windows key+Plus). Whether the magnifier comes back cleanly after such a prompt has not been checked. If in doubt, switch it off and on again.</li>
+<li><strong>Start menu and notifications.</strong> Whether they lie above or below the magnifier has not been finally checked. If a window lies above the magnifier, it appears small and unmagnified at its real place. NVDA reads notifications aloud if you choose so in NVDA's settings.</li>
+<li><strong>Portable NVDA.</strong> There the magnifier does not lie above windows with administrator rights and system prompts. Only the installed NVDA has the right for that (UIAccess).</li>
+<li><strong>Old programs without support for Windows scaling (DPI).</strong> With scaling above 100 %, Windows reports the position of single characters wrongly for them (at 200 % only half as far from the window edge). The word highlight when reading along and the text cursor then appear at the wrong place. This is caused by Windows, not by NVZoom; modern programs (Notepad, Word, Edge) are not affected.</li>
+<li><strong>Programs with administrator rights and fixed window sizes</strong> cannot be adjusted by the split.</li>
+<li><strong>Reading along</strong> needs programs that give their text to NVDA (chapter 9).</li>
+<li><strong>No effect on Windows.</strong> NVZoom changes no Windows settings.</li>
+</ul>
+<h3 id="report-a-problem">Report a problem</h3>
+<p>NVDA menu &gt; Tools &gt; NVZoom &gt; <strong>NVZoom: Report a problem</strong>. Describe what happened and press <strong>Send</strong>. An e-mail address for questions is optional. Sent along: versions of the add-on, NVDA and Windows, language, braille display and synthesizer. Errors from the NVDA log are only included if you tick the box. You can assign your own key under Input gestures, category NVZoom.</p>
+<h2 id="16-quick-reference">16. Quick reference</h2>
+<h3 id="magnifier-layer-first-nvda-z">Magnifier layer (first NVDA+Z)</h3>
+<table>
+<thead><tr><th scope="col">Key in the layer</th><th scope="col">Function</th></tr></thead>
+<tbody>
+<tr><td>H or F1</td><td>Announce keys</td></tr>
+<tr><td>Escape</td><td>Leave the layer</td></tr>
+<tr><td>Up arrow or Numpad Plus</td><td>Zoom higher</td></tr>
+<tr><td>Down arrow or Numpad Minus</td><td>Zoom lower</td></tr>
+<tr><td>Enter or Numpad Enter</td><td>Switch zoom and 1x</td></tr>
+<tr><td>Ctrl+Enter or Ctrl+Numpad Enter</td><td>Magnifier on or off</td></tr>
+<tr><td>Z or V</td><td>Next view</td></tr>
+<tr><td>T</td><td>Split screen on or off</td></tr>
+<tr><td>Alt+arrow keys</td><td>Split line 5 percent</td></tr>
+<tr><td>Alt+Shift+arrow keys</td><td>Split line 1 percent</td></tr>
+<tr><td>O</td><td>Overview</td></tr>
+<tr><td>Shift+O</td><td>Locator next</td></tr>
+<tr><td>Ctrl+N</td><td>Freeze</td></tr>
+<tr><td>Ctrl+F</td><td>New freeze view</td></tr>
+<tr><td>Shift+F</td><td>Freeze views off (twice: delete)</td></tr>
+<tr><td>Shift+K</td><td>Context view on or off</td></tr>
+<tr><td>E</td><td>Reading line</td></tr>
+<tr><td>Shift+E</td><td>Reading line at the top or bottom</td></tr>
+<tr><td>A</td><td>Magnify program: yes, not now, never</td></tr>
+<tr><td>C</td><td>Next colour filter</td></tr>
+<tr><td>I</td><td>Smart invert</td></tr>
+<tr><td>P</td><td>Pointer size</td></tr>
+<tr><td>Shift+P</td><td>Pointer colour</td></tr>
+<tr><td>L</td><td>Find pointer</td></tr>
+<tr><td>Shift+L</td><td>Pointer locator next</td></tr>
+<tr><td>R</td><td>Highlight text cursor</td></tr>
+<tr><td>F</td><td>Focus frame</td></tr>
+<tr><td>Shift+arrow keys</td><td>Move view</td></tr>
+<tr><td>Ctrl+arrow keys</td><td>View to the edge</td></tr>
+<tr><td>Ctrl+Shift+arrow keys</td><td>Continuous scrolling</td></tr>
+<tr><td>Home</td><td>View to the centre</td></tr>
+<tr><td>G</td><td>Remember view</td></tr>
+<tr><td>Shift+G</td><td>Restore remembered view</td></tr>
+<tr><td>M</td><td>Bring mouse into the view</td></tr>
+<tr><td>K</td><td>Mouse follows</td></tr>
+<tr><td>D</td><td>Read along from text cursor</td></tr>
+<tr><td>Shift+D</td><td>Read along from mouse</td></tr>
+<tr><td>Q</td><td>Speak tool</td></tr>
+<tr><td>Ctrl+T</td><td>Text view</td></tr>
+<tr><td>Y</td><td>Read zone</td></tr>
+<tr><td>Shift+Y</td><td>Next zone</td></tr>
+<tr><td>J</td><td>Read clipboard</td></tr>
+<tr><td>U</td><td>Control panel</td></tr>
+<tr><td>Shift+U</td><td>Save settings for the program</td></tr>
+<tr><td>S</td><td>Announce status</td></tr>
+<tr><td>Shift+S</td><td>Announce measured values</td></tr>
+<tr><td>B or Print Screen</td><td>Save magnifier picture</td></tr>
+<tr><td>Shift+I</td><td>Copy system information</td></tr>
+</tbody>
+</table>
+<h3 id="direct-keys">Direct keys</h3>
+<table>
+<thead><tr><th scope="col">Direct key</th><th scope="col">Function</th></tr></thead>
+<tbody>
+<tr><td>NVDA+Shift+W or NVDA+Ctrl+Shift+Z</td><td>Magnifier on or off.</td></tr>
+<tr><td>NVDA+Shift+Plus or NVDA+Ctrl+Shift+U or NVDA+Ctrl+Shift+Numpad Plus</td><td>Increase magnification.</td></tr>
+<tr><td>NVDA+Shift+Minus or NVDA+Ctrl+Shift+J or NVDA+Ctrl+Shift+Numpad Minus</td><td>Decrease magnification.</td></tr>
+<tr><td>NVDA+Shift+I</td><td>Invert colours on or off (smart: photos stay).</td></tr>
+<tr><td>NVDA+Shift+T</td><td>Split screen on or off.</td></tr>
+<tr><td>NVDA+Shift+L</td><td>Overview on or off.</td></tr>
+<tr><td>NVDA+Alt+arrow keys</td><td>Pan the view.</td></tr>
+<tr><td>NVDA+Shift+Alt+arrow keys</td><td>View to the screen edge.</td></tr>
+<tr><td>NVDA+Ctrl+W or NVDA+Ctrl+Shift+O</td><td>Show or hide the NVZoom window.</td></tr>
+<tr><td>NVDA+Z</td><td>Open the magnifier layer (then a single key, H = help).</td></tr>
+</tbody>
+</table>
+<h3 id="important-paths-in-the-nvda-menu">Important paths in the NVDA menu</h3>
+<table>
+<thead><tr><th scope="col">Where</th><th scope="col">What</th></tr></thead>
+<tbody>
+<tr><td>NVDA menu &gt; Tools &gt; NVZoom &gt; Control panel</td><td>Control panel</td></tr>
+<tr><td>NVDA menu &gt; Tools &gt; NVZoom &gt; Settings …</td><td>Settings page NVZoom (with the Setup assistant … button)</td></tr>
+<tr><td>NVDA menu &gt; Tools &gt; NVZoom &gt; Manage …</td><td>Dialog "Manage NVZoom" with the tabs Zones and Freeze views. <strong>Ctrl+Tab</strong> switches tabs</td></tr>
+<tr><td>NVDA menu &gt; Tools &gt; NVZoom &gt; Manual</td><td>This manual</td></tr>
+<tr><td>NVDA menu &gt; Preferences &gt; Settings…, categories NVZoom, NVZoom: Reading and NVZoom: Advanced</td><td>The three settings pages</td></tr>
+<tr><td>NVDA menu &gt; Preferences &gt; Input gestures…, category NVZoom</td><td>Change keys</td></tr>
+<tr><td>NVDA menu &gt; Configuration profiles…</td><td>View and change profiles</td></tr>
+</tbody>
+</table>
+</main>
+</body>
+</html>

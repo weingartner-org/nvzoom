@@ -1,0 +1,984 @@
+// Copyright (C) 2026 Johannes Weingartner
+// SPDX-License-Identifier: GPL-2.0-or-later
+	// ---------- Ausgabe-Kachelspeicher (Neubau Kern, 27.11.2026; Bauplan probe/bauplan-neubau-kern.md Abschnitt 2.1) ----------
+	// Wird in die Klasse Maschine eingebunden (wie textneu-maschine.inc).
+	//
+	// Das fertige psLupe-Ergebnis (Glättung + Filter + Farbanpassung, OHNE Zeiger/Rahmen/Marken/Lesezeile) wird in AUSGABE-Koordinaten gespeichert:
+	// Kacheln KT x KT, Gitter fest an quelle * zoom (Kachel (kx, ky) zeigt die Ausgabe-Pixel [kx*KT, (kx+1)*KT) des ganzen vergrößerten Bildschirms).
+	// Der Ansichtsursprung wird auf das Ausgabe-Raster gerundet (ox * zoom ganzzahlig) - dann ist jede Verschiebung der Ansicht eine reine Kopie.
+	// Speicher = eine Ring-Textur (mRingNX x mRingNY Kacheln, je Achse 2 Kacheln mehr als die Ansicht braucht): Kachel (kx, ky) liegt immer im Platz
+	// (kx mod NX, ky mod NY). Die Ansicht ist im Ring ein Rechteck, das höchstens an zwei Kanten umbricht: Zusammensetzen = höchstens 4 Kopien
+	// (CopySubresourceRegion in den Bildpuffer, kein Shader). Gerechnet wird eine Kachel mit psLupe in ihren Platz; weil das Gitter im Ring nur eine
+	// Verschiebung um ganze Ringbreiten ist, ist der Ursprung für alle Plätze eines "Ring-Viertels" gleich.
+	// Ungültig werden nur Kacheln, die Änderungs-Rechtecke der Erfassung (+ Einflussrand) berühren; jede Änderung einer Eingabe von psLupe
+	// (Zoom, Glättung, Filter, Farben, Ausnahmen, Textwissen, Foto-Maske, Shader-Fassung ...) erhöht die Generation (= alles ungültig).
+	// Je Bild rechnet die Grafikkarte nur so viele ungültige Kacheln scharf, wie ins Zeitbudget passen (am Aufmerksamkeitspunkt zuerst); die übrigen
+	// sichtbaren bekommen in diesem Bild das billige Ergebnis (bikubisch, direkt in die Ausgabe) - nie ein altes Bild.
+	// Die Vorstufen von kantenscharf werden auf dem Kachelweg nur dort gerechnet, wo eine Kachel sie braucht (Blöcke von KB Quellpixeln, siehe vorstufeFuerKacheln).
+	// 29.11.2026: laufend erst ab der 3. Änderung in Folge (vorher ab der 2.). Ein getippter Buchstabe ändert die Stelle in zwei Bildern nacheinander
+	// (Buchstabe, dann Schreibmarke) - das galt als "laufend" und blieb ~100 ms absichtlich weich: "bei jeder Eingabe kurz verschwommen, dann scharf" (Rückmeldung).
+	static constexpr int KACHEL_LAEUFT_SERIE = 3;
+	static constexpr uint32_t KACHEL_RUHE_BILDER = 6;   // teure erste Kachel erst, wenn ihr Inhalt so viele Bilder still stand (siehe kachelweg)
+	static constexpr int KT = 128;           // Kachelgröße (Ausgabe-Pixel). Bauplan: 256 - 128 rechnet am Ansichtsrand nur halb so viel umsonst und macht die
+	                                         // Ungültig-Fläche bei kleinen Änderungen (Schreibmarke, ein Buchstabe) viermal kleiner; das Zusammensetzen kostet gleich viel.
+	static constexpr int KB = 16;            // Block der Vorstufen-Gültigkeit (Quellpixel; das Gebiet liegt auf 16er-Raster)
+	// geaendert: Bild der letzten Inhaltsänderung (Änderungs-Rechteck).
+	// alt (29.11.2026, Flackern): der Ring hält für diese Kachel noch ein scharfes Bild vom Inhalt VOR den Änderungen in aend (Quellpixel, höchstens KACHEL_AEND).
+	// Bis die Kachel neu gerechnet ist, bleibt dieses Bild stehen; billig (weich) wird nur über den geänderten Stellen gezeichnet - vorher wurde die ganze Kachel
+	// weich, und weil eine kleine Änderung (blinkende Schreibmarke, ein Buchstabe) wegen des Einflussrands ~25 Kacheln trifft, blinkte ein großes Feld weich-scharf.
+	static constexpr int KACHEL_AEND = 4;
+	struct KPlatz { int kx = INT_MIN, ky = INT_MIN; uint32_t gen = 0; bool gueltig = false; uint32_t seit = 0; uint32_t geaendert = 0, geaendertVorher = 0; int serie = 0;   // serie: Änderungen in Folge mit höchstens 3 Bildern Abstand
+		bool alt = false; int nAend = 0; RECT aend[KACHEL_AEND] = {}; };
+	static void aendMerken(KPlatz& p, const RECT& d) {
+		auto vereint = [](const RECT& a, const RECT& b) { return RECT{ std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom) }; };
+		auto flaeche = [](const RECT& a) { return (long long)(a.right - a.left) * (a.bottom - a.top); };
+		for (int i = 0; i < p.nAend; i++) if (p.aend[i].left <= d.left && p.aend[i].top <= d.top && p.aend[i].right >= d.right && p.aend[i].bottom >= d.bottom) return;   // schon enthalten (Schreibmarke blinkt an derselben Stelle)
+		if (p.nAend < KACHEL_AEND) { p.aend[p.nAend++] = d; return; }
+		int best = 0; long long zuwachs = LLONG_MAX;   // voll: mit dem Rechteck vereinen, das dabei am wenigsten wächst
+		for (int i = 0; i < p.nAend; i++) { const long long z = flaeche(vereint(p.aend[i], d)) - flaeche(p.aend[i]); if (z < zuwachs) { zuwachs = z; best = i; } }
+		p.aend[best] = vereint(p.aend[best], d);
+	}
+	// Gegenprobe/Messung: Verhalten vor dem 29.11. (FREIELUPE_VOR_29NOV=1: ganze ungültige Kacheln billig, Bilder ohne Rechtecke = alles geändert)
+	const bool mVor29Nov = GetEnvironmentVariableW(L"FREIELUPE_VOR_29NOV", nullptr, 0) > 0;
+	bool mTestAltBillig = mVor29Nov;   // Selbsttest (Gegenprobe) bzw. FREIELUPE_VOR_29NOV: ungültige Kacheln ganz billig, auch wenn ein scharfes Bild bereitliegt
+	ID3D11Texture2D* mRing = nullptr; ID3D11RenderTargetView* mRingZiel = nullptr; int mRingNX = 0, mRingNY = 0;
+	std::vector<KPlatz> mRingPlatz;
+	uint32_t mRingGen = 1; uint64_t mRingSchl = 0; float mRingZoom = 0; float mRingRand = 8;
+	bool mRingKaputt = false;                // Ring ließ sich nicht anlegen: direkter Weg
+	int mKachelModus = 0;                    // vom Aufrufer je Bild: 0 direkt (volle Qualität), 1 direkt billig (Zoom ändert sich), 2 Kachelspeicher
+	bool mKachelnOffen = false;              // im letzten Bild blieben sichtbare Kacheln ungerechnet (billig oder mit altem Bild): bald wieder zeichnen
+	int mKachelnBillig = 0; long long mKachelnBilligFlaeche = 0;   // im letzten Bild: Kacheln mit weich gezeichneten Stellen, deren Fläche (Ausgabe-Pixel)
+	uint32_t mBildNr = 1;
+	// Zeitbudget: Kosten je Kachel aus GPU-Zeitstempeln (gleitend); fehlen sie, regelt die Kachelzahl nach den Present-Abständen
+	double mKachelKosten = -1, mKachelKostenMs = -1.0e12, mVorstufeKosten = -1, mVorstufeKostenMs = -1.0e12; float mKachelFaktor = 1.0f; int mKachelGerechnet = 0; bool mKachelBegrenzt = false;
+	ID3D11Query* mQK0[4] = {}; ID3D11Query* mQKM[4] = {}; ID3D11Query* mQK1[4] = {}; int mQKAnzahl[4] = {}; double mQVFlaeche[4] = {};
+	LARGE_INTEGER mKachelLetztesPresent{};
+	// Vorstufen-Blöcke (Kachelweg): Block gültig, wenn sein Eintrag == mKlarGen
+	std::vector<uint32_t> mKlarBlock; int mKlarBlockNX = 0, mKlarBlockNY = 0; uint32_t mKlarGen = 1;
+	// Nur Selbsttest: feste Kachelzahl je Bild (0 = Budget)
+	int mTestKachelN = 0;
+	bool mTestGebietWieKachel = false;   // nur Selbsttest: der direkte Weg rechnet die Vorstufen im selben Gebiet wie der Kachelweg (Vergleich ohne Gebiets-Rundung)
+	bool mTestGanzKopieren = GetEnvironmentVariableW(L"FREIELUPE_GANZ_KOPIEREN", nullptr, 0) > 0;   // Messung/Notfall: Erfassung immer ganz kopieren
+	bool mKopieNeu = true;   // Kopie des Bildschirms neu angelegt bzw. neue Erfassung: nächstes Bild ganz kopieren
+	// Feiner Zeitgeber (ab Windows 10 1803 echte 1-ms-Schritte, ohne die Systemuhr umzustellen); fehlt er: Sleep(1)
+	const bool mFeinWarten = GetEnvironmentVariableW(L"FREIELUPE_FEIN_WARTEN", nullptr, 0) > 0;   // Versuch: in Bewegung 1 ms fein warten statt AcquireNextFrame(2)
+	void feinWarten(int mikro) {
+		static HANDLE uhr = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002 /*CREATE_WAITABLE_TIMER_HIGH_RESOLUTION*/, TIMER_ALL_ACCESS);
+		if (uhr) { LARGE_INTEGER f; f.QuadPart = -10LL * mikro; if (SetWaitableTimer(uhr, &f, 0, nullptr, nullptr, FALSE)) { WaitForSingleObject(uhr, 20); return; } }
+		Sleep(1);
+	}
+	const bool mTestNieWarten = GetEnvironmentVariableW(L"FREIELUPE_NIE_WARTEN", nullptr, 0) > 0;   // nur Fehlersuche: AcquireNextFrame nie blockieren
+	// Takt (Neubau Kern): Wartbares der Flip-Kette (nullptr = Treiber kann es nicht / Blt-Kette), Flags der Kette (für ResizeBuffers)
+	HANDLE mWartbar = nullptr; UINT mKettenFlags = 0; bool mGeradePresent = false;
+	ULONGLONG mNebenarbeitMs = 0; uint32_t mNebenSchmutz = 0;   // Nebenarbeit im Zeichenfaden höchstens alle 100 ms
+	float mZoomZuletzt = -1; double mZoomGeaendertMs = -1.0e12;   // Zoom-Animation: direkt billig, bis der Zoom 150 ms ruht
+
+public:
+	static int kDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
+	static int kMod(int a, int b) { const int m = a % b; return m < 0 ? m + b : m; }
+	// Zerlegt die Spanne [g0, g0 + n) (n <= L) im Ring der Länge L in höchstens zwei Stücke: je { Start im Ring, Länge, Versatz im Ziel }. Rückgabe: Anzahl.
+	static int ringStuecke(int g0, int n, int L, int aus[2][3]) {
+		const int s = kMod(g0, L);
+		if (s + n <= L) { aus[0][0] = s; aus[0][1] = n; aus[0][2] = 0; return 1; }
+		aus[0][0] = s; aus[0][1] = L - s; aus[0][2] = 0;
+		aus[1][0] = 0; aus[1][1] = n - (L - s); aus[1][2] = L - s;
+		return 2;
+	}
+private:
+
+	void klarUngueltig() { mKlarGueltig = false; mKlarGen++; if (mKlarGen == 0) mKlarGen = 1; }
+
+	void ringFreigeben() { freigeben(mRingZiel); freigeben(mRing); mRingNX = mRingNY = 0; mRingPlatz.clear(); mRingGen++; }
+
+	// Ring passend zur Ausgabe anlegen. Größe: je Achse ceil(Ausgabe / KT) + 2 Kacheln (die Ansicht berührt höchstens ceil + 1 davon).
+	bool ringSicher() {
+		if (mRingKaputt) return false;
+		const int nx = (mAusB + KT - 1) / KT + 2, ny = (mAusH + KT - 1) / KT + 2;
+		if (mRing && nx == mRingNX && ny == mRingNY) return true;
+		ringFreigeben();
+		D3D11_TEXTURE2D_DESC td{}; td.Width = UINT(nx * KT); td.Height = UINT(ny * KT); td.MipLevels = 1; td.ArraySize = 1;
+		td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1; td.BindFlags = D3D11_BIND_RENDER_TARGET;   // gleiches Format wie der Bildpuffer (Kopie)
+		const UINT grenze = mFeatureLevel >= D3D_FEATURE_LEVEL_11_0 ? 16384u : 8192u;
+		if (td.Width > grenze || td.Height > grenze || FAILED(mGeraet->CreateTexture2D(&td, nullptr, &mRing)) || FAILED(mGeraet->CreateRenderTargetView(mRing, nullptr, &mRingZiel))) {
+			freigeben(mRingZiel); freigeben(mRing); mRingKaputt = true; return false;
+		}
+		mRingNX = nx; mRingNY = ny; mRingPlatz.assign(size_t(nx) * ny, KPlatz{});
+		return true;
+	}
+
+	// Änderungs-Rechtecke der Erfassung (Quellpixel): berührte Kacheln ungültig. alles = ganzer Bildschirm (Generation).
+	void kachelnSchmutz(const std::vector<RECT>& r, bool alles) {
+		if (mRingPlatz.empty()) return;
+		if (alles) { mRingGen++; return; }
+		if (r.empty() || mRingZoom <= 0) return;
+		const float z = mRingZoom, m = mRingRand;
+		for (KPlatz& p : mRingPlatz) {
+			if (p.gen != mRingGen || p.kx == INT_MIN) continue;   // auch ungültige Kacheln: ihr Inhalt-Alter (geaendert) zählt für die Ruheregel
+			// Quell-Rechteck der Kachel
+			const float l = float(p.kx) * KT / z, o = float(p.ky) * KT / z, re = float(p.kx + 1) * KT / z, u = float(p.ky + 1) * KT / z;
+			bool getroffen = false;
+			for (const RECT& d : r) {
+				if (!(float(d.right) + m > l && float(d.left) - m < re && float(d.bottom) + m > o && float(d.top) - m < u)) continue;
+				if (!getroffen) {
+					getroffen = true;
+					if (p.gueltig) { p.gueltig = false; p.seit = mBildNr; p.alt = true; p.nAend = 0; }
+					if (p.geaendert != mBildNr) { p.serie = (p.geaendert != 0 && mBildNr - p.geaendert <= 3) ? std::min(p.serie + 1, 1000) : 1; p.geaendertVorher = p.geaendert; p.geaendert = mBildNr; }
+					mInhaltGeaendertMs = zeitMs();
+				}
+				if (p.alt) aendMerken(p, d);   // jedes Rechteck, das die Kachel samt Einflussrand berührt
+			}
+		}
+	}
+
+	// Schlüssel aller Eingaben von psLupe, die nicht von der Lage der Ansicht abhängen. Ändert er sich, ist der ganze Speicher ungültig.
+	uint64_t kachelSchluessel(const Konstanten& k, ID3D11PixelShader* ps, bool wissenAn) const {
+		Konstanten s = k;
+		// Lage der Ansicht und reine Überlagerungen (Zeiger, Rahmen, Marke, Finder, Lokator, Wort, Einfrieren, Übersicht, Linse) zählen nicht
+		s.ursprungX = s.ursprungY = 0; s.zx = s.zy = s.zb = s.zh = 0;
+		s.rahmenL = s.rahmenO = s.rahmenR = s.rahmenU = 0; s.rahmenFR = s.rahmenFG = s.rahmenFB = s.rahmenDicke = 0; s.rahmenArt = s.rahmenDeck = 0;
+		s.ausB = s.ausH = 0; s.regOx = s.regOy = s.regGx = s.regGy = 0; s.srPush = s.srLam = s.srBlur = s.srEps = 0; s.srGrau = s.srBinGlatt = s.srBinLam = s.srBinPush = 0;
+		s.zfR = s.zfG = s.zfB = s.zfAktiv = s.zrR = s.zrG = s.zrB = s.zrPad = 0; s.zfForm = s.zfMass = s.zfZeit = s.zfPad1 = s.zfHotX = s.zfHotY = s.zfHx = s.zfHy = 0;   // Vektorzeiger (zeigerform.inc): Zeit läuft je Bild
+		s.markeL = s.markeO = s.markeR = s.markeU = s.markeFR = s.markeFG = s.markeFB = s.markeDicke = s.markeArt = 0;
+		s.finderP = s.finderMx = s.finderMy = s.finderRaussen = s.finderRinnen = 0;
+		s.linseD = s.linseR = s.linseG = s.linseB = 0; s.uebL = s.uebO = s.uebR = s.uebU = s.uebD = s.uebFR = s.uebFG = s.uebFB = 0;
+		s.zlArt = s.zlGroesse = s.zlDeckkraft = s.zlPad = s.zlR = s.zlG = s.zlB = s.zlPad2 = s.zlMx = s.zlMy = s.zlPad3 = s.zlPad4 = 0;
+		s.wortL = s.wortO = s.wortR = s.wortU = s.wortFR = s.wortFG = s.wortFB = s.wortDeckkraft = s.wortArt = s.wortDicke = s.wortPad1 = s.wortPad2 = 0;
+		s.einfKl = s.einfKo = s.einfKr = s.einfKu = s.einfCl = s.einfCo = s.einfCr = s.einfCu = s.einfFR = s.einfFG = s.einfFB = s.einfDicke = 0;
+		s.einfNr = s.einfSkala = s.einfZeilen = s.einfTrenn = s.einfUeberl = s.einfUeberlDicke = 0;
+		for (int i = s.ausnAnzahl * 4; i < 17 * 4; i++) s.ausn[i] = 0;
+		uint64_t h = fnv64(&s, sizeof s);
+		const uintptr_t pz = reinterpret_cast<uintptr_t>(ps);
+		h = fnv64(&pz, sizeof pz, h);
+		const uint64_t extra[6] = { wissenAn ? mWSig : 0ull, k.filter == 4 ? uint64_t(mFotoBerechnetMs * 1000.0) : 0ull, uint64_t(mBildschirm.left) ^ (uint64_t(mBildschirm.top) << 32),
+			uint64_t(mBreite) ^ (uint64_t(mHoehe) << 32), uint64_t(mKsBereit ? 1 : 0) | (uint64_t(mLupeStufe) << 8), uint64_t(mKopie ? 1 : 0) };
+		return fnv64(extra, sizeof extra, h);
+	}
+
+	// Gebiet der Vorstufen auf dem Kachelweg: muss alle sichtbaren Kacheln samt Einflussrand decken (Größe hängt nur von Zoom und Ausgabe ab).
+	// Wandert es, sind alle Vorstufen-Blöcke ungültig - die gespeicherten Kacheln bleiben gültig (sie hängen nicht vom Gebiet ab).
+	void gebietPlanenKachel(int kx0, int kx1, int ky0, int ky1, float z) {
+		auto auf = [](int v, int m) { return (v + m - 1) / m * m; };
+		const int rand = KS_RAND + 8;
+		const int nbx = (mAusB + KT - 1) / KT + 1, nby = (mAusH + KT - 1) / KT + 1;   // höchstens so viele Kacheln sind sichtbar
+		// Spielraum je Seite: wandert die Ansicht, muss das Gebiet seltener neu gelegt werden (neu legen = alle Vorstufen-Blöcke ungültig). Obergrenze ~2,2 Mio. Quellpixel (1080p ganz, ~150 MB bei Zoom >= 2; 4K: Spielraum halbieren, bis es passt).
+		int spiel = 8192, rb = 0, rh = 0;   // am liebsten der ganze Bildschirm (Blöcke werden nur bei Bedarf gerechnet); gemessen mit 128: Gebiet 3x je Sekunde neu bei kreisender Maus
+		for (;;) {
+			rb = std::min(mBreite, auf(int(std::ceil(float(nbx * KT) / z)) + 2 * (rand + spiel), 32)); rh = std::min(mHoehe, auf(int(std::ceil(float(nby * KT) / z)) + 2 * (rand + spiel), 32));
+			if ((long long)rb * rh <= 2200000LL || spiel <= 16) break;
+			spiel /= 2;
+		}
+		mKsZoom = z;
+		if (mKlarTex[0] && (mKlarB != rb || mKlarH != rh)) {
+			for (int i = 0; i < KLAR_N; i++) { freigeben(mKlarZiel[i]); freigeben(mKlarSicht[i]); freigeben(mKlarTex[i]); }
+			srFreigeben();
+			klarUngueltig();
+		}
+		if (z < 2.0f && mSrTex[0]) srFreigeben();
+		const int vx0 = std::max(0, int(std::floor(float(kx0) * KT / z)) - rand), vy0 = std::max(0, int(std::floor(float(ky0) * KT / z)) - rand);
+		const int vx1 = std::min(mBreite, int(std::ceil(float(kx1 + 1) * KT / z)) + rand), vy1 = std::min(mHoehe, int(std::ceil(float(ky1 + 1) * KT / z)) + rand);
+		const bool deckt = mKlarTex[0] && mKlarB == rb && mKlarH == rh && mRegX <= vx0 && mRegY <= vy0 && mRegX + rb >= vx1 && mRegY + rh >= vy1;
+		if (!deckt) {
+			klarUngueltig(); mKlarRegionNeu = true; mTaktJetzt.reserve |= 2;   // Takt-Protokoll: Gebiet neu gelegt
+			mRegX = std::max(0, std::min(mBreite - rb, ((vx0 + vx1) / 2 - rb / 2) / 16 * 16));
+			mRegY = std::max(0, std::min(mHoehe - rh, ((vy0 + vy1) / 2 - rh / 2) / 16 * 16));
+		}
+		mKlarB = rb; mKlarH = rh;
+		const int nx = (rb + KB - 1) / KB, ny = (rh + KB - 1) / KB;
+		if (nx != mKlarBlockNX || ny != mKlarBlockNY) { mKlarBlockNX = nx; mKlarBlockNY = ny; mKlarBlock.assign(size_t(nx) * ny, 0); }
+	}
+
+	// Vorstufen nur, wo Kacheln sie brauchen (quellRects: Quellpixel). Ein Block (KB x KB Quellpixel des Gebiets) ist gültig, wenn alle Durchgänge ihn aus
+	// frischen Eingaben gerechnet haben. Gerechnet wird jeweils das Rechteck C = ungültige Blöcke + KS_RAND (so weit reichen alle Durchgänge zusammen);
+	// richtig ist danach nur das Innere von C (um KS_RAND kleiner, außer am Gebietsrand) - der Rest von C wurde mit unfertigen Nachbarn gerechnet und gilt als ungültig.
+	void vorstufeFuerKacheln(const std::vector<RECT>& quellRects) {
+		const int entf = gEntfaerben.load();
+		if (entf != mKlarEntfaerben) { klarUngueltig(); mKlarEntfaerben = entf; }
+		if (mKsZoom >= 2.0f && !mSrTex[0]) klarUngueltig();   // das Raster wird gleich neu angelegt: Inhalt unbestimmt
+		if (mKlarGueltig) { std::fill(mKlarBlock.begin(), mKlarBlock.end(), mKlarGen); mKlarGueltig = false; }   // der alte Weg hatte alles gerechnet
+		const int R = KS_RAND;
+		// Neue Änderungen: Blöcke im Einflussrand ungültig
+		for (const RECT& x : mKlarSchmutz) {
+			const int l = std::max(0, int(x.left) - mRegX - R) / KB, o = std::max(0, int(x.top) - mRegY - R) / KB;
+			const int re = std::min(mKlarB, int(x.right) - mRegX + R), u = std::min(mKlarH, int(x.bottom) - mRegY + R);
+			for (int by = o; by * KB < u && by < mKlarBlockNY; by++) for (int bx = l; bx * KB < re && bx < mKlarBlockNX; bx++) mKlarBlock[size_t(by) * mKlarBlockNX + bx] = 0;
+		}
+		mKlarSchmutz.clear();
+		// Eine Runde: Kacheln, deren Bedarf danach nicht gültig ist (der Rand eines C überschreibt gültige Nachbarn), werden in diesem Bild nicht gerechnet (billig)
+		for (int runde = 0; runde < 1; runde++) {
+		std::vector<RECT> st;
+		const int P = KS_RAND;   // Vorrat: gleich etwas mehr rechnen - der Rand R kostet je Aufruf dasselbe, größere Stücke sind je Pixel billiger (gemessen: Streifen von 1 Kachel kosteten 3-4x)
+		for (const RECT& q : quellRects) {
+			{ // gebraucht wird nur q selbst: ist dort alles gültig, nichts tun
+				const int l0 = std::max(0, int(q.left) - mRegX), o0 = std::max(0, int(q.top) - mRegY), r0 = std::min(mKlarB, int(q.right) - mRegX), u0 = std::min(mKlarH, int(q.bottom) - mRegY);
+				bool fehlt = false;
+				for (int by = o0 / KB; by * KB < u0 && !fehlt; by++) for (int bx = l0 / KB; bx * KB < r0; bx++) if (mKlarBlock[size_t(by) * mKlarBlockNX + bx] != mKlarGen) { fehlt = true; break; }
+				if (!fehlt) continue;
+			}
+			const int l = std::max(0, int(q.left) - P - mRegX), o = std::max(0, int(q.top) - P - mRegY), re = std::min(mKlarB, int(q.right) + P - mRegX), u = std::min(mKlarH, int(q.bottom) + P - mRegY);
+			if (re <= l || u <= o) continue;
+			int bl = INT_MAX, bo = INT_MAX, br = INT_MIN, bu = INT_MIN;
+			for (int by = o / KB; by * KB < u; by++) for (int bx = l / KB; bx * KB < re; bx++)
+				if (mKlarBlock[size_t(by) * mKlarBlockNX + bx] != mKlarGen) { bl = std::min(bl, bx); bo = std::min(bo, by); br = std::max(br, bx + 1); bu = std::max(bu, by + 1); }
+			if (bl == INT_MAX) continue;
+			st.push_back(RECT{ std::max(0, bl * KB - R), std::max(0, bo * KB - R), std::min(mKlarB, br * KB + R), std::min(mKlarH, bu * KB + R) });
+		}
+		if (st.empty()) return;
+		for (bool weiter = true; weiter;) {   // überlappende und nahe (Lücke unter 2R) zusammenlegen - sonst zerstört der Rand des einen das Innere des anderen
+			weiter = false;
+			for (size_t i = 0; i < st.size() && !weiter; i++) for (size_t j = i + 1; j < st.size(); j++) {
+				if (st[i].left <= st[j].right + 2 * R && st[j].left <= st[i].right + 2 * R && st[i].top <= st[j].bottom + 2 * R && st[j].top <= st[i].bottom + 2 * R) {
+					st[i] = RECT{ std::min(st[i].left, st[j].left), std::min(st[i].top, st[j].top), std::max(st[i].right, st[j].right), std::max(st[i].bottom, st[j].bottom) };
+					st.erase(st.begin() + long(j)); weiter = true; break;
+				}
+			}
+		}
+		if (!klarTexturenSicher()) return;
+		// Den Rand jedes C (um R vom Inneren) vorher sichern und hinterher zurückkopieren: dort rechnen die Durchgänge mit unfertigen Nachbarn (die Teilpixel-Durchgänge
+		// sind Iterationen - alte gültige Nachbarn helfen nicht, gemessen bis 5 Stufen Abweichung). Ohne Sichern zerstörte jedes neue Stück die gültigen Blöcke um sich
+		// herum (gemessen: viele Bilder Vorstufen ohne fertige Kachel). Gesichert werden nur die Ergebnisse, die psLupe und spätere Vorstufen lesen. Je C ein Durchgang.
+		mKlarFlaeche = 0; for (const RECT& g : st) mKlarFlaeche += (long long)(g.right - g.left) * (g.bottom - g.top);
+		mKlarFlaecheVoll = (long long)mKlarB * mKlarH;
+		for (const RECT& c : st) {
+			const RECT in{ c.left == 0 ? 0 : c.left + R, c.top == 0 ? 0 : c.top + R, c.right == mKlarB ? mKlarB : c.right - R, c.bottom == mKlarH ? mKlarH : c.bottom - R };
+			const bool gesichert = randSichern(c);
+			mKlarScheren.clear(); mKlarScheren.push_back(D3D11_RECT{ c.left, c.top, c.right, c.bottom });
+			vorstufeDurchgaenge();
+			if (gesichert) randKopieren(c, true, &in);
+			for (int by = c.top / KB; by * KB < c.bottom && by < mKlarBlockNY; by++) for (int bx = c.left / KB; bx * KB < c.right && bx < mKlarBlockNX; bx++) {
+				const int x0 = bx * KB, y0 = by * KB, x1 = std::min(mKlarB, x0 + KB), y1 = std::min(mKlarH, y0 + KB);
+				uint32_t& b = mKlarBlock[size_t(by) * mKlarBlockNX + bx];
+				if (x0 >= in.left && y0 >= in.top && x1 <= in.right && y1 <= in.bottom) b = mKlarGen;
+				else if (!gesichert) b = 0;   // Rand ohne Sicherung: überschrieben, ungültig (mit Sicherung: wie vorher)
+			}
+		}
+		mKlarScheren.clear();
+		mKlarBerechnetMs = zeitMs(); mKlarRegionNeu = false;
+		}
+	}
+
+	// Sicherung der Vorstufen-Ergebnisse im Rand eines Rechen-Rechtecks (siehe vorstufeFuerKacheln): ein Satz Texturen in der Größe des größten C.
+	static constexpr int SICH_N = 7;   // klar, Zweiton-Gewicht, Kantenmodell, Tonfarben A/B, Geradheit (Gebietsgröße) und das Teilpixel-Raster G (x SR_S)
+	ID3D11Texture2D* mSich[SICH_N] = {}; int mSichB = 0, mSichH = 0;
+	void sicherungFreigeben() { for (auto*& t : mSich) freigeben(t); mSichB = mSichH = 0; }
+	ID3D11Texture2D* sichQuelle(int i) const { return i < 6 ? mKlarTex[i] : (mKsZoom >= 2.0f ? mSrTex[2] : nullptr); }
+	bool randSichern(const RECT& c) {
+		const int bb = c.right - c.left, hh = c.bottom - c.top;
+		if (bb <= 0 || hh <= 0 || bb * SR_S > 8192 || hh * SR_S > 8192) return false;
+		for (int i = 0; i < 6; i++) if (!mKlarTex[i]) return false;
+		if (!mSich[0] || bb > mSichB || hh > mSichH || (mKsZoom >= 2.0f && mSrTex[2] && !mSich[6])) {
+			sicherungFreigeben();
+			const int nb = (bb + 127) / 128 * 128, nh = (hh + 127) / 128 * 128;
+			for (int i = 0; i < SICH_N; i++) {
+				ID3D11Texture2D* q = i < 6 ? mKlarTex[i] : mSrTex[2];
+				if (!q) { if (i == 6) break; sicherungFreigeben(); return false; }
+				D3D11_TEXTURE2D_DESC td{}; q->GetDesc(&td);
+				td.Width = UINT(i < 6 ? nb : nb * SR_S); td.Height = UINT(i < 6 ? nh : nh * SR_S); td.BindFlags = 0; td.MiscFlags = 0; td.Usage = D3D11_USAGE_DEFAULT; td.CPUAccessFlags = 0;
+				if (FAILED(mGeraet->CreateTexture2D(&td, nullptr, &mSich[i]))) { sicherungFreigeben(); return false; }
+			}
+			mSichB = nb; mSichH = nh;
+		}
+		randKopieren(c, false, nullptr);
+		return true;
+	}
+	void randKopieren(const RECT& c, bool zurueck, const RECT* innen) {
+		for (int i = 0; i < SICH_N; i++) {
+			ID3D11Texture2D* q = sichQuelle(i);
+			if (!q || !mSich[i]) continue;
+			const int s = i < 6 ? 1 : SR_S;
+			auto kopie = [&](const RECT& r) {
+				if (r.right <= r.left || r.bottom <= r.top) return;
+				const UINT dx = UINT((r.left - c.left) * s), dy = UINT((r.top - c.top) * s);
+				if (!zurueck) { const D3D11_BOX b{ UINT(r.left * s), UINT(r.top * s), 0, UINT(r.right * s), UINT(r.bottom * s), 1 }; mKontext->CopySubresourceRegion(mSich[i], 0, dx, dy, 0, q, 0, &b); }
+				else { const D3D11_BOX b{ dx, dy, 0, dx + UINT((r.right - r.left) * s), dy + UINT((r.bottom - r.top) * s), 1 }; mKontext->CopySubresourceRegion(q, 0, UINT(r.left * s), UINT(r.top * s), 0, mSich[i], 0, &b); }
+			};
+			if (!zurueck) kopie(c);
+			else {
+				const RECT& in = *innen;
+				kopie(RECT{ c.left, c.top, c.right, in.top }); kopie(RECT{ c.left, in.bottom, c.right, c.bottom });
+				kopie(RECT{ c.left, in.top, in.left, in.bottom }); kopie(RECT{ in.right, in.top, c.right, in.bottom });
+			}
+		}
+	}
+
+	// Bindet die Eingaben von psLupe (wie der direkte Weg).
+	void lupeEingabenBinden(int glaettung, bool wissenAn) {
+		mKontext->PSSetShaderResources(0, 1, &mKopieSicht);
+		if (wissenAn) { ID3D11ShaderResourceView* tw[2] = { mWMaskeSicht, mWFarbenSicht }; mKontext->PSSetShaderResources(16, 2, tw); }
+		if (glaettung == 3) {
+			ID3D11ShaderResourceView* v[6] = { mKlarSicht[0], mKlarSicht[2], nullptr, mKlarSicht[1], mKlarSicht[3], mKlarSicht[4] }; mKontext->PSSetShaderResources(2, 6, v);
+			ID3D11ShaderResourceView* sr = (mKsZoom >= 2.0f && mSrSicht[2]) ? mSrSicht[2] : nullptr; mKontext->PSSetShaderResources(8, 1, &sr);
+			mKontext->PSSetShaderResources(14, 1, &mKlarSicht[5]);
+		}
+	}
+	void lupeEingabenLoesen(int glaettung, bool wissenAn) {
+		if (wissenAn) { ID3D11ShaderResourceView* kein2[2] = {}; mKontext->PSSetShaderResources(16, 2, kein2); }
+		if (glaettung == 3) { ID3D11ShaderResourceView* nix[6] = {}; mKontext->PSSetShaderResources(2, 6, nix); ID3D11ShaderResourceView* kein = nullptr; mKontext->PSSetShaderResources(8, 1, &kein); mKontext->PSSetShaderResources(14, 1, &kein); }
+	}
+	void konstantenSchreiben(const Konstanten& k) {
+		D3D11_MAPPED_SUBRESOURCE ms; if (SUCCEEDED(mKontext->Map(mKonstanten, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) { memcpy(ms.pData, &k, sizeof(k)); mKontext->Unmap(mKonstanten, 0); }
+	}
+	// Grundzustand für einen Vollbild-Dreieck-Durchgang (psLupe)
+	void vollbildZustand(ID3D11RenderTargetView* ziel, float b, float h) {
+		D3D11_VIEWPORT vp{ 0, 0, b, h, 0, 1 };
+		mKontext->RSSetViewports(1, &vp);
+		mKontext->OMSetRenderTargets(1, &ziel, nullptr);
+		mKontext->IASetInputLayout(nullptr);
+		mKontext->VSSetConstantBuffers(0, 1, &mKonstanten);
+		mKontext->PSSetConstantBuffers(0, 1, &mKonstanten);
+		ID3D11SamplerState* sampler[2] = { mPunkt, mLinear };
+		mKontext->PSSetSamplers(0, 2, sampler);
+		mKontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		mKontext->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
+		mKontext->VSSetShader(mVsVoll, nullptr, 0);
+	}
+	// Ein Durchgang mit Scherenrechtecken (Ausgabe-Pixel des Ziels)
+	void zeichneMitScheren(const std::vector<D3D11_RECT>& sch) {
+		if (sch.empty()) return;
+		if (!mRsSchere) {
+			D3D11_RASTERIZER_DESC rd{}; rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE; rd.ScissorEnable = TRUE;
+			if (FAILED(mGeraet->CreateRasterizerState(&rd, &mRsSchere))) { mRsSchere = nullptr; mKontext->Draw(3, 0); return; }
+		}
+		mKontext->RSSetState(mRsSchere);
+		for (const D3D11_RECT& r : sch) { mKontext->RSSetScissorRects(1, &r); mKontext->Draw(3, 0); }
+		mKontext->RSSetState(nullptr);
+	}
+
+
+	// ---------- Änderungs-Rechtecke prüfen (Neubau Kern) ----------
+	// Windows meldet Änderungs-Rechtecke auch für verdeckte Fenster und für den (von der Lupe ausgeblendeten) Zeiger - gemessen am Laptop: in jedem Bild
+	// 2-5 Tausend Pixel, ohne dass sich im Bild etwas ändert. Jedes Rechteck macht Kacheln und Vorstufen ungültig (in der Nähe der Maus ständig neu rechnen).
+	// Darum vergleicht die Grafikkarte das neue Erfassungsbild mit der Kopie (psVergleich, Occlusion-Abfrage zählt geänderte Pixel); Rechtecke ohne Änderung
+	// fallen weg. Kommt die Antwort nicht in 12 ms, bleibt das Rechteck (sicher). Auch große Flächen werden geprüft (ein verdecktes Programm malte gemessen zwei Drittel des Bildschirms je Bild neu).
+	ID3D11PixelShader* mPsVergleich = nullptr;
+	std::vector<ID3D11Query*> mVgAbfragen;
+	long long mVgVerworfen = 0, mVgGeprueft = 0;
+	double mVgWarteS = [] { wchar_t b[16]; return GetEnvironmentVariableW(L"FREIELUPE_VERGLEICH_MS", b, 16) > 0 ? _wtof(b) / 1000.0 : 0.012; }();   // Wartezeit auf die Antwort: 29.11. am Laptop gemessen - bei 3 ms kam jede vierte zu spät, bei 12 ms alle (meist nach wenigen ms)
+	const bool mTestOhneVergleich = GetEnvironmentVariableW(L"FREIELUPE_OHNE_VERGLEICH", nullptr, 0) > 0;   // Messung/Notfall: Rechtecke nicht prüfen
+	// 29.11.2026: Ziel für den Vergleich. Vorher lief er OHNE Renderziel - Intel-Grafik (Schul-Laptop) lässt den Pixel-Shader dann ganz aus, jedes Pixel
+	// "besteht", discard wirkt nicht: gemessen 0 von 2000 Rechtecken verworfen, auch bei Fenstern, die sich unverändert neu malen (NVZoom-Bedienfenster alle 600 ms).
+	// Jedes solche Neu-Malen machte die Kacheln dort weich - "das Bedienfenster blinkt permanent". Ein R8-Ziel in Bildschirmgröße (2 MB bei 1080p) behebt es.
+	ID3D11Texture2D* mVgZielTex = nullptr; ID3D11RenderTargetView* mVgZiel = nullptr; int mVgZielB = 0, mVgZielH = 0;
+	void vergleichFreigeben() { for (auto*& q : mVgAbfragen) freigeben(q); mVgAbfragen.clear(); freigeben(mPsVergleich); freigeben(mVgZiel); freigeben(mVgZielTex); mVgZielB = mVgZielH = 0; }
+	bool vergleichZielSicher() {
+		if (mVgZiel && mVgZielB == mBreite && mVgZielH == mHoehe) return true;
+		freigeben(mVgZiel); freigeben(mVgZielTex); mVgZielB = mVgZielH = 0;
+		D3D11_TEXTURE2D_DESC td{}; td.Width = UINT(mBreite); td.Height = UINT(mHoehe); td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_R8_UNORM;
+		td.SampleDesc.Count = 1; td.BindFlags = D3D11_BIND_RENDER_TARGET;
+		if (mBreite <= 0 || mHoehe <= 0 || FAILED(mGeraet->CreateTexture2D(&td, nullptr, &mVgZielTex)) || FAILED(mGeraet->CreateRenderTargetView(mVgZielTex, nullptr, &mVgZiel))) {
+			freigeben(mVgZiel); freigeben(mVgZielTex); return false;
+		}
+		mVgZielB = mBreite; mVgZielH = mHoehe;
+		return true;
+	}
+	void aenderungPruefen(ID3D11Texture2D* neu, std::vector<RECT>& r) {
+		if (!mPsVergleich || !mVsVoll || !mKopieSicht || mKopieNeu || mScheinNr >= 0 || r.empty() || r.size() > 64 || mTestOhneVergleich) return;
+		{ // große Rechtecke in Stücke von 256 x 256 teilen: oft ändert sich in einem ganzen gemeldeten Bildschirm nur wenig (gemessen: Windows meldete in jedem Bild
+		  // den ganzen Bildschirm, geändert waren wenige Stellen) - dann bleiben nur die Stücke mit Änderung
+			// 29.11.2026: Stücke so klein wie möglich (32, 64, 128 oder 256 Pixel, höchstens 160 Abfragen) - tippt man einen Buchstaben, malt das Eingabefeld die
+			// ganze Zeile neu; mit kleinen Stücken bleibt nur das Stück am neuen Buchstaben "geändert" (vorher die ganze Zeile: weich über die ganze Zeile)
+			std::vector<RECT> teile;
+			for (const int st : { 32, 64, 128, 256 }) {
+				teile.clear();
+				for (const RECT& x : r) {
+					if (x.right - x.left <= st && x.bottom - x.top <= st) { teile.push_back(x); continue; }
+					for (LONG y = x.top; y < x.bottom; y += st) for (LONG xx = x.left; xx < x.right; xx += st) teile.push_back(RECT{ xx, y, std::min<LONG>(x.right, xx + st), std::min<LONG>(x.bottom, y + st) });
+					if (teile.size() > 160) break;
+				}
+				if (teile.size() <= 160) break;
+			}
+			if (teile.size() > 160) return;
+			r.swap(teile);
+		}
+
+		ID3D11ShaderResourceView* sv = nullptr;
+		if (FAILED(mGeraet->CreateShaderResourceView(neu, nullptr, &sv)) || !sv) return;
+		while (mVgAbfragen.size() < r.size()) {
+			D3D11_QUERY_DESC d{ D3D11_QUERY_OCCLUSION, 0 }; ID3D11Query* q = nullptr;
+			if (FAILED(mGeraet->CreateQuery(&d, &q)) || !q) { freigeben(sv); return; }
+			mVgAbfragen.push_back(q);
+		}
+		if (!mRsSchere) {
+			D3D11_RASTERIZER_DESC rd{}; rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE; rd.ScissorEnable = TRUE;
+			if (FAILED(mGeraet->CreateRasterizerState(&rd, &mRsSchere))) { mRsSchere = nullptr; freigeben(sv); return; }
+		}
+		if (!vergleichZielSicher()) { freigeben(sv); return; }
+		mKontext->OMSetRenderTargets(1, &mVgZiel, nullptr);
+		D3D11_VIEWPORT vp{ 0, 0, float(mBreite), float(mHoehe), 0, 1 };
+		mKontext->RSSetViewports(1, &vp);
+		mKontext->IASetInputLayout(nullptr);
+		mKontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		mKontext->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
+		mKontext->VSSetShader(mVsVoll, nullptr, 0);
+		mKontext->PSSetShader(mPsVergleich, nullptr, 0);
+		mKontext->PSSetShaderResources(0, 1, &mKopieSicht);
+		mKontext->PSSetShaderResources(18, 1, &sv);
+		mKontext->RSSetState(mRsSchere);
+		std::vector<char> pruefen(r.size(), 0);
+		for (size_t i = 0; i < r.size(); i++) {
+			const LONG l = std::max<LONG>(0, r[i].left), o = std::max<LONG>(0, r[i].top), re = std::min<LONG>(mBreite, r[i].right), u = std::min<LONG>(mHoehe, r[i].bottom);
+			if (re <= l || u <= o) continue;
+			const D3D11_RECT sc{ l, o, re, u };
+			mKontext->RSSetScissorRects(1, &sc);
+			mKontext->Begin(mVgAbfragen[i]); mKontext->Draw(3, 0); mKontext->End(mVgAbfragen[i]);
+			pruefen[i] = 1;
+		}
+		mKontext->RSSetState(nullptr);
+		{ ID3D11ShaderResourceView* kein = nullptr; mKontext->PSSetShaderResources(18, 1, &kein); }
+		{ ID3D11RenderTargetView* keins = nullptr; mKontext->OMSetRenderTargets(1, &keins, nullptr); }
+		freigeben(sv);
+		mKontext->Flush();
+		LARGE_INTEGER f, a, j; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
+		std::vector<char> gleich(r.size(), 0);
+		size_t offen = 0; for (char c : pruefen) offen += c ? 1 : 0;
+		while (offen > 0) {
+			for (size_t i = 0; i < r.size(); i++) {
+				if (!pruefen[i]) continue;
+				UINT64 n = 0;
+				if (mKontext->GetData(mVgAbfragen[i], &n, sizeof n, D3D11_ASYNC_GETDATA_DONOTFLUSH) == S_OK) { pruefen[i] = 0; offen--; gleich[i] = n == 0 ? 1 : 0; mVgGeprueft++; }
+			}
+			QueryPerformanceCounter(&j);
+			if (offen == 0 || double(j.QuadPart - a.QuadPart) / double(f.QuadPart) > mVgWarteS) break;
+			YieldProcessor();
+		}
+		size_t w = 0;
+		for (size_t i = 0; i < r.size(); i++) { if (pruefen[i]) mTaktJetzt.vgZuSpaet++; else mTaktJetzt.vgGeprueft++; if (gleich[i]) { mVgVerworfen++; mTaktJetzt.vgVerworfen++; continue; } r[w++] = r[i]; }
+		r.resize(w);
+	}
+
+	// ---------- Vorrat: Vorstufen im Leerlauf vorausrechnen (Kachelweg, kantenscharf) ----------
+	// Ruht das Bild, rechnet die Grafikkarte die Vorstufen-Blöcke nahe der Ansicht schon voraus (ohne Present, je Runde ein Stück von ~5 ms) - wandert die
+	// Ansicht danach, braucht jede neue Kachel nur noch psLupe (gemessen 0,08 ms je Kachel statt einige ms mit Vorstufen). Nach einer Änderung des Inhalts
+	// werden nur die betroffenen Blöcke nachgeholt. Ende, wenn das ganze Gebiet gültig ist.
+	bool mVorratOffen = false; double mVorratMs = -1.0e12; double mInhaltGeaendertMs = -1.0e12;   // letzte Inhaltsänderung in einer Kachel des Rings
+	bool vorratRechnen() {
+		if (!mVorratOffen || mKlarBlock.empty() || !mKlarTex[0] || !mPsKlar) { mVorratOffen = false; return false; }
+		if (zeitMs() - mVorratMs < 8.0) return true;   // höchstens ein Stück je 8 ms (die Grafikkarte bleibt frei für Bilder)
+		if (zeitMs() - mInhaltGeaendertMs < 100.0) return true;   // Inhalt in der Ansicht läuft (Text, Video): Vorausrechnen wäre im nächsten Bild ungültig und nimmt der Grafik die Zeit für Bilder
+		// nächster ungültiger Block zur Mitte der Ansicht (in Gebietspixeln)
+		const float cx = mLetzteK.ursprungX + float(mAusB) / (2.0f * std::max(1.0f, mLetzteK.zoom)) - float(mRegX);
+		const float cy = mLetzteK.ursprungY + float(mAusH) / (2.0f * std::max(1.0f, mLetzteK.zoom)) - float(mRegY);
+		int best = -1; float bd = 1e30f;
+		for (int by = 0; by < mKlarBlockNY; by++) for (int bx = 0; bx < mKlarBlockNX; bx++) {
+			if (mKlarBlock[size_t(by) * mKlarBlockNX + bx] == mKlarGen) continue;
+			const float dx = (bx + 0.5f) * KB - cx, dy = (by + 0.5f) * KB - cy, d = dx * dx + dy * dy;
+			if (d < bd) { bd = d; best = by * mKlarBlockNX + bx; }
+		}
+		if (best < 0) { mVorratOffen = false; return false; }
+		const int bx = best % mKlarBlockNX, by = best / mKlarBlockNX;
+		Konstanten kv = mLetzteK; kv.regOx = mRegX; kv.regOy = mRegY; kv.regGx = std::max(mKlarB, 1); kv.regGy = std::max(mKlarH, 1);
+		konstantenSchreiben(kv);
+		mKlarFlaeche = 0;
+		vorstufeFuerKacheln({ RECT{ mRegX + bx * KB, mRegY + by * KB, mRegX + bx * KB + KB, mRegY + by * KB + KB } });
+		konstantenSchreiben(mLetzteK);
+		mKontext->Flush();
+		mVorratMs = zeitMs();
+		return true;
+	}
+	// Zeitbudget je Bild für die Kachelarbeit (ms): 36 % des Bildwechsels (6 ms bei 60 Hz), mal dem Regler-Faktor aus den Present-Abständen (verpasst -> weniger)
+	double kachelBudgetMs() const { static const double anteil = [] { wchar_t b[16]; return GetEnvironmentVariableW(L"FREIELUPE_KACHEL_BUDGET", b, 16) > 0 ? _wtof(b) : 0.36; }(); return std::max(1.0, std::min(8.0, anteil * mQsBudgetMs)) * double(mKachelFaktor); }
+	// Kosten: je Kachel (psLupe in den Ring) und je 1000 Quellpixel Vorstufe - aus GPU-Zeitstempeln (gleitend); fehlen sie: vorsichtige Annahmen (Intel-Laptop gemessen)
+	double kostenKachel() const { return (mKachelKosten > 0 && zeitMs() - mKachelKostenMs < 3000.0) ? mKachelKosten : 0.35; }
+	double kostenVorstufeKpx() const { return (mVorstufeKosten > 0 && zeitMs() - mVorstufeKostenMs < 3000.0) ? mVorstufeKosten : 0.12; }
+	// Nach Present: verpasster Bildwechsel trotz Kachelarbeit -> Budget kleiner; pünktlich -> langsam wieder größer (für Treiber, deren Zeitstempel fehlen oder lügen)
+	void kachelBudgetNachBild(const LARGE_INTEGER& nachPresent, const LARGE_INTEGER& f) {
+		const double ab = mKachelLetztesPresent.QuadPart ? 1000.0 * double(nachPresent.QuadPart - mKachelLetztesPresent.QuadPart) / double(f.QuadPart) : 0.0;
+		mKachelLetztesPresent = nachPresent;
+		if (mKachelGerechnet <= 0) return;
+		if (ab > 1.5 * mQsBudgetMs && ab < 6.0 * mQsBudgetMs) mKachelFaktor = std::max(0.25f, mKachelFaktor * 0.8f);
+		else if (ab > 0 && ab < 1.25 * mQsBudgetMs) mKachelFaktor = std::min(1.0f, mKachelFaktor + 0.02f);
+	}
+	// GPU-Zeiten der Kachelarbeit (drei Zeitstempel im selben "disjoint"-Rahmen wie die Bildzeit: vor den Vorstufen, zwischen Vorstufen und Kacheln, danach).
+	// Intel meldet fast jedes Bild "disjoint" (Takt gewechselt) - die Zeitstempel sind trotzdem brauchbar; nur Unsinn (rückwärts, über 100 ms) wird verworfen.
+	void kachelZeitAbholen(int k, const D3D11_QUERY_DATA_TIMESTAMP_DISJOINT& dj) {
+		if (mQKAnzahl[k] <= 0 || dj.Frequency == 0) { mQKAnzahl[k] = 0; return; }
+		UINT64 a = 0, m = 0, b = 0;
+		if (mKontext->GetData(mQK0[k], &a, 8, 0) == S_OK && mKontext->GetData(mQKM[k], &m, 8, 0) == S_OK && mKontext->GetData(mQK1[k], &b, 8, 0) == S_OK && m >= a && b >= m) {
+			const double msV = 1000.0 * double(m - a) / double(dj.Frequency), msK = 1000.0 * double(b - m) / double(dj.Frequency);
+			if (msK < 100.0) { const double j = msK / mQKAnzahl[k]; mKachelKosten = mKachelKosten < 0 ? j : mKachelKosten + 0.2 * (j - mKachelKosten); mKachelKostenMs = zeitMs(); }
+			if (msV < 100.0 && mQVFlaeche[k] >= 4.0) { const double j = msV / mQVFlaeche[k]; mVorstufeKosten = mVorstufeKosten < 0 ? j : mVorstufeKosten + 0.2 * (j - mVorstufeKosten); mVorstufeKostenMs = zeitMs(); }
+		}
+		mQKAnzahl[k] = 0; mQVFlaeche[k] = 0;
+	}
+	// Planung (nur Prozessor): Fläche der Vorstufen in Tausend Quellpixeln, die Kachel (kx, ky) zusätzlich bräuchte; plan = Blöcke, die schon eingeplante Kacheln gültig machen.
+	double vorstufePlan(int kx, int ky, float z, std::vector<char>& plan) const {
+		if (mKlarBlock.empty() || plan.size() != mKlarBlock.size()) return 0;
+		const int R = KS_RAND, P = KS_RAND;
+		const int ql = int(std::floor(float(kx) * KT / z)) - 8 - mRegX, qo = int(std::floor(float(ky) * KT / z)) - 8 - mRegY;
+		const int qr = int(std::ceil(float(kx + 1) * KT / z)) + 8 - mRegX, qu = int(std::ceil(float(ky + 1) * KT / z)) + 8 - mRegY;
+		const int l0 = std::max(0, ql), o0 = std::max(0, qo), r0 = std::min(mKlarB, qr), u0 = std::min(mKlarH, qu);
+		if (r0 <= l0 || u0 <= o0) return 0;
+		auto gueltig = [&](int bx, int by) { const size_t i = size_t(by) * mKlarBlockNX + bx; return mKlarBlock[i] == mKlarGen || plan[i]; };
+		bool fehlt = false;
+		for (int by = o0 / KB; by * KB < u0 && !fehlt; by++) for (int bx = l0 / KB; bx * KB < r0; bx++) if (!gueltig(bx, by)) { fehlt = true; break; }
+		if (!fehlt) return 0;
+		const int l = std::max(0, ql - P), o = std::max(0, qo - P), re = std::min(mKlarB, qr + P), u = std::min(mKlarH, qu + P);
+		int bl = INT_MAX, bo = INT_MAX, br = INT_MIN, bu = INT_MIN;
+		for (int by = o / KB; by * KB < u; by++) for (int bx = l / KB; bx * KB < re; bx++) if (!gueltig(bx, by)) { bl = std::min(bl, bx); bo = std::min(bo, by); br = std::max(br, bx + 1); bu = std::max(bu, by + 1); }
+		if (bl == INT_MAX) return 0;
+		const int cl = std::max(0, bl * KB - R), co = std::max(0, bo * KB - R), cr = std::min(mKlarB, br * KB + R), cu = std::min(mKlarH, bu * KB + R);
+		for (int by = bo; by < bu; by++) for (int bx = bl; bx < br; bx++) plan[size_t(by) * mKlarBlockNX + bx] = 1;   // (ungefähr: das Innere wird gültig)
+		return double(cr - cl) * double(cu - co) / 1024.0;
+	}
+
+	// Der Kachelweg für ein Bild: Kacheln nachrechnen, zusammensetzen, Fehlendes billig. k: Konstanten der Ansicht (bereits im Puffer).
+	// Rückgabe false = Kachelweg geht nicht (Aufrufer zeichnet direkt).
+	bool kachelweg(const Konstanten& k, ID3D11PixelShader* ps, ID3D11PixelShader* billig, float ox, float oy, float z, int filter, int glaettung, POINT maus, bool wissenAn) {
+		if (!ps || !billig || !ringSicher()) return false;
+		ID3D11Resource* zielRes = nullptr; mZiel->GetResource(&zielRes);
+		if (!zielRes) return false;
+		mBildNr++;
+		const uint64_t schl = kachelSchluessel(k, ps, wissenAn);
+		if (schl != mRingSchl || std::fabs(z - mRingZoom) > 1e-6f) { mRingGen++; mRingSchl = schl; mRingZoom = z; }
+		mRingRand = glaettung == 3 ? float(KS_RAND + 8) : 8.0f;
+		if (filter == 3) mRingRand += 72.0f * std::max(1.0f, mZweiMass);
+		const int RW = mRingNX * KT, RH = mRingNY * KT;
+		const int g0x = int(std::lround(double(ox) * z)), g0y = int(std::lround(double(oy) * z));
+		const int kx0 = kDiv(g0x, KT), kx1 = kDiv(g0x + mAusB - 1, KT), ky0 = kDiv(g0y, KT), ky1 = kDiv(g0y + mAusH - 1, KT);
+		// Aufmerksamkeitspunkt (Ausgabe-Pixel der Ansicht): Schreibmarke, sonst Maus, sonst Mitte
+		float ax = float(mAusB) / 2, ay = float(mAusH) / 2;
+		const float mx = (float(maus.x) - ox) * z, my = (float(maus.y) - oy) * z;
+		if (mMarkeZeigen) { ax = (k.markeL + k.markeR) / 2; ay = (k.markeO + k.markeU) / 2; }
+		else if (mx >= 0 && my >= 0 && mx < mAusB && my < mAusH) { ax = mx; ay = my; }
+		struct Kand { int kx, ky; float d; };
+		std::vector<Kand> fehlt; int sichtbar = 0;
+		// Weich zu zeichnende Stellen einer Kachel, deren altes scharfes Bild noch im Ring steht: die geänderten Rechtecke + AEND_RAND Quellpixel
+		// (so weit reicht bikubisch; dort kann das alte Bild auch Reste des alten Inhalts zeigen), geschnitten mit Kachel und Ansicht (Ausgabe-Pixel der Ansicht).
+		const float AEND_RAND = 3.0f;
+		auto fussabdruck = [&](const KPlatz& p, std::vector<D3D11_RECT>* aus) {
+			const int tl = std::max(0, p.kx * KT - g0x), to = std::max(0, p.ky * KT - g0y), tr = std::min(mAusB, (p.kx + 1) * KT - g0x), tu = std::min(mAusH, (p.ky + 1) * KT - g0y);
+			bool etwas = false;
+			for (int i = 0; i < p.nAend; i++) {
+				const RECT& a = p.aend[i];
+				const int l = std::max(tl, int(std::floor((float(a.left) - AEND_RAND) * z)) - g0x), o = std::max(to, int(std::floor((float(a.top) - AEND_RAND) * z)) - g0y);
+				const int re = std::min(tr, int(std::ceil((float(a.right) + AEND_RAND) * z)) - g0x), u = std::min(tu, int(std::ceil((float(a.bottom) + AEND_RAND) * z)) - g0y);
+				if (re <= l || u <= o) continue;
+				etwas = true;
+				if (aus) aus->push_back(D3D11_RECT{ l, o, re, u });
+			}
+			return etwas;
+		};
+		for (int ky = ky0; ky <= ky1; ky++) for (int kx = kx0; kx <= kx1; kx++) {
+			sichtbar++;
+			KPlatz& p = mRingPlatz[size_t(kMod(ky, mRingNY)) * mRingNX + kMod(kx, mRingNX)];
+			if (p.kx != kx || p.ky != ky || p.gen != mRingGen) { if (p.kx != kx || p.ky != ky) { p.geaendert = p.geaendertVorher = 0; p.serie = 0; } p.kx = kx; p.ky = ky; p.gen = mRingGen; p.gueltig = false; p.seit = mBildNr; p.alt = false; p.nAend = 0; }
+			if (!p.gueltig) {
+				const float cx = float(kx * KT - g0x) + KT * 0.5f - ax, cy = float(ky * KT - g0y) + KT * 0.5f - ay;
+				// Reihenfolge: zuerst Kacheln, die sonst weich zu sehen wären (ohne altes Bild oder mit geänderten Stellen in der Kachel); Kacheln, die nur der
+				// Einflussrand einer Änderung daneben berührt, zeigen ihr altes scharfes Bild (sieht gleich aus) und kommen zuletzt dran
+				const bool nurRand = p.alt && !mTestAltBillig && !fussabdruck(p, nullptr);
+				fehlt.push_back({ kx, ky, cx * cx + cy * cy + (nurRand ? 1.0e12f : 0.0f) });
+			}
+		}
+		std::sort(fehlt.begin(), fehlt.end(), [](const Kand& a, const Kand& b) { return a.d < b.d; });
+		// Laufender Inhalt (Text scrollt, Video): Kacheln, deren Inhalt sich mindestens dreimal in Folge (je höchstens 3 Bilder Abstand) und zuletzt vor weniger als 6 Bildern geändert hat, werden nicht
+		// scharf gerechnet - ihre Vorstufe wäre im nächsten Bild schon wieder ungültig (gemessen am Laptop: 25 Kacheln + 120 kPx Vorstufe je Bild umsonst, jedes 2. Bild
+		// einen Bildwechsel zu spät, 40 statt 55 Bilder/s). Sie bleiben billig (bikubisch), bis der Inhalt ~100 ms still steht. Einzelne Änderungen (ein getippter
+		// Buchstabe) zählen nicht als laufend und werden sofort geschärft - sonst flackerte beim Schreiben das Wort zwischen weich und scharf.
+		int ruhig = int(fehlt.size());
+		if (!mTestKachelN) {
+			auto laeuft = [&](const Kand& c) {
+				const KPlatz& p = mRingPlatz[size_t(kMod(c.ky, mRingNY)) * mRingNX + kMod(c.kx, mRingNX)];
+				return p.serie >= KACHEL_LAEUFT_SERIE && mBildNr - p.geaendert < KACHEL_RUHE_BILDER;
+			};
+			ruhig = int(std::stable_partition(fehlt.begin(), fehlt.end(), [&](const Kand& c) { return !laeuft(c); }) - fehlt.begin());
+		}
+		// Auswahl nach Zeitbudget: Kacheln am Aufmerksamkeitspunkt zuerst, je Kachel ihre Kosten samt der Vorstufen, die sie zusätzlich braucht (Planung auf dem Prozessor)
+		if (glaettung == 3 && !fehlt.empty()) gebietPlanenKachel(kx0, kx1, ky0, ky1, z);
+		int n = 0; double geplantMs = 0;
+		{
+			const double budget = kachelBudgetMs(), kT = kostenKachel(), kV = kostenVorstufeKpx();
+			std::vector<char> plan(glaettung == 3 ? mKlarBlock.size() : 0, 0);
+			double summe = 0;
+			for (int i = 0; i < ruhig; i++) {
+				const Kand& c = fehlt[size_t(i)];
+				if (mTestKachelN > 0) { if (n >= mTestKachelN) break; n++; continue; }
+				const double v = glaettung == 3 ? vorstufePlan(c.kx, c.ky, z, plan) : 0.0;
+				const double kosten = kT + kV * v;
+				if (n > 0 && summe + kosten > budget) break;
+				summe += kosten; n++;
+			}
+			geplantMs = summe;
+		}
+		mKachelBegrenzt = n < int(fehlt.size());
+		// GPU-Zeit der Kachelarbeit messen: vor den Vorstufen (K0), danach (KM), nach den Kacheln (K1)
+		const int qi = mQNr % 4; const bool zeitMessen = mGpuMisst && mQK0[qi] && mQKM[qi] && mQK1[qi] && n > 0;
+		if (zeitMessen) mKontext->End(mQK0[qi]);
+		// Vorstufen (kantenscharf) für die zu rechnenden Kacheln
+		long long vorstufeFlaeche = 0;
+		if (glaettung == 3 && n > 0) {
+			std::vector<RECT> q;
+			for (int i = 0; i < n; i++) {
+				const int kx = fehlt[size_t(i)].kx, ky = fehlt[size_t(i)].ky;
+				q.push_back(RECT{ int(std::floor(float(kx) * KT / z)) - 8, int(std::floor(float(ky) * KT / z)) - 8, int(std::ceil(float(kx + 1) * KT / z)) + 8, int(std::ceil(float(ky + 1) * KT / z)) + 8 });
+			}
+			Konstanten kv = k; kv.regOx = mRegX; kv.regOy = mRegY; kv.regGx = std::max(mKlarB, 1); kv.regGy = std::max(mKlarH, 1);
+			mLetzteK = kv; konstantenSchreiben(kv);
+			mKlarFlaeche = 0; vorstufeFuerKacheln(q); vorstufeFlaeche = mKlarFlaeche;
+			mTaktJetzt.reserve |= int(std::min<long long>(vorstufeFlaeche / 1024, 100000)) << 2;   // Takt-Protokoll: Vorstufen-Fläche (Tausend Quellpixel)
+		}
+		if (zeitMessen) mKontext->End(mQKM[qi]);
+		if (glaettung == 3 && n > 0) { // nur Kacheln rechnen, deren Vorstufen jetzt gültig sind (sonst bleiben sie für dieses Bild billig)
+			auto gut = [&](const Kand& c) {
+				const int l0 = std::max(0, int(std::floor(float(c.kx) * KT / z)) - 8 - mRegX), o0 = std::max(0, int(std::floor(float(c.ky) * KT / z)) - 8 - mRegY);
+				const int r0 = std::min(mKlarB, int(std::ceil(float(c.kx + 1) * KT / z)) + 8 - mRegX), u0 = std::min(mKlarH, int(std::ceil(float(c.ky + 1) * KT / z)) + 8 - mRegY);
+				for (int by = o0 / KB; by * KB < u0; by++) for (int bx = l0 / KB; bx * KB < r0; bx++) if (mKlarBlock[size_t(by) * mKlarBlockNX + bx] != mKlarGen) return false;
+				return true;
+			};
+			// Alle sichtbaren Kacheln, deren Vorstufen jetzt gültig sind, kommen dazu (sie kosten nur noch psLupe, ~0,1 ms) - sonst zerstört das nächste Stück
+			// Vorstufen den Rand dieses Stücks, bevor seine Kacheln dran waren (gemessen: viele Bilder mit Vorstufen, aber ohne fertige Kachel).
+			const int geplant = n;
+			const auto mitte = mTestKachelN > 0 ? std::stable_partition(fehlt.begin(), fehlt.begin() + n, gut) : std::stable_partition(fehlt.begin(), fehlt.end(), gut);
+			const int gueltig = int(mitte - fehlt.begin());
+			const int extra = std::max(4, std::min(64, int((kachelBudgetMs() * 1.3 - geplantMs) / kostenKachel())));
+			n = mTestKachelN > 0 ? gueltig : std::min(gueltig, geplant + extra);
+			mKachelBegrenzt = true;
+		}
+		Konstanten kk = mLetzteK;   // (mit dem Gebiet der Vorstufen)
+		// Kacheln in den Ring rechnen, je Ring-Viertel ein Ursprung
+		if (n > 0) {
+			vollbildZustand(mRingZiel, float(RW), float(RH));
+			mKontext->PSSetShader(ps, nullptr, 0);
+			lupeEingabenBinden(glaettung, wissenAn);
+			std::vector<int> erledigt(size_t(n), 0);
+			for (int i = 0; i < n; i++) {
+				if (erledigt[size_t(i)]) continue;
+				const int vx = kDiv(fehlt[size_t(i)].kx, mRingNX), vy = kDiv(fehlt[size_t(i)].ky, mRingNY);
+				std::vector<D3D11_RECT> sch;
+				for (int j = i; j < n; j++) {
+					const Kand& c = fehlt[size_t(j)];
+					if (erledigt[size_t(j)] || kDiv(c.kx, mRingNX) != vx || kDiv(c.ky, mRingNY) != vy) continue;
+					erledigt[size_t(j)] = 1;
+					const int sx = kMod(c.kx, mRingNX) * KT, sy = kMod(c.ky, mRingNY) * KT;
+					sch.push_back(D3D11_RECT{ sx, sy, sx + KT, sy + KT });
+					KPlatz& p = mRingPlatz[size_t(kMod(c.ky, mRingNY)) * mRingNX + kMod(c.kx, mRingNX)];
+					p.gueltig = true; p.alt = false; p.nAend = 0;
+				}
+				// Ring-Pixel s gehört zu Ausgabe-Raster G = s + v * Ringbreite: Ursprung = v * Ringbreite / zoom
+				kk.ursprungX = float(double(vx) * RW / z); kk.ursprungY = float(double(vy) * RH / z);
+				konstantenSchreiben(kk);
+				zeichneMitScheren(sch);
+			}
+			lupeEingabenLoesen(glaettung, wissenAn);
+		}
+		if (zeitMessen) { mKontext->End(mQK1[qi]); mQKAnzahl[qi] = n; mQVFlaeche[qi] = double(vorstufeFlaeche) / 1024.0; }
+		mKachelGerechnet = n;
+		// Zusammensetzen: höchstens 4 Kopien aus dem Ring in den Bildpuffer
+		{
+			ID3D11RenderTargetView* keins = nullptr; mKontext->OMSetRenderTargets(1, &keins, nullptr);
+			int sx[2][3], sy[2][3];
+			const int nxs = ringStuecke(g0x, mAusB, RW, sx), nys = ringStuecke(g0y, mAusH, RH, sy);
+			for (int a = 0; a < nys; a++) for (int b = 0; b < nxs; b++) {
+				const D3D11_BOX box{ UINT(sx[b][0]), UINT(sy[a][0]), 0, UINT(sx[b][0] + sx[b][1]), UINT(sy[a][0] + sy[a][1]), 1 };
+				mKontext->CopySubresourceRegion(zielRes, 0, UINT(sx[b][2]), UINT(sy[a][2]), 0, mRing, 0, &box);
+			}
+		}
+		zielRes->Release();
+		// Noch fehlende sichtbare Kacheln: billig direkt in die Ausgabe
+		// (Kacheln mit altem scharfem Bild: nur die geänderten Stellen; das alte Bild steht schon aus dem Zusammensetzen in der Ausgabe)
+		std::vector<D3D11_RECT> rest; int maxAlter = 0, billigKacheln = 0; long long billigFlaeche = 0;
+		for (int i = n; i < int(fehlt.size()); i++) {
+			const Kand& c = fehlt[size_t(i)];
+			const KPlatz& p = mRingPlatz[size_t(kMod(c.ky, mRingNY)) * mRingNX + kMod(c.kx, mRingNX)];
+			const size_t vorher = rest.size();
+			if (p.alt && !mTestAltBillig) fussabdruck(p, &rest);
+			else {
+				const int l = std::max(0, c.kx * KT - g0x), o = std::max(0, c.ky * KT - g0y), r = std::min(mAusB, (c.kx + 1) * KT - g0x), u = std::min(mAusH, (c.ky + 1) * KT - g0y);
+				if (r > l && u > o) rest.push_back(D3D11_RECT{ l, o, r, u });
+			}
+			if (rest.size() > vorher) billigKacheln++;
+			for (size_t j = vorher; j < rest.size(); j++) billigFlaeche += (long long)(rest[j].right - rest[j].left) * (rest[j].bottom - rest[j].top);
+			maxAlter = std::max(maxAlter, int(mBildNr - p.seit) + 1);
+		}
+		konstantenSchreiben(mLetzteK);   // Konstanten der Ansicht (die Überlagerungen danach erwarten sie)
+		vollbildZustand(mZiel, float(mAusB), float(mAusH));
+		if (!rest.empty()) {
+			mKontext->PSSetShader(billig, nullptr, 0);
+			lupeEingabenBinden(2, wissenAn);
+			zeichneMitScheren(rest);
+			lupeEingabenLoesen(2, wissenAn);
+		}
+		mKachelnOffen = n < int(fehlt.size());   // auch Kacheln, die ihr altes Bild zeigen, bald neu rechnen
+		mKachelnBillig = billigKacheln; mKachelnBilligFlaeche = billigFlaeche;
+		mVorratOffen = glaettung == 3 && !mTestKachelN;   // im Leerlauf Vorstufen vorausrechnen (vorratRechnen)
+		mTaktJetzt.billigKpx = int(std::min<long long>(billigFlaeche / 1024, 1000000));
+		mTaktJetzt.kachelnScharf = n; mTaktJetzt.kachelnBillig = billigKacheln; mTaktJetzt.kachelnSichtbar = sichtbar; mTaktJetzt.maxAlter = maxAlter; mTaktJetzt.weg = 1; mTaktJetzt.kostenKachelMs = kostenKachel(); mTaktJetzt.kostenVorstufeMs = kostenVorstufeKpx();
+		return true;
+	}
+
+public:
+	// ---------- Prüfung: Bildgleichheit Kachelspeicher gegen direkten Weg (Selbsttest mit WARP; lupenprobe --kachel-gleichheit auch auf der Grafikkarte) ----------
+	// Testbild: links eine Szene wie im Windows-Kontrastmodus (gelbe/weiße/grüne ClearType-Schrift auf Schwarz, dicke farbige Rahmen), rechts Schrift auf Papier
+	// und ein Verlauf. Je Fall: direkt gerechnet (A) gegen Kachelspeicher (B, alle Kacheln in einem Bild), Kachelspeicher mit kleinem Budget über mehrere Bilder,
+	// Verschieben der Ansicht, geänderter Inhalt mit Änderungs-Rechteck. Erlaubt: höchstens 1 Stufe Abweichung je Kanal. Gegenproben: das billige erste Bild
+	// weicht sichtbar ab; geänderter Inhalt OHNE Änderungs-Rechteck bleibt im Speicher alt (die Prüfung würde Veralten also bemerken).
+	void kachelPruefung(const std::wstring& ordner, bool hardware, const std::function<void(bool, const std::string&)>& pruefe, const std::function<void(const std::string&)>& zeile) {
+		const int B = 1280, H = 720, aB = 960, aH = 540;
+		mBreite = B; mHoehe = H; mAusB = aB; mAusH = aH; mBildschirm = RECT{ 0, 0, 0, 0 }; mTestSynchron = true;
+		const char* geraetName = hardware ? "Grafikkarte" : "WARP";
+		const std::string vor = std::string("Kachelspeicher (") + geraetName + "): ";
+		D3D_FEATURE_LEVEL stufen[] = { D3D_FEATURE_LEVEL_11_0 };
+		HRESULT hr = D3D11CreateDevice(nullptr, hardware ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, stufen, 1, D3D11_SDK_VERSION, &mGeraet, nullptr, &mKontext);
+		if (SUCCEEDED(hr)) hr = shaderAufbauen();
+		if (FAILED(hr)) { pruefe(false, vor + "Gerät/Shader " + std::to_string(int(hr))); return; }
+		auto quelleMalen = [&](int variante) {
+			std::vector<uint32_t> q(size_t(B) * H);
+			BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof(bi.bmiHeader); bi.bmiHeader.biWidth = B; bi.bmiHeader.biHeight = -H;
+			bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+			void* bits = nullptr; HDC dc = CreateCompatibleDC(nullptr);
+			HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0); HGDIOBJ alt = SelectObject(dc, bmp);
+			RECT links{ 0, 0, B / 2, H }, rechts{ B / 2, 0, B, H };
+			FillRect(dc, &links, (HBRUSH)GetStockObject(BLACK_BRUSH)); FillRect(dc, &rechts, (HBRUSH)GetStockObject(WHITE_BRUSH));
+			HBRUSH gruen = CreateSolidBrush(RGB(0x3F, 0xF2, 0x3F)), cyan = CreateSolidBrush(RGB(0x1A, 0xEB, 0xFF)), gelb = CreateSolidBrush(RGB(0xFF, 0xFF, 0x00));
+			for (int i = 0; i < 3; i++) {   // dicke farbige Rahmen wie Bedienelemente im Kontrastmodus
+				const int x = 30 + i * 200, d = 2 + i * 2;
+				RECT a{ x, 380, x + 170, 380 + d }, b{ x, 470, x + 170, 470 + d }, c{ x, 380, x + d, 470 + d }, e{ x + 170 - d, 380, x + 170, 470 + d };
+				FillRect(dc, &a, i == 1 ? cyan : gruen); FillRect(dc, &b, i == 1 ? cyan : gruen); FillRect(dc, &c, gelb); FillRect(dc, &e, gelb);
+			}
+			SetBkMode(dc, TRANSPARENT);
+			const wchar_t* text = L"Kontrast: Äpfel, Öl, Übung 0123456789 Hamburg";
+			int y = 20;
+			for (int px : { 11, 13, 16, 22, 32 }) {
+				HFONT f = CreateFontW(-px, 0, 0, 0, px >= 22 ? FW_BOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+				HGDIOBJ af = SelectObject(dc, f);
+				SetTextColor(dc, px == 13 ? RGB(0xFF, 0xFF, 0xFF) : px == 16 ? RGB(0x3F, 0xF2, 0x3F) : RGB(0xFF, 0xFF, 0x00)); TextOutW(dc, 12, y, text, int(wcslen(text)));
+				SetTextColor(dc, RGB(0, 0, 0)); TextOutW(dc, B / 2 + 12, y, text, int(wcslen(text)));
+				SelectObject(dc, af); DeleteObject(f); y += px + 16;
+			}
+			DeleteObject(gruen); DeleteObject(cyan); DeleteObject(gelb);
+			GdiFlush();
+			memcpy(q.data(), bits, q.size() * 4);
+			for (int yy = 420; yy < 700; yy++) for (int xx = B / 2 + 40; xx < B - 40; xx++) q[size_t(yy) * B + xx] = (uint32_t((xx * 7 + yy) & 255) << 16) | (uint32_t((yy * 255) / H) << 8) | uint32_t((xx * 255) / B);   // Verlauf ("Foto")
+			if (variante == 1) for (int yy = 200; yy < 260; yy++) for (int xx = 300; xx < 420; xx++) q[size_t(yy) * B + xx] = (((xx / 6) + (yy / 6)) & 1) ? 0xFFFF00u : 0x000000u;   // geänderter Inhalt
+			for (auto& v : q) v |= 0xFF000000u;
+			SelectObject(dc, alt); DeleteObject(bmp); DeleteDC(dc);
+			return q;
+		};
+		const std::vector<uint32_t> q0 = quelleMalen(0), q1 = quelleMalen(1);
+		D3D11_TEXTURE2D_DESC td{}; td.Width = aB; td.Height = aH; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1; td.BindFlags = D3D11_BIND_RENDER_TARGET;
+		ID3D11Texture2D* ziel = nullptr; ID3D11Texture2D* lager = nullptr;
+		hr = quelleAnlegen(q0.data());
+		if (SUCCEEDED(hr)) hr = mGeraet->CreateTexture2D(&td, nullptr, &ziel);
+		if (SUCCEEDED(hr)) hr = mGeraet->CreateRenderTargetView(ziel, nullptr, &mZiel);
+		td.BindFlags = 0; td.Usage = D3D11_USAGE_STAGING; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		if (SUCCEEDED(hr)) hr = mGeraet->CreateTexture2D(&td, nullptr, &lager);
+		if (FAILED(hr)) { freigeben(lager); freigeben(ziel); pruefe(false, vor + "Texturen"); return; }
+		schreibeBmp(ordner + L"\\kachel-quelle.bmp", (const uint8_t*)q0.data(), UINT(B) * 4, B, H);
+		auto lesen = [&] {
+			std::vector<uint32_t> bild(size_t(aB) * aH);
+			mKontext->CopyResource(lager, ziel);
+			D3D11_MAPPED_SUBRESOURCE ms;
+			if (SUCCEEDED(mKontext->Map(lager, 0, D3D11_MAP_READ, 0, &ms))) { for (int yy = 0; yy < aH; yy++) memcpy(&bild[size_t(yy) * aB], (const uint8_t*)ms.pData + size_t(yy) * ms.RowPitch, size_t(aB) * 4); mKontext->Unmap(lager, 0); }
+			return bild;
+		};
+		auto quelleSetzen = [&](const std::vector<uint32_t>& q) { mKontext->UpdateSubresource(mKopie, 0, nullptr, q.data(), UINT(B * 4), 0); mMipsAlt = true; };
+		struct Diff { int maxD = 0; long long ueber1 = 0; };
+		auto vergleich = [&](const std::vector<uint32_t>& a, const std::vector<uint32_t>& b) {
+			Diff d;
+			for (size_t i = 0; i < a.size(); i++) {
+				int m = 0; for (int s = 0; s < 24; s += 8) m = std::max(m, std::abs(int((a[i] >> s) & 255) - int((b[i] >> s) & 255)));
+				d.maxD = std::max(d.maxD, m); if (m > 1) d.ueber1++;
+			}
+			return d;
+		};
+		const POINT keineMaus{ -100000, -100000 };
+		const int altE = gEntfaerben.load(); gEntfaerben = 1;
+		auto bild = [&](int modus, float ox, float oy, float z, int f, int g) { mKachelModus = modus; rendern(ox, oy, z, keineMaus, f, g, 0.0f, false); return lesen(); };
+		struct Fall { float z; int g; int f; float ox, oy; };
+		const Fall faelle[] = { { 4, 3, 0, 31.25f, 45.5f }, { 8, 3, 0, 12.0f, 330.375f }, { 4, 3, 1, 401.0f, 60.25f }, { 3, 3, 0, 20.0f, 10.0f }, { 2.5f, 3, 0, 7.2f, 300.4f }, { 6, 2, 0, 500.0f, 400.0f }, { 4, 0, 5, 100.0f, 100.0f }, { 4, 1, 2, 600.0f, 410.0f } };
+		auto txtF = [](float v) { char b[32]; snprintf(b, sizeof b, "%g", double(v)); return std::string(b); };
+		int nr = 0;
+		for (const Fall& c : faelle) {
+			nr++;
+			quelleSetzen(q0); kachelnSchmutz({}, true); klarSchmutz({}, true);
+			const float ox = float(std::nearbyint(double(c.ox) * c.z) / c.z), oy = float(std::nearbyint(double(c.oy) * c.z) / c.z);
+			const std::string fallName = "Zoom " + txtF(c.z) + ", Glättung " + std::to_string(c.g) + ", Filter " + std::to_string(c.f);
+			// Vergleichsbild direkt, aber mit den Vorstufen im selben Gebiet wie der Kachelweg: die Vorstufen-Texturen werden über Textur-Koordinaten relativ zum Gebiet
+			// gelesen; ein anderes Gebiet lässt an Zellgrenzen schon im alten Weg einzelne Pixel kippen (Selbsttest "Gebiet verschieben": bis 40 Stufen erlaubt).
+			mTestGebietWieKachel = c.g == 3;
+			const std::vector<uint32_t> a = bild(0, ox, oy, c.z, c.f, c.g);
+			mTestGebietWieKachel = false;
+			mTestKachelN = 4096;
+			const std::vector<uint32_t> b = bild(2, ox, oy, c.z, c.f, c.g);
+			const Diff d1 = vergleich(a, b);
+			if (c.g == 3) {   // dazu: direkt mit dem eigenen Gebiet des alten Wegs (so wie bisher gezeichnet wurde)
+				klarUngueltig();
+				const std::vector<uint32_t> ae = bild(0, ox, oy, c.z, c.f, c.g);
+				const Diff de = vergleich(ae, b);
+				pruefe(de.ueber1 * 1000 <= (long long)ae.size() && de.maxD <= 40, vor + "Zoom " + txtF(c.z) + ", Filter " + std::to_string(c.f) + ": Speicher gegen direkt mit eigenem Gebiet: " + std::to_string(de.ueber1) + " Pixel über 1 Stufe (höchstens 1 Promille erlaubt), größte " + std::to_string(de.maxD) + " (wie Selbsttest Gebiet verschieben: höchstens 40)");
+				kachelnSchmutz({}, true); (void)bild(2, ox, oy, c.z, c.f, c.g);
+			}
+			pruefe(mTaktJetzt.weg == 1 && d1.maxD <= 1, vor + fallName + ": ruhendes Bild aus dem Speicher = direkt gerechnet (größte Abweichung " + std::to_string(d1.maxD) + " Stufen, " + std::to_string(d1.ueber1) + " Pixel über 1)");
+			if (nr == 1 || d1.maxD > 1) {
+				schreibeBmp(ordner + L"\\kachel-" + std::to_wstring(nr) + L"-direkt.bmp", (const uint8_t*)a.data(), UINT(aB) * 4, aB, aH);
+				schreibeBmp(ordner + L"\\kachel-" + std::to_wstring(nr) + L"-speicher.bmp", (const uint8_t*)b.data(), UINT(aB) * 4, aB, aH);
+			}
+			if (nr > 3) continue;   // die aufwendigeren Abläufe nur für die ersten drei Fälle
+			// Kleines Budget: mehrere Bilder bis alles scharf; das erste ist (Gegenprobe) noch sichtbar billig
+			kachelnSchmutz({}, true); mTestKachelN = 3;
+			if (c.g == 3) {   // Vorstufen-Texturen mit Unsinn füllen: alte (zufällig richtige) Werte dürfen nichts verdecken - die Blöcke müssen wirklich aus frischen Eingaben entstehen
+				const float muell[4] = { 0.7f, 0.05f, 0.9f, 0.33f };
+				for (auto* z : mKlarZiel) if (z) mKontext->ClearRenderTargetView(z, muell);
+				for (auto* z : mSrZiel) if (z) mKontext->ClearRenderTargetView(z, muell);
+				klarUngueltig();
+			}
+			const std::vector<uint32_t> erstes = bild(2, ox, oy, c.z, c.f, c.g);
+			const Diff dg = vergleich(a, erstes);
+			int bilder = 1; std::vector<uint32_t> fertig = erstes;
+			while (mKachelnOffen && bilder < 400) { fertig = bild(2, ox, oy, c.z, c.f, c.g); bilder++; }
+			const Diff d2 = vergleich(a, fertig);
+			if (d2.maxD > 1) { schreibeBmp(ordner + L"\\kachel-" + std::to_wstring(nr) + L"-budget3.bmp", (const uint8_t*)fertig.data(), UINT(aB) * 4, aB, aH); schreibeBmp(ordner + L"\\kachel-" + std::to_wstring(nr) + L"-direkt.bmp", (const uint8_t*)a.data(), UINT(aB) * 4, aB, aH); }
+			pruefe(dg.maxD > 8, vor + fallName + ": Gegenprobe - erstes Bild mit 3 Kacheln Budget ist noch billig (Abweichung " + std::to_string(dg.maxD) + " Stufen)");
+			pruefe(!mKachelnOffen && d2.maxD <= 1, vor + fallName + ": 3 Kacheln je Bild - nach " + std::to_string(bilder) + " Bildern alles scharf und gleich (Abweichung " + std::to_string(d2.maxD) + ")");
+			// Ansicht verschieben (keine ganzen Kacheln): gespeicherte Kacheln weiter benutzt, neue dazu
+			mTestKachelN = 4096;
+			const float ox2 = ox + 37.0f / c.z, oy2 = oy + 21.0f / c.z;
+			const std::vector<uint32_t> a2 = bild(0, ox2, oy2, c.z, c.f, c.g);
+			const std::vector<uint32_t> b2 = bild(2, ox2, oy2, c.z, c.f, c.g);
+			const int neu = mTaktJetzt.kachelnScharf, sicht = mTaktJetzt.kachelnSichtbar;
+			const Diff d3 = vergleich(a2, b2);
+			pruefe(d3.maxD <= 1 && neu < sicht, vor + fallName + ": Ansicht verschoben - " + std::to_string(neu) + " von " + std::to_string(sicht) + " Kacheln neu gerechnet, Bild gleich (Abweichung " + std::to_string(d3.maxD) + ")");
+			// Inhalt ändert sich: mit Änderungs-Rechteck gleich; ohne (Gegenprobe) bleibt das alte Bild im Speicher
+			quelleSetzen(q1);
+			const std::vector<uint32_t> veraltet = bild(2, ox2, oy2, c.z, c.f, c.g);
+			const std::vector<RECT> aend{ RECT{ 300, 200, 420, 260 } };
+			kachelnSchmutz(aend, false); klarSchmutz(aend, false);
+			const std::vector<uint32_t> b3 = bild(2, ox2, oy2, c.z, c.f, c.g);
+			const int neu3 = mTaktJetzt.kachelnScharf;
+			klarUngueltig();   // Vergleichsbild: direkt, Vorstufen ganz neu aus dem neuen Inhalt
+			const std::vector<uint32_t> a3 = bild(0, ox2, oy2, c.z, c.f, c.g);
+			const Diff dv = vergleich(a3, veraltet);
+			const Diff d4 = vergleich(a3, b3);
+			const bool imBild = 420.0f > ox2 && 300.0f < ox2 + float(aB) / c.z && 260.0f > oy2 && 200.0f < oy2 + float(aH) / c.z;
+			if (imBild) pruefe(dv.maxD > 8, vor + fallName + ": Gegenprobe - geänderter Inhalt ohne Änderungs-Rechteck bleibt im Speicher alt (Abweichung " + std::to_string(dv.maxD) + ")");
+			pruefe(d4.maxD <= 1 && neu3 < sicht, vor + fallName + ": geänderter Inhalt mit Änderungs-Rechteck - " + std::to_string(neu3) + " Kacheln neu, Bild gleich (Abweichung " + std::to_string(d4.maxD) + ")");
+		}
+		{ // Generation: anderer Filter = alles neu, danach ruht der Speicher
+			quelleSetzen(q0); mTestKachelN = 4096;
+			(void)bild(2, 40.0f, 40.0f, 4.0f, 0, 3);
+			(void)bild(2, 40.0f, 40.0f, 4.0f, 1, 3);
+			const int n1 = mTaktJetzt.kachelnScharf, s1 = mTaktJetzt.kachelnSichtbar;
+			(void)bild(2, 40.0f, 40.0f, 4.0f, 1, 3);
+			const int n2 = mTaktJetzt.kachelnScharf;
+			pruefe(n1 == s1 && n2 == 0, vor + "anderer Filter rechnet alle " + std::to_string(s1) + " Kacheln neu (" + std::to_string(n1) + "), danach ruht der Speicher (" + std::to_string(n2) + " neu)");
+		}
+		{ // 29.11.2026: Änderungs-Rechtecke prüfen (aenderungPruefen) - unverändert neu gemalte Stellen fallen weg, echte Änderungen bleiben (Gegenprobe).
+		  // Vorher (ohne Renderziel) verwarf Intel-Grafik nie etwas; WARP und AMD verhielten sich anders - darum hier auf beiden Geräten.
+			quelleSetzen(q0);
+			const bool kopieNeuAlt = mKopieNeu; mKopieNeu = false;
+			D3D11_TEXTURE2D_DESC nd{}; nd.Width = B; nd.Height = H; nd.MipLevels = 1; nd.ArraySize = 1; nd.Format = DXGI_FORMAT_B8G8R8A8_UNORM; nd.SampleDesc.Count = 1; nd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+			D3D11_SUBRESOURCE_DATA sd{ q1.data(), UINT(B * 4), 0 };
+			ID3D11Texture2D* neuTex = nullptr;
+			if (SUCCEEDED(mGeraet->CreateTexture2D(&nd, &sd, &neuTex))) {
+				// q1 unterscheidet sich von q0 nur im Feld 300..420 x 200..260
+				std::vector<RECT> r{ RECT{ 0, 0, 200, 150 }, RECT{ 700, 400, 1000, 700 }, RECT{ 290, 190, 430, 270 }, RECT{ 0, 0, B, H } };
+				const double warteAlt = mVgWarteS; mVgWarteS = 0.5;   // WARP rechnet langsam: lange warten (im Betrieb 3 ms)
+				std::vector<RECT> geprueft = r;
+				for (int versuch = 0; versuch < 3; versuch++) { geprueft = r; aenderungPruefen(neuTex, geprueft); if (mTaktJetzt.vgZuSpaet == 0) break; mTaktJetzt = LmTaktBild{}; }   // WARP ist langsam: zu spät = nochmal
+				bool feldDa = false, ruheWeg = true; long long flaeche = 0;
+				for (const RECT& x : geprueft) {
+					flaeche += (long long)(x.right - x.left) * (x.bottom - x.top);
+					if (x.left < 420 && x.right > 300 && x.top < 260 && x.bottom > 200) feldDa = true; else ruheWeg = false;
+				}
+				pruefe(feldDa && ruheWeg && flaeche <= 4 * 256 * 256, vor + "Änderungs-Rechtecke prüfen: unverändert gemeldete Stellen verworfen, die echte Änderung bleibt (" + std::to_string(geprueft.size()) + " Rechtecke übrig, " + std::to_string(flaeche) + " Pixel; zu spät " + std::to_string(mTaktJetzt.vgZuSpaet) + ")");
+				std::vector<RECT> gleich{ RECT{ 0, 0, 200, 150 } };
+				quelleSetzen(q1); aenderungPruefen(neuTex, gleich);   // Gegenprobe andersherum: Kopie = neu -> alles weg
+				std::vector<RECT> anders{ RECT{ 300, 200, 420, 260 } };
+				quelleSetzen(q0); aenderungPruefen(neuTex, anders);
+				pruefe(gleich.empty() && !anders.empty() && std::all_of(anders.begin(), anders.end(), [](const RECT& x) { return x.left >= 300 && x.right <= 420 && x.top >= 200 && x.bottom <= 260; }), vor + "Gegenprobe Änderungs-Rechtecke: gleicher Inhalt verworfen (" + std::to_string(gleich.size()) + " übrig), geänderter bleibt (" + std::to_string(anders.size()) + ")");
+				mVgWarteS = warteAlt; freigeben(neuTex);
+			} else pruefe(false, vor + "Änderungs-Rechtecke prüfen: Testtextur");
+			mKopieNeu = kopieNeuAlt; mTaktJetzt = LmTaktBild{};
+		}
+		{ // 29.11.2026 Flackern: eine kleine Änderung (Schreibmarke 2 x 16 Quellpixel) bei knappem Budget (1 Kachel je Bild) - im ersten Bild danach darf nur die
+		  // geänderte Stelle weich sein; alles andere zeigt das scharfe Bild. Gegenprobe: der alte Weg (ganze ungültige Kacheln billig) wird weit herum weich.
+			const float z = 4.0f, ox = 40.0f, oy = 40.0f;
+			const int g0x = int(ox * z), g0y = int(oy * z);
+			const RECT marke{ 200, 60, 202, 76 };
+			std::vector<uint32_t> qm = q0;
+			for (int yy = marke.top; yy < marke.bottom; yy++) for (int xx = marke.left; xx < marke.right; xx++) qm[size_t(yy) * B + xx] = 0xFFFFFFFFu;
+			struct Erg { long long weitWeg = 0; int maxWeit = 0; int billig = 0; long long flaeche = 0; int bilder = 0; int restMax = 0; };
+			auto lauf = [&](bool altBillig) {
+				Erg e; mTestAltBillig = altBillig;
+				quelleSetzen(q0); kachelnSchmutz({}, true); klarSchmutz({}, true); mTestKachelN = 4096;
+				const std::vector<uint32_t> vorher = bild(2, ox, oy, z, 0, 3);
+				quelleSetzen(qm); kachelnSchmutz({ marke }, false); klarSchmutz({ marke }, false);
+				mTestKachelN = 1;
+				const std::vector<uint32_t> erstes = bild(2, ox, oy, z, 0, 3);
+				e.billig = mKachelnBillig; e.flaeche = mKachelnBilligFlaeche;
+				std::vector<uint32_t> fertig = erstes;
+				for (e.bilder = 1; mKachelnOffen && e.bilder < 400; e.bilder++) fertig = bild(2, ox, oy, z, 0, 3);
+				// außerhalb der Marke + 12 Quellpixel (so weit wirkt sie auf die Schärfung der Nachbarn): das erste Bild muss dem Bild davor UND dem fertigen gleichen
+				const int fl = int((marke.left - 12) * z) - g0x, fo = int((marke.top - 12) * z) - g0y, fr = int((marke.right + 12) * z) - g0x, fu = int((marke.bottom + 12) * z) - g0y;
+				auto abw = [](uint32_t a, uint32_t b) { int m = 0; for (int s = 0; s < 24; s += 8) m = std::max(m, std::abs(int((a >> s) & 255) - int((b >> s) & 255))); return m; };
+				for (int yy = 0; yy < aH; yy++) for (int xx = 0; xx < aB; xx++) {
+					if (xx >= fl && xx < fr && yy >= fo && yy < fu) continue;
+					const size_t i = size_t(yy) * aB + xx;
+					const int m = std::max(abw(erstes[i], vorher[i]), abw(erstes[i], fertig[i]));
+					e.maxWeit = std::max(e.maxWeit, m); if (m > 8) e.weitWeg++;
+				}
+				klarUngueltig(); mTestGebietWieKachel = true;
+				const Diff dr = vergleich(bild(0, ox, oy, z, 0, 3), fertig); e.restMax = dr.maxD;   // fertiges Bild = direkt gerechnet
+				mTestGebietWieKachel = false;
+				mTestAltBillig = mVor29Nov;
+				return e;
+			};
+			const Erg neu = lauf(false), alt = lauf(true);
+			pruefe(neu.weitWeg == 0 && neu.flaeche <= (long long)((2 + 6) * z + 2) * ((16 + 6) * z + 2) * 4 && neu.restMax <= 1,
+				vor + "Schreibmarke blinkt, 1 Kachel je Bild: im ersten Bild weich nur an der Marke (" + std::to_string(neu.flaeche) + " Ausgabe-Pixel in " + std::to_string(neu.billig) +
+				" Kachel(n)), außerhalb " + std::to_string(neu.weitWeg) + " Pixel über 8 Stufen (größte " + std::to_string(neu.maxWeit) + "), nach " + std::to_string(neu.bilder) + " Bildern scharf = direkt (Abweichung " + std::to_string(neu.restMax) + ")");
+			pruefe(alt.weitWeg > 1000 && alt.flaeche > 8 * neu.flaeche,
+				vor + "Gegenprobe Schreibmarke: alter Weg (ganze Kacheln billig) wird weit herum weich - " + std::to_string(alt.weitWeg) + " Pixel über 8 Stufen außerhalb der Marke, " + std::to_string(alt.flaeche) + " Ausgabe-Pixel weich in " + std::to_string(alt.billig) + " Kacheln");
+			mTestKachelN = 4096;
+		}
+		{ // Ablauf mit echtem Zeitbudget (nur Bericht): ruhende Ansicht nach "alles neu" - wie viele Bilder bis alles scharf, Vorstufen-Fläche je Bild
+			quelleSetzen(q0); mTestKachelN = 0; kachelnSchmutz({}, true); klarUngueltig();
+			std::string t = "       " + vor + "Budget-Ablauf Zoom 4 ruhend (Kacheln/Vorstufe kPx je Bild):";
+			int bilder = 0;
+			for (; bilder < 300; bilder++) {
+				(void)bild(2, 40.0f, 40.0f, 4.0f, 0, 3);
+				if (bilder < 24) { int vg = 0; for (uint32_t b : mKlarBlock) vg += b == mKlarGen ? 1 : 0; t += " " + std::to_string(mTaktJetzt.kachelnScharf) + "/" + std::to_string(int(mKlarFlaeche / 1024)) + "/g" + std::to_string(mKlarGen) + "v" + std::to_string(vg); }
+				mTaktJetzt = LmTaktBild{};
+				if (!mKachelnOffen) break;
+			}
+			zeile(t + " ... fertig nach " + std::to_string(bilder + 1) + " Bildern");
+			std::string t2 = "       " + vor + "Budget-Ablauf Zoom 4, Ansicht wandert 8 Quellpixel je Bild:";
+			int billigSumme = 0;
+			for (int i = 0; i < 60; i++) {
+				(void)bild(2, 40.0f + 8.0f * float(i), 40.0f + 4.0f * float(i), 4.0f, 0, 3);
+				if (i < 24) t2 += " " + std::to_string(mTaktJetzt.kachelnScharf) + "/" + std::to_string(mTaktJetzt.kachelnBillig) + "/" + std::to_string(int(mKlarFlaeche / 1024));
+				billigSumme += mTaktJetzt.kachelnBillig; mTaktJetzt = LmTaktBild{};
+			}
+			zeile(t2 + " ... billig im Mittel " + std::to_string(billigSumme / 60));
+		}
+		if (hardware) { // Zeitmessung (nur Grafikkarte, nur Bericht): Vorstufen ganz, ohne Teilpixel-Raster, psLupe kantenscharf über die ganze Ausgabe
+			auto warte = [&] { D3D11_BOX bx{ 0, 0, 0, 1, 1, 1 }; mKontext->CopySubresourceRegion(lager, 0, 0, 0, 0, ziel, 0, &bx); D3D11_MAPPED_SUBRESOURCE ms; if (SUCCEEDED(mKontext->Map(lager, 0, D3D11_MAP_READ, 0, &ms))) mKontext->Unmap(lager, 0); };
+			LARGE_INTEGER fq; QueryPerformanceFrequency(&fq);
+			auto ms = [&](const std::function<void()>& f, int n) { f(); warte(); LARGE_INTEGER a, b; QueryPerformanceCounter(&a); for (int i = 0; i < n; i++) f(); warte(); QueryPerformanceCounter(&b); return 1000.0 * double(b.QuadPart - a.QuadPart) / double(fq.QuadPart) / n; };
+			quelleSetzen(q0); mTestKachelN = 4096;
+			(void)bild(0, 40.0f, 40.0f, 4.0f, 0, 3);   // Gebiet und Texturen anlegen
+			const long long px = (long long)mKlarB * mKlarH;
+			const double tVoll = ms([&] { mKlarScheren.clear(); mKsZoom = 4.0f; vorstufeDurchgaenge(); }, 5);
+			const double tOhneSr = ms([&] { mKlarScheren.clear(); mKsZoom = 1.0f; vorstufeDurchgaenge(); }, 5);
+			mKsZoom = 4.0f; klarUngueltig();
+			(void)bild(0, 40.0f, 40.0f, 4.0f, 0, 3);
+			const double tLupe = ms([&] { mKachelModus = 0; mGpuMisst = false; vollbildZustand(mZiel, float(aB), float(aH)); mKontext->PSSetShader(lupeShader(3, 0, 1), nullptr, 0); lupeEingabenBinden(3, false); mKontext->Draw(3, 0); lupeEingabenLoesen(3, false); }, 10);
+			const double tBik = ms([&] { vollbildZustand(mZiel, float(aB), float(aH)); mKontext->PSSetShader(lupeShader(2, 0, 0), nullptr, 0); lupeEingabenBinden(2, false); mKontext->Draw(3, 0); lupeEingabenLoesen(2, false); }, 10);
+			const double tUeber = ms([&] { vollbildZustand(mZiel, float(aB), float(aH)); Konstanten kb = mLetzteK; kb.glaettung = 2; kb.entfaerben = 0; konstantenSchreiben(kb); mKontext->PSSetShader(mPsLupe, nullptr, 0); lupeEingabenBinden(2, false); mKontext->Draw(3, 0); lupeEingabenLoesen(2, false); konstantenSchreiben(mLetzteK); }, 10);
+			char t[600];
+			snprintf(t, sizeof t, "       Zeiten Grafikkarte: Vorstufen ganz %.2f ms für %lld Quellpixel (%.1f ns/Pixel), davon ohne Teilpixel-Raster %.2f ms; psLupe kantenscharf %.2f ms, bikubisch fest %.2f ms, bikubisch Über-Shader %.2f ms für %dx%d Ausgabe-Pixel",
+				tVoll, px, 1e6 * tVoll / double(px), tOhneSr, tLupe, tBik, tUeber, aB, aH);
+			zeile(t);
+		}
+		{ // Ring-Aufteilung (reine Rechnung)
+			int s[2][3];
+			bool ok = ringStuecke(0, 10, 16, s) == 1 && s[0][0] == 0 && s[0][1] == 10;
+			ok = ok && ringStuecke(12, 10, 16, s) == 2 && s[0][0] == 12 && s[0][1] == 4 && s[1][0] == 0 && s[1][1] == 6 && s[1][2] == 4;
+			ok = ok && ringStuecke(-3, 5, 16, s) == 2 && s[0][0] == 13 && s[0][1] == 3 && s[1][1] == 2;
+			ok = ok && kDiv(-1, 128) == -1 && kDiv(127, 128) == 0 && kDiv(-128, 128) == -1 && kMod(-1, 16) == 15;
+			pruefe(ok, vor + "Ring-Aufteilung und Ganzzahl-Teilung auch für negative Lagen");
+		}
+		mTestKachelN = 0; mKachelModus = 0; gEntfaerben = altE;
+		freigeben(lager); freigeben(ziel);
+		zeile("       " + vor + "Kachelgröße " + std::to_string(KT) + ", Ring " + std::to_string(mRingNX) + "x" + std::to_string(mRingNY) + " Kacheln");
+	}
+private:
