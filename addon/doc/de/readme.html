@@ -202,6 +202,7 @@ strong { font-weight: 700; }
 <tr><td>Strg+F</td><td>Neue Einfrieransicht: einen Bereich aufziehen, er erscheint als eigener Kasten in der Lupe (siehe Kapitel 10).</td></tr>
 <tr><td>Umschalt+F</td><td>Alle Einfrieransichten aus; ein zweites Mal innerhalb von 8 Sekunden löscht die Liste.</td></tr>
 <tr><td>Umschalt+K</td><td>Kontextansicht an oder aus: zeigt Zusatzinformation (Excel-Bearbeitungsleiste, Suchfeld, Meldungstext eines Dialogs, Kommentarbereich in Word) in einem Kasten (siehe Kapitel 10).</td></tr>
+<tr><td>N</td><td>Nur den Bildschirm vergrößern, auf dem die Maus steht; noch einmal: wieder alle Bildschirme (siehe Kapitel 5, Mehrere Bildschirme).</td></tr>
 <tr><td>E</td><td>Lesezeile an oder aus.</td></tr>
 <tr><td>Umschalt+E</td><td>Lesezeile oben oder unten am Bildschirmrand (echte Leiste, die den Inhalt zur Seite schiebt).</td></tr>
 <tr><td>A</td><td>Programm im Vordergrund vergrößern: weiterschalten zwischen ja, jetzt nicht (bis NVDA neu startet) und nie.</td></tr>
@@ -354,6 +355,19 @@ strong { font-weight: 700; }
 </ul>
 <p>Am einfachsten geht es im NVZoom-Fenster, Reiter <strong>Bildschirm teilen</strong>. Ein Satz oben erklärt die Liste. Dort stehen alle offenen Programme, darunter Programme, die "links, immer" haben oder eigene Einstellungen, auch wenn sie gerade nicht offen sind. Wählen Sie ein Programm mit den Pfeiltasten. <strong>Leertaste</strong> oder <strong>Eingabe</strong> schaltet weiter: vergrößert, links nur jetzt, links immer, vergrößert. Mit der Maus klicken Sie auf das Feld rechts in der Zeile oder auf den Knopf <strong>Platz</strong> darunter. Der Knopf <strong>Bildschirm teilen</strong> schaltet die Teilung an und aus. Ein Stern ★ in der Zeile zeigt, dass das Programm eigene Einstellungen hat; sie schalten Sie mit der Kachel <strong>Eigene Einstellungen</strong> im Reiter Werkzeuge (siehe Kapitel 12).</p>
 <p>Mit <strong>A</strong> in der Schicht schalten Sie das Programm im Vordergrund genauso eine Stufe weiter. NVDA sagt zum Beispiel "winword: links, nur jetzt". Änderungen gelten sofort. Es können höchstens 16 Programme zugleich nicht vergrößert werden.</p>
+<h3 id="mehrere-bildschirme">Mehrere Bildschirme</h3>
+<p>Bei zwei oder mehr Bildschirmen vergrößert NVZoom <strong>standardmäßig alle</strong>: Die Lupe liegt auf dem Bildschirm, auf dem die Maus oder der Fokus gerade ist, und wechselt mit ihnen auf den anderen. Soll ein Bildschirm <strong>nie</strong> vergrößert werden (zum Beispiel ein Bildschirm für die Klasse oder eine Kamera), wählen Sie den Bildschirm, auf dem die Lupe arbeitet:</p>
+<ul>
+<li><strong>Einstellungsseite NVZoom</strong>, ganz am Ende, Gruppe <strong>Mehrere Bildschirme</strong>, Feld <strong>Vergrößern auf</strong>: "allen Bildschirmen (wie bisher)" oder "nur Bildschirm 1 (links, 1920 x 1080)" und so weiter, je angeschlossenem Bildschirm. Die Nummer ist die aus den Windows-Anzeigeeinstellungen. Mit nur einem Bildschirm steht dort nur "allen Bildschirmen".</li>
+<li><strong>Schnell: NVDA+Z, dann N.</strong> Die Lupe wird auf den Bildschirm beschränkt, auf dem gerade die Maus steht; NVDA sagt zum Beispiel "Nur Bildschirm 1 wird vergrößert". Noch einmal N, während die Maus auf diesem Bildschirm steht: "Alle Bildschirme werden vergrößert". Steht die Maus auf dem anderen Bildschirm, wechselt N die Wahl auf diesen. Mit nur einem Bildschirm sagt NVDA "Nur ein Bildschirm angeschlossen".</li>
+</ul>
+<p>Ist ein Bildschirm gewählt, gilt:</p>
+<ul>
+<li>Das Lupenfenster liegt nur auf diesem Bildschirm. Der andere wird nie vergrößert und nie verdeckt.</li>
+<li>Geht die Maus oder der Fokus auf den anderen Bildschirm, bleibt die Lupe stehen (sie zeigt weiter die letzte Stelle des eigenen Bildschirms) und folgt nicht. Der Mauszeiger ist dort ganz normal, alles ist wie ohne Lupe bedienbar. Kommen Maus oder Fokus zurück, folgt die Lupe wieder.</li>
+<li>Auf dem anderen Bildschirm gibt es auch keine Teilung: Programme dort fasst NVZoom nicht an.</li>
+<li>Die Wahl bleibt gespeichert, mit Gerätename und Lage des Bildschirms. Ist er nicht mehr angeschlossen, vergrößert NVZoom wieder alle Bildschirme; ist er wieder da, gilt die Wahl wieder. Sie gilt für ganz NVZoom (nicht je Programm) und steht nicht in der Exportdatei.</li>
+</ul>
 <h2 id="6-farben-und-schrift">6. Farben und Schrift</h2>
 <h3 id="farbfilter">Farbfilter</h3>
 <p>Taste <strong>C</strong> in der Schicht wechselt den Farbfilter. Es gibt fünf:</p>
@@ -761,6 +775,8 @@ strong { font-weight: 700; }
 <tr><td>Mauszeiger und Markierungen</td><td>Mauszeiger-Größe und -Farbe, Zeiger-Lokator (Art), Schreibmarke (Art), Fokus-Rahmen (aus, Rahmen, Block, Unterstrich), Markierungsfarbe, Markierungsstärke. Am Ende der Seite die Gruppe Rahmen mit der Rahmendicke.</td></tr>
 <tr><td>Ansicht und Teilung</td><td>Ansicht, Größe der Lupe, Teilung, Anteil bei Teilung, Lokator (Art).</td></tr>
 <tr><td>Start</td><td>Lupe beim Start von NVDA, Bedienfenster beim Start der Lupe öffnen, Knopf <strong>Startassistent …</strong>.</td></tr>
+<tr><td>Mehrere Bildschirme</td><td>Ganz am Ende der Seite: Vergrößern auf (allen Bildschirmen oder nur einem Bildschirm).</td></tr>
+<tr><td>Neue Fassungen</td><td>Am Ende der Seite: Beim Start nach neuen Fassungen suchen (Standard an).</td></tr>
 </tbody>
 </table>
 <h3 id="seite-nvzoom-lesen">Seite NVZoom: Lesen</h3>
@@ -790,6 +806,8 @@ strong { font-weight: 700; }
 <p><strong>Startassistent …:</strong> Der Knopf am Ende der Gruppe Start öffnet den Assistenten mit den wichtigsten Fragen. Er übernimmt seine Auswahl direkt; nicht gespeicherte Änderungen auf den NVZoom-Seiten werden dann nicht mehr gespeichert (NVZoom fragt vorher).</p>
 <p><strong>Automatisch und fest:</strong> Einige frühere Felder gibt es nicht mehr, weil es für sie nur eine sinnvolle Wahl gibt. ClearType-Farbsäume werden immer entfernt. Die <strong>Qualität passt sich immer automatisch an</strong>: Die Lupe misst, wie lange ein Bild braucht, und wählt auf einem langsamen Rechner selbst eine leichtere Darstellung. Das geschieht unsichtbar, ohne Ansage und ohne Schild. Auf einem schnellen Rechner passiert nichts. <strong>Text neu schreiben</strong> gibt es nicht mehr als Schalter, und auch die Glättung steht nur noch auf der Seite Erweitert. Ebenfalls fest: die Markierungen sind immer zu sehen, der Lokator blinkt nicht, die Hervorhebung beim Mitlesen hat 40 Prozent Deckkraft, der Hinweis oben im Bild bei offener Lupen-Schicht erscheint immer, und die Kontextansicht-Regeln gelten immer.</p>
 <p>Manche Felder erscheinen nur, wenn die Lupenmaschine sie kann. Eine ältere Version zeigt sie nicht.</p>
+<h3 id="neue-fassungen-melden">Neue Fassungen melden</h3>
+<p>Ungefähr 15 Sekunden nach dem Start von NVDA fragt NVZoom bei openlearnspace.org nach, ob es eine neuere Fassung gibt (danach alle 24 Stunden, gemeldet wird höchstens einmal je NVDA-Sitzung). Gibt es eine, sagt NVDA es an und ein kleiner Dialog fragt: <strong>Herunterladen</strong> öffnet die Download-Seite im Browser, <strong>Später</strong> fragt beim nächsten Start von NVDA wieder, <strong>Diese Fassung nicht mehr melden</strong> merkt sich die Nummer (eine noch neuere Fassung wird wieder gemeldet). NVZoom installiert nie etwas von selbst; dabei werden keine persönlichen Daten gesendet. Ausschalten: auf der Seite <strong>NVZoom</strong> ganz unten, Gruppe <strong>Neue Fassungen</strong>, <strong>Beim Start nach neuen Fassungen suchen</strong>. Auf dem Anmeldebildschirm und in der Store-Fassung von NVDA wird nie gesucht.</p>
 <h2 id="14-fuer-umsteiger-von-zoomtext">14. Für Umsteiger von ZoomText</h2>
 <p>Die Tasten sind so gewählt, dass Sie dieselben Buchstaben wiederfinden.</p>
 <h3 id="der-unterschied-im-prinzip">Der Unterschied im Prinzip</h3>
@@ -884,7 +902,7 @@ strong { font-weight: 700; }
 </ul>
 <h3 id="grenzen-ehrlich-gesagt">Grenzen, ehrlich gesagt</h3>
 <ul>
-<li><strong>Mehrere Bildschirme.</strong> Die Lupe kann mehrere Bildschirme erfassen, aber das Wechseln zwischen ihnen ist <strong>nicht getestet</strong>. Probieren Sie es vorsichtig und melden Sie, was passiert.</li>
+<li><strong>Mehrere Bildschirme.</strong> Die Lupe kann mehrere Bildschirme erfassen, aber das Wechseln zwischen ihnen ist <strong>nicht auf einem PC mit zwei echten Bildschirmen getestet</strong>, nur mit Schein-Bildschirmen. Probieren Sie es vorsichtig und melden Sie, was passiert. Soll ein Bildschirm nie vergrößert werden, wählen Sie "Vergrößern auf" (Kapitel 5, Mehrere Bildschirme).</li>
 <li><strong>Windows-Anmeldebildschirm und Sicherheitsabfragen (UAC).</strong> Die Lupe geht dort nur, wenn NVZoom in die Systemkonfiguration von NVDA kopiert ist (Kapitel 2). Ohne diesen Schritt nutzen Sie dort die Windows-Lupe (Windows-Taste+Plus). Ob die Lupe nach einer solchen Abfrage sauber zurückkommt, ist nicht geprüft. Schalten Sie sie im Zweifel aus und wieder an.</li>
 <li><strong>Startmenü und Benachrichtigungen.</strong> Ob sie über oder unter der Lupe liegen, ist nicht abschließend geprüft. Liegt ein Fenster über der Lupe, erscheint es klein und unvergrößert an seiner echten Stelle. NVDA liest Benachrichtigungen vor, wenn Sie das in NVDAs Einstellungen so wählen.</li>
 <li><strong>Tragbares NVDA.</strong> Dort liegt die Lupe nicht über Fenstern mit Administratorrechten und Systemabfragen. Nur das installierte NVDA hat dafür das Recht (UIAccess).</li>
@@ -916,6 +934,7 @@ strong { font-weight: 700; }
 <tr><td>Strg+F</td><td>Neue Einfrieransicht</td></tr>
 <tr><td>Umschalt+F</td><td>Einfrieransichten aus (zweimal: löschen)</td></tr>
 <tr><td>Umschalt+K</td><td>Kontextansicht an oder aus</td></tr>
+<tr><td>N</td><td>Nur ein Bildschirm vergrößert, oder alle</td></tr>
 <tr><td>E</td><td>Lesezeile</td></tr>
 <tr><td>Umschalt+E</td><td>Lesezeile oben oder unten</td></tr>
 <tr><td>A</td><td>Programm vergrößern: ja, jetzt nicht, nie</td></tr>

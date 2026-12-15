@@ -181,6 +181,7 @@ A key written with "arrow keys" applies to all four arrows: up, down, left, righ
 | Ctrl+F | New freeze view: drag out an area, it appears as its own box in the magnifier (see chapter 10). |
 | Shift+F | All freeze views off; a second press within 8 seconds deletes the list. |
 | Shift+K | Context view on or off: shows extra information (Excel formula bar, search box, message text of a dialog, comments pane in Word) in a box (see chapter 10). |
+| N | Magnify only the screen the mouse is on; once more: all screens again (see chapter 5, Several screens). |
 | E | Reading line on or off. |
 | Shift+E | Reading line at the top or bottom of the screen (a real bar that pushes the content aside). |
 | A | Magnify the program in the foreground: cycle between yes, not now (until NVDA restarts) and never. |
@@ -352,6 +353,20 @@ A program that is not magnified stays unmagnified and directly usable. This help
 The easiest way is the NVZoom window, tab **Split screen**. A sentence at the top explains the list. It lists all open programs, plus programs that have "left, always" or their own settings, even when they are not open. Choose a program with the arrow keys. **Space** or **Enter** cycles: magnified, left for now, left always, magnified. With the mouse, click the field on the right of the row or the button **Place** below. The button **Split screen** turns the split on and off. A star ★ in the row shows that the program has its own settings; you switch them with the tile **Own settings** in the tab Tools (see chapter 12).
 
 With **A** in the layer you cycle the program in the foreground one step in the same way. NVDA says, for example, "winword: left, for now". Changes apply at once. At most 16 programs can be left unmagnified at the same time.
+
+### Several screens
+
+With two or more screens NVZoom magnifies **all of them by default**: the magnifier sits on the screen where the mouse or the focus is, and moves to the other one with them. If one screen must **never** be magnified (for example a screen for the class or a camera), choose the screen the magnifier works on:
+
+- **Settings page NVZoom**, at the very end, group **Several screens**, field **Magnify on**: "all screens (as before)" or "only screen 1 (left, 1920 x 1080)" and so on, one entry per connected screen. The number is the one from the Windows display settings. With only one screen the list has just "all screens".
+- **Quick: NVDA+Z, then N.** The magnifier is limited to the screen the mouse is on; NVDA says, for example, "Only screen 1 is magnified". Press N once more while the mouse is on that screen: "All screens are magnified". If the mouse is on the other screen, N moves the choice to that one. With only one screen NVDA says "Only one screen connected".
+
+With one screen chosen:
+
+- The magnifier window sits on that screen only. The other screen is never magnified and never covered.
+- If the mouse or the focus goes to the other screen, the magnifier stays where it is (it keeps showing the last place on its own screen) and does not follow. The mouse pointer there is completely normal, and everything works as without a magnifier. When the mouse or the focus comes back, the magnifier follows again.
+- There is no split on the other screen either: NVZoom does not touch programs there.
+- The choice is saved, with the device name and position of the screen. If it is no longer connected, NVZoom magnifies all screens again; when it is back, the choice applies again. It applies to all of NVZoom (not per program) and is not part of the export file.
 
 ## 6. Colours and text
 
@@ -835,6 +850,8 @@ Open: **NVDA menu > Preferences > Settings…**. NVZoom has **three pages** (cat
 | Mouse pointer and markings | Mouse pointer size and colour, pointer locator (kind), text cursor (kind), focus frame (off, frame, block, underline), marking colour, marking strength. At the end of the page the group Frame with the frame thickness. |
 | View and split | View, size of the magnifier, split, share at split, locator (kind). |
 | Start | Magnifier at NVDA start, open control panel when the magnifier starts, button **Setup assistant …**. |
+| Several screens | At the very end of the page: Magnify on (all screens or only one screen). |
+| New versions | At the end of the page: search for new versions at startup (default on). |
 
 ### Page NVZoom: Reading
 
@@ -866,6 +883,10 @@ The lists **Zones** and **Freeze views** are not on the settings pages but in th
 **Automatic and fixed:** Some former fields no longer exist because there is only one sensible choice for them. ClearType colour fringes are always removed. The **quality always adjusts automatically**: the magnifier measures how long a picture takes and, on a slow computer, chooses a lighter display by itself. This happens invisibly, without an announcement and without a sign. On a fast computer nothing happens. **Rewrite text** is no longer a switch, and the smoothing is only on the Advanced page now. Also fixed: the markings are always visible, the locator does not blink, the highlight of reading along has 40 percent opacity, the hint at the top of the picture while the magnifier layer is open always appears, and the context-view rules always apply.
 
 Some fields appear only if the magnifier engine can do them. An older version does not show them.
+
+### Announcing new versions
+
+About 15 seconds after NVDA starts, NVZoom asks openlearnspace.org whether a newer version exists (then every 24 hours; it is announced at most once per NVDA session). If there is one, NVDA says so and a small dialog asks: **Download** opens the download page in the browser, **Later** asks again at the next start of NVDA, **Do not announce this version again** remembers the number (an even newer version is announced again). NVZoom never installs anything by itself; no personal data is sent. To switch it off: on the page **NVZoom**, at the very bottom, group **New versions**, **Search for new versions at startup**. It never searches on the sign-in screen or in the Store version of NVDA.
 
 ## 14. For switchers from ZoomText
 
@@ -972,7 +993,7 @@ With **NVDA+Z, then B** (or **Print Screen**) you save the picture of the magnif
 
 ### Limits, honestly said
 
-- **Several screens.** The magnifier can capture several screens, but switching between them is **not tested**. Try it carefully and report what happens.
+- **Several screens.** The magnifier can capture several screens, but switching between them is **not tested on a PC with two real screens**, only with simulated ones. Try it carefully and report what happens. If one screen must never be magnified, choose "Magnify on" (chapter 5, Several screens).
 - **Windows sign-in screen and security prompts (UAC).** The magnifier works there only if NVZoom is copied into NVDA's system configuration (chapter 2). Without that step use the Windows Magnifier (Windows key+Plus). Whether the magnifier comes back cleanly after such a prompt has not been checked. If in doubt, switch it off and on again.
 - **Start menu and notifications.** Whether they lie above or below the magnifier has not been finally checked. If a window lies above the magnifier, it appears small and unmagnified at its real place. NVDA reads notifications aloud if you choose so in NVDA's settings.
 - **Portable NVDA.** There the magnifier does not lie above windows with administrator rights and system prompts. Only the installed NVDA has the right for that (UIAccess).
@@ -1007,6 +1028,7 @@ NVDA menu > Tools > NVZoom > **NVZoom: Report a problem**. Describe what happene
 | Ctrl+F | New freeze view |
 | Shift+F | Freeze views off (twice: delete) |
 | Shift+K | Context view on or off |
+| N | Only one screen magnified, or all |
 | E | Reading line |
 | Shift+E | Reading line at the top or bottom |
 | A | Magnify program: yes, not now, never |

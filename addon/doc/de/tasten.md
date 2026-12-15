@@ -315,6 +315,10 @@ Ein Kasten in der Lupe, der **automatisch Zusatzinformation von woanders auf dem
 - **Word-Kommentare** fehlen noch: die Sprechblase im Seitenrand lässt sich ohne Test im echten Word nicht verlässlich finden.
 - Konfiguration: `kontextAn`, `kontextExcel`, `kontextSuche`, `kontextDialog`, `kontextWord`, `kontextNurFremd`, `kontextZoom` (0 = automatisch), `kontextPlatz` (0 = automatisch, 1 bis 6 = feste Stelle).
 
+## Mehrere Bildschirme: nur einen vergrößern (14.12.2026)
+
+Einstellung "Vergrößern auf" (Einstellungsseite NVZoom, ganz am Ende; Konfig-Schlüssel `nurBildschirm`) und die Schichttaste **N** (NVDA+Z, dann N): nur der Bildschirm unter der Maus wird vergrößert, noch einmal N (oder auf dem schon gewählten Bildschirm) wieder alle. Die Lupe liegt nur auf dem gewählten Bildschirm, folgt Maus und Fokus nur dort und bleibt stehen, wenn beide auf dem anderen Bildschirm sind. Maschine: `lm_setzeNurBildschirm`, Logik: `bildschirme.py`.
+
 ## Das Bedienfenster (wie ZoomTexts Werkzeugleiste)
 
 Öffnen: **NVDA+Strg+Umschalt+O**, in der Lupen-Schicht **U**, oder NVDA-Menü > Werkzeuge > **NVZoom: Bedienfenster**. Noch einmal dieselbe Taste oder **Escape** verbirgt es.

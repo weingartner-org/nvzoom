@@ -179,6 +179,7 @@ Eine Taste mit "Pfeiltasten" gilt für alle vier Pfeile: hoch, runter, links, re
 | Strg+F | Neue Einfrieransicht: einen Bereich aufziehen, er erscheint als eigener Kasten in der Lupe (siehe Kapitel 10). |
 | Umschalt+F | Alle Einfrieransichten aus; ein zweites Mal innerhalb von 8 Sekunden löscht die Liste. |
 | Umschalt+K | Kontextansicht an oder aus: zeigt Zusatzinformation (Excel-Bearbeitungsleiste, Suchfeld, Meldungstext eines Dialogs, Kommentarbereich in Word) in einem Kasten (siehe Kapitel 10). |
+| N | Nur den Bildschirm vergrößern, auf dem die Maus steht; noch einmal: wieder alle Bildschirme (siehe Kapitel 5, Mehrere Bildschirme). |
 | E | Lesezeile an oder aus. |
 | Umschalt+E | Lesezeile oben oder unten am Bildschirmrand (echte Leiste, die den Inhalt zur Seite schiebt). |
 | A | Programm im Vordergrund vergrößern: weiterschalten zwischen ja, jetzt nicht (bis NVDA neu startet) und nie. |
@@ -350,6 +351,20 @@ Ein Programm, das nicht vergrößert wird, bleibt unvergrößert und direkt bedi
 Am einfachsten geht es im NVZoom-Fenster, Reiter **Bildschirm teilen**. Ein Satz oben erklärt die Liste. Dort stehen alle offenen Programme, darunter Programme, die "links, immer" haben oder eigene Einstellungen, auch wenn sie gerade nicht offen sind. Wählen Sie ein Programm mit den Pfeiltasten. **Leertaste** oder **Eingabe** schaltet weiter: vergrößert, links nur jetzt, links immer, vergrößert. Mit der Maus klicken Sie auf das Feld rechts in der Zeile oder auf den Knopf **Platz** darunter. Der Knopf **Bildschirm teilen** schaltet die Teilung an und aus. Ein Stern ★ in der Zeile zeigt, dass das Programm eigene Einstellungen hat; sie schalten Sie mit der Kachel **Eigene Einstellungen** im Reiter Werkzeuge (siehe Kapitel 12).
 
 Mit **A** in der Schicht schalten Sie das Programm im Vordergrund genauso eine Stufe weiter. NVDA sagt zum Beispiel "winword: links, nur jetzt". Änderungen gelten sofort. Es können höchstens 16 Programme zugleich nicht vergrößert werden.
+
+### Mehrere Bildschirme
+
+Bei zwei oder mehr Bildschirmen vergrößert NVZoom **standardmäßig alle**: Die Lupe liegt auf dem Bildschirm, auf dem die Maus oder der Fokus gerade ist, und wechselt mit ihnen auf den anderen. Soll ein Bildschirm **nie** vergrößert werden (zum Beispiel ein Bildschirm für die Klasse oder eine Kamera), wählen Sie den Bildschirm, auf dem die Lupe arbeitet:
+
+- **Einstellungsseite NVZoom**, ganz am Ende, Gruppe **Mehrere Bildschirme**, Feld **Vergrößern auf**: "allen Bildschirmen (wie bisher)" oder "nur Bildschirm 1 (links, 1920 x 1080)" und so weiter, je angeschlossenem Bildschirm. Die Nummer ist die aus den Windows-Anzeigeeinstellungen. Mit nur einem Bildschirm steht dort nur "allen Bildschirmen".
+- **Schnell: NVDA+Z, dann N.** Die Lupe wird auf den Bildschirm beschränkt, auf dem gerade die Maus steht; NVDA sagt zum Beispiel "Nur Bildschirm 1 wird vergrößert". Noch einmal N, während die Maus auf diesem Bildschirm steht: "Alle Bildschirme werden vergrößert". Steht die Maus auf dem anderen Bildschirm, wechselt N die Wahl auf diesen. Mit nur einem Bildschirm sagt NVDA "Nur ein Bildschirm angeschlossen".
+
+Ist ein Bildschirm gewählt, gilt:
+
+- Das Lupenfenster liegt nur auf diesem Bildschirm. Der andere wird nie vergrößert und nie verdeckt.
+- Geht die Maus oder der Fokus auf den anderen Bildschirm, bleibt die Lupe stehen (sie zeigt weiter die letzte Stelle des eigenen Bildschirms) und folgt nicht. Der Mauszeiger ist dort ganz normal, alles ist wie ohne Lupe bedienbar. Kommen Maus oder Fokus zurück, folgt die Lupe wieder.
+- Auf dem anderen Bildschirm gibt es auch keine Teilung: Programme dort fasst NVZoom nicht an.
+- Die Wahl bleibt gespeichert, mit Gerätename und Lage des Bildschirms. Ist er nicht mehr angeschlossen, vergrößert NVZoom wieder alle Bildschirme; ist er wieder da, gilt die Wahl wieder. Sie gilt für ganz NVZoom (nicht je Programm) und steht nicht in der Exportdatei.
 
 ## 6. Farben und Schrift
 
@@ -832,6 +847,8 @@ Mit Export und Import können Sie Ihre Einstellungen auf einen anderen PC mitneh
 | Mauszeiger und Markierungen | Mauszeiger-Größe und -Farbe, Zeiger-Lokator (Art), Schreibmarke (Art), Fokus-Rahmen (aus, Rahmen, Block, Unterstrich), Markierungsfarbe, Markierungsstärke. Am Ende der Seite die Gruppe Rahmen mit der Rahmendicke. |
 | Ansicht und Teilung | Ansicht, Größe der Lupe, Teilung, Anteil bei Teilung, Lokator (Art). |
 | Start | Lupe beim Start von NVDA, Bedienfenster beim Start der Lupe öffnen, Knopf **Startassistent …**. |
+| Mehrere Bildschirme | Ganz am Ende der Seite: Vergrößern auf (allen Bildschirmen oder nur einem Bildschirm). |
+| Neue Fassungen | Am Ende der Seite: Beim Start nach neuen Fassungen suchen (Standard an). |
 
 ### Seite NVZoom: Lesen
 
@@ -863,6 +880,10 @@ Die Listen **Zonen** und **Einfrieransichten** stehen nicht auf den Einstellungs
 **Automatisch und fest:** Einige frühere Felder gibt es nicht mehr, weil es für sie nur eine sinnvolle Wahl gibt. ClearType-Farbsäume werden immer entfernt. Die **Qualität passt sich immer automatisch an**: Die Lupe misst, wie lange ein Bild braucht, und wählt auf einem langsamen Rechner selbst eine leichtere Darstellung. Das geschieht unsichtbar, ohne Ansage und ohne Schild. Auf einem schnellen Rechner passiert nichts. **Text neu schreiben** gibt es nicht mehr als Schalter, und auch die Glättung steht nur noch auf der Seite Erweitert. Ebenfalls fest: die Markierungen sind immer zu sehen, der Lokator blinkt nicht, die Hervorhebung beim Mitlesen hat 40 Prozent Deckkraft, der Hinweis oben im Bild bei offener Lupen-Schicht erscheint immer, und die Kontextansicht-Regeln gelten immer.
 
 Manche Felder erscheinen nur, wenn die Lupenmaschine sie kann. Eine ältere Version zeigt sie nicht.
+
+### Neue Fassungen melden
+
+Ungefähr 15 Sekunden nach dem Start von NVDA fragt NVZoom bei openlearnspace.org nach, ob es eine neuere Fassung gibt (danach alle 24 Stunden, gemeldet wird höchstens einmal je NVDA-Sitzung). Gibt es eine, sagt NVDA es an und ein kleiner Dialog fragt: **Herunterladen** öffnet die Download-Seite im Browser, **Später** fragt beim nächsten Start von NVDA wieder, **Diese Fassung nicht mehr melden** merkt sich die Nummer (eine noch neuere Fassung wird wieder gemeldet). NVZoom installiert nie etwas von selbst; dabei werden keine persönlichen Daten gesendet. Ausschalten: auf der Seite **NVZoom** ganz unten, Gruppe **Neue Fassungen**, **Beim Start nach neuen Fassungen suchen**. Auf dem Anmeldebildschirm und in der Store-Fassung von NVDA wird nie gesucht.
 
 ## 14. Für Umsteiger von ZoomText
 
@@ -969,7 +990,7 @@ Mit **NVDA+Z, dann B** (oder **Druck**) speichern Sie das Bild der Lupe. NVZoom 
 
 ### Grenzen, ehrlich gesagt
 
-- **Mehrere Bildschirme.** Die Lupe kann mehrere Bildschirme erfassen, aber das Wechseln zwischen ihnen ist **nicht getestet**. Probieren Sie es vorsichtig und melden Sie, was passiert.
+- **Mehrere Bildschirme.** Die Lupe kann mehrere Bildschirme erfassen, aber das Wechseln zwischen ihnen ist **nicht auf einem PC mit zwei echten Bildschirmen getestet**, nur mit Schein-Bildschirmen. Probieren Sie es vorsichtig und melden Sie, was passiert. Soll ein Bildschirm nie vergrößert werden, wählen Sie "Vergrößern auf" (Kapitel 5, Mehrere Bildschirme).
 - **Windows-Anmeldebildschirm und Sicherheitsabfragen (UAC).** Die Lupe geht dort nur, wenn NVZoom in die Systemkonfiguration von NVDA kopiert ist (Kapitel 2). Ohne diesen Schritt nutzen Sie dort die Windows-Lupe (Windows-Taste+Plus). Ob die Lupe nach einer solchen Abfrage sauber zurückkommt, ist nicht geprüft. Schalten Sie sie im Zweifel aus und wieder an.
 - **Startmenü und Benachrichtigungen.** Ob sie über oder unter der Lupe liegen, ist nicht abschließend geprüft. Liegt ein Fenster über der Lupe, erscheint es klein und unvergrößert an seiner echten Stelle. NVDA liest Benachrichtigungen vor, wenn Sie das in NVDAs Einstellungen so wählen.
 - **Tragbares NVDA.** Dort liegt die Lupe nicht über Fenstern mit Administratorrechten und Systemabfragen. Nur das installierte NVDA hat dafür das Recht (UIAccess).
@@ -1004,6 +1025,7 @@ NVDA-Menü > Werkzeuge > NVZoom > **NVZoom: Problem melden**. Beschreiben, was p
 | Strg+F | Neue Einfrieransicht |
 | Umschalt+F | Einfrieransichten aus (zweimal: löschen) |
 | Umschalt+K | Kontextansicht an oder aus |
+| N | Nur ein Bildschirm vergrößert, oder alle |
 | E | Lesezeile |
 | Umschalt+E | Lesezeile oben oder unten |
 | A | Programm vergrößern: ja, jetzt nicht, nie |

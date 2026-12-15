@@ -52,6 +52,7 @@ def _anzeige(text: str) -> str:
 	return _(text)
 
 _CATEGORY = "NVZoom"
+_LAGEN_TEXTE = (N_("links"), N_("rechts"), N_("oben"), N_("unten"), N_("in der Mitte"))  # Wörter von bildschirme.lage (Quelle für die Übersetzung)
 _DLL_PFAD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "lupenmaschine.dll")
 _SHADER_PAKET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "shader")  # vorübersetzte Shader (nur lesen), vom Bau ins Paket gelegt
 
@@ -212,12 +213,16 @@ config.conf.spec["nvZoom"] = {
 	"lupeFolgt": "integer(min=0, max=2, default=0)",
 	"meldungenSpringen": "boolean(default=True)",
 	"markierungUebernommen": "boolean(default=False)",
+	# Vergrößern auf (14.12.): "" = allen Bildschirmen (wie bisher), sonst die Kennung EINES Bildschirms (bildschirme.kennung: Gerätename|Lage). Gilt für das ganze Add-on, nie in einem Programmprofil.
+	"nurBildschirm": "string(default=\"\")",
 }
 
 # Lesewerkzeuge (Welle 2C): Textansicht, Hintergrundleser (Zwischenablage); Schlüssel stehen in textansicht.py
 config.conf.spec["nvZoom"].update(textansicht.CONFSPEC)
 # Kontextansicht (kontext.py): Zusatzinformation von woanders auf dem Bildschirm in einem Kasten der Lupe
 config.conf.spec["nvZoom"].update(kontext.CONFSPEC)
+# Meldung "neue Fassung" (Plugin nvZoomUpdate.py, läuft ohne dieses Paket): eigener Abschnitt; dieselbe Spec steht dort, hier nur damit die Seite sie auch ohne das Plugin kennt
+config.conf.spec["nvZoomUpdate"] = {"suchen": "boolean(default=True)", "uebersprungen": "string(default=\"\")"}
 
 # Die laufende Erweiterung, damit die Einstellungsseite Werte sofort anwenden kann.
 _plugin: "GlobalPlugin | None" = None
@@ -626,6 +631,15 @@ def _bildschirmUndArbeitsbereich(punkt: tuple[int, int] | None = None, fenster=N
 	return bildschirme.vonPunkt(int(punkt[0]), int(punkt[1]))
 
 
+def _bildschirmWahlTexte(liste: list) -> list[str]:
+	"""Die Auswahl "Vergrößern auf": "allen Bildschirmen (wie bisher)" und je Bildschirm "nur Bildschirm N (links, 1920 x 1080)" (bildschirme.wahlEintraege)."""
+	texte = [_("allen Bildschirmen (wie bisher)")]
+	for e in bildschirme.wahlEintraege(liste):
+		vorlage = _("nur Bildschirm {nr} ({lage}, {breite} x {hoehe}, Hauptbildschirm)") if e["haupt"] else _("nur Bildschirm {nr} ({lage}, {breite} x {hoehe})")
+		texte.append(vorlage.format(nr=e["nr"], lage=_(e["lage"]), breite=e["breite"], hoehe=e["hoehe"]))
+	return texte
+
+
 def _zahl(wert: float, stellen: int = 1) -> str:
 	"""Formatiert eine Zahl mit dem Dezimalzeichen der Oberflächensprache (deutsch Komma, englisch Punkt)."""
 	return f"{wert:.{stellen}f}".replace(".", _dezimal())
@@ -878,6 +892,15 @@ def _ladeDll() -> ctypes.CDLL | None:
 		except AttributeError:
 			dll.bereichVerfuegbar = False
 			log.info("NVZoom: Die DLL kennt den Lupen-Bereich nicht (zu alt) - Apps-Seite fällt auf die alte automatische Teilung zurück")
+		try:
+			dll.lm_setzeNurBildschirm.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+			dll.lm_setzeNurBildschirm.restype = None
+			dll.lm_holeNurBildschirm.argtypes = [ctypes.POINTER(ctypes.c_int)]
+			dll.lm_holeNurBildschirm.restype = ctypes.c_int
+			dll.nurBildschirmVerfuegbar = True  # Vergrößern auf (14.12.): nur ein Bildschirm, der andere bleibt unvergrößert
+		except AttributeError:
+			dll.nurBildschirmVerfuegbar = False
+			log.info("NVZoom: Die DLL kann nur einen Bildschirm vergrößern nicht (zu alt) - die Lupe folgt allen Bildschirmen")
 		try:
 			dll.lm_setzeAnfasser.argtypes = [ctypes.c_int] * 10
 			dll.lm_setzeAnfasser.restype = None
@@ -1247,6 +1270,25 @@ class NVZoomEinstellungen(_NVZoomSeite):
 			_("Rahmen&dicke:"), wx.Choice, choices=[_(n) for n in logik.rahmenDickeNamen()]
 		)
 		self.rahmenDickeAuswahl.SetSelection(logik.rahmenDickeWahl(einst["rahmenDicke"]))
+		# Vergrößern auf (14.12.2026): ganz am Ende der Seite, damit die Nummern der Felder davor fest bleiben (Testskripte). Mit nur einem Bildschirm gibt es nur "allen Bildschirmen".
+		helfer, box = self._gruppe(seite, _("Mehrere Bildschirme"))
+		try:
+			self._bildschirmListe = bildschirme.alle()
+		except Exception:
+			log.debugWarning("NVZoom: Bildschirme nicht gelesen", exc_info=True)
+			self._bildschirmListe = []
+		self.vergroessernAufAuswahl = helfer.addLabeledControl(_("Vergrößern a&uf:"), wx.Choice, choices=_bildschirmWahlTexte(self._bildschirmListe))
+		self._vergroessernAufStart = bildschirme.wahlIndex(self._bildschirmListe, str(einst["nurBildschirm"]))
+		self.vergroessernAufAuswahl.SetSelection(self._vergroessernAufStart)
+		# Neue Fassungen (0.2.27): ganz am Ende, damit die Nummern der Felder davor fest bleiben. Der Wert gehört dem Plugin nvZoomUpdate (eigener Abschnitt).
+		helfer, box = self._gruppe(seite, _("Neue Fassungen"))
+		self.updateKasten = helfer.addItem(wx.CheckBox(box, label=_("Beim Start nach &neuen Fassungen suchen")))
+		try:
+			self.updateKasten.SetValue(config.conf["nvZoomUpdate"]["suchen"] not in (False, "False"))
+		except KeyError:
+			self.updateKasten.SetValue(True)
+		if not sicher.darfSchreiben():  # Secure Mode: dort wird ohnehin nie gesucht
+			self.updateKasten.Disable()
 
 		for steuerelement in (self.filterAuswahl, self.ansichtAuswahl, self.teilungAuswahl):
 			if steuerelement is not None:
@@ -1259,7 +1301,7 @@ class NVZoomEinstellungen(_NVZoomSeite):
 			"rahmenAuswahl": "fokusRahmen", "markierungFarbeAuswahl": "markierungFarbe", "markierungStaerkeAuswahl": "markierungStaerke",
 			"ansichtAuswahl": "ansicht", "ansichtAnteil": "ansichtAnteil", "teilungAuswahl": "teilung", "teilungAnteil": "teilungAnteil",
 			"lokatorAuswahl": "lokator", "beimStartAuswahl": "beimStart", "bedienBeimStartKasten": "bedienBeimStart", "assistentKnopf": "assistent",
-			"exportKnopf": "export", "importKnopf": "import", "rahmenDickeAuswahl": "rahmenDicke",
+			"exportKnopf": "export", "importKnopf": "import", "rahmenDickeAuswahl": "rahmenDicke", "vergroessernAufAuswahl": "nurBildschirm", "updateKasten": "update",
 		})
 
 	def _beiAssistent(self, evt) -> None:
@@ -1319,6 +1361,11 @@ class NVZoomEinstellungen(_NVZoomSeite):
 			einst["lokator"] = logik.lokatorBegrenze(self.lokatorAuswahl.GetSelection())
 		einst["beimStart"] = logik.startBegrenze(self.beimStartAuswahl.GetSelection())
 		einst["bedienBeimStart"] = self.bedienBeimStartKasten.GetValue()
+		wahl = self.vergroessernAufAuswahl.GetSelection()
+		if wahl != self._vergroessernAufStart:  # nur bei einer Änderung schreiben: ein gerade abgesteckter Bildschirm bleibt sonst vorgemerkt
+			programme.schreibeBasis(config.conf, "nurBildschirm", bildschirme.kennungAusWahl(self._bildschirmListe, wahl))  # gilt für ganz NVZoom, auch bei einem Programmprofil
+		if self.updateKasten.IsEnabled():
+			config.conf["nvZoomUpdate"]["suchen"] = self.updateKasten.GetValue()
 
 
 class NVZoomLesenEinstellungen(_NVZoomSeite):
@@ -1793,6 +1840,8 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		if float(einst["zoom"]) < 1.01:
 			# 1-fach beim Start sieht aus wie "Lupe geht nicht" (Rückmeldung 27.10.) - mit dem gemerkten Zoom starten
 			einst["zoom"] = max(2.0, float(einst["zoomVorher"]))
+		self._nurGesendet = None
+		self._setzeNurBildschirm()  # vor dem Start: das Lupenfenster entsteht gleich auf dem gewählten Bildschirm
 		ergebnis = self._dll.lm_start(float(einst["zoom"]))
 		if ergebnis != 0:
 			if leise:  # Start mit NVDA: keine Störung der Ansage, nur ins Protokoll
@@ -1873,6 +1922,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		self._setzeFokusRahmenAussehen()
 		self._setzeGleiten()
 		self._setzeAnsicht()
+		self._setzeNurBildschirm()
 		self._setzeLokator()
 		self._setzeZeigerLokator()
 		self._setzeRadZoom()
@@ -2105,6 +2155,8 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			if not gefunden and namen and self._teilenErzwungen:
 				# 28.11.: von Hand geteilt (NVDA+Umschalt+T), aber kein Programm der Liste offen: die Seite bleibt trotzdem frei
 				gefunden = [(namen[0], self._teilenRahmen())]
+			if gefunden and str(einst["nurBildschirm"]):  # Vergrößern auf: auf dem nicht vergrößerten Bildschirm gibt es keine Lupe, also auch nichts zu teilen
+				gefunden = [g for g in gefunden if self._nurErlaubt(g[1])]
 			sichtbar = bool(gefunden)
 			soll = logik.autoTeilungSoll(einst["teilung"], sichtbar, self._laeuft(), bool(einst["teilungAutomatisch"]))
 			if self._anfWeg is not None:  # weggeschoben: bis zur Lasche bleibt die Teilung aus; ist das Programm zu, verschwindet auch die Lasche
@@ -3304,8 +3356,26 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		self._ruheSeit = None
 		self._tnDraengt = True  # Schrift neu zeichnen: bald neu lesen
 		self._fokusNeu = True  # Fokus-/Schreibmarkenposition beim nächsten Takt neu abfragen
+		if getattr(self, "_weckZeit", None) is None:
+			self._weckZeit = time.monotonic()  # Verzug Ereignis -> Lupe nachgeführt (Protokoll "verzugMs"; das erste Ereignis zählt)
 		if self._timer is not None:
 			self._setzeTakt(_TIMER_MS)
+			# 14.12.2026: gleich nach dem Ereignis nachführen statt beim nächsten Takt (bis zu 20 ms später). wx.CallAfter läuft, wenn NVDA mit
+			# dem Ereignis fertig ist (Sprache zuerst); mehrere Ereignisse hintereinander ergeben nur einen Durchlauf. Gegenprobe: _VERFOLGUNG_SOFORT = False.
+			if self._VERFOLGUNG_SOFORT and not getattr(self, "_sofortGeplant", False):
+				self._sofortGeplant = True
+				wx.CallAfter(self._sofortNachfuehren)
+
+	_VERFOLGUNG_SOFORT = True
+
+	def _sofortNachfuehren(self) -> None:
+		self._sofortGeplant = False
+		if self._timer is None:
+			return
+		try:
+			self._beiTimer(None)
+		except Exception:
+			log.debugWarning("NVZoom: sofortiges Nachführen fehlgeschlagen", exc_info=True)
 			wx.CallAfter(self._beiTimer, None)
 
 	def event_gainFocus(self, obj, nextHandler) -> None:
@@ -3362,6 +3432,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			self._aktualisiereFokusRahmen()
 			self._aktualisiereSchreibmarke()
 			self._aktualisiereAusnahmen()
+			self._pruefeNurBildschirm()  # Vergrößern auf: Bildschirm abgesteckt oder umgestellt? (alle 2 s; fängt seine Fehler selbst ab)
 			self._pruefeAutoTeilung()  # Befund F: Teilung von selbst bei sichtbarer nicht vergrößerter App (fängt seine Fehler selbst ab)
 			self._aktualisiereTeilung()  # Bildschirmteilung: Fenster im Vordergrund in den Rest setzen (fängt seine Fehler selbst ab)
 			self._pruefeGriff()  # Trennlinie mit der Maus gezogen? Anteil speichern
@@ -3380,6 +3451,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			ausEreignis = bool(getattr(self, "_fokusNeu", True))
 			self._fokusNeu = False
 			self._fokusZuletzt = jetzt
+			weck, self._weckZeit = getattr(self, "_weckZeit", None), None
 			if self._scrollAktiv:  # beim stetigen Scrollen führt das Scrollen, nicht der Fokus
 				return
 			koordinaten = self._focusManager.getCurrentFocusCoordinates()
@@ -3412,6 +3484,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			istEcke = bool(ort) and nvdaPunkt == (ort[0], ort[1])
 			protokoll = self._verfolgungsProtokoll
 			eintrag = {"t": round(jetzt, 3), "punkt": nvdaPunkt, "ort": tuple(ort) if ort else None, "ereignis": ausEreignis,
+				"verzugMs": round((jetzt - weck) * 1000.0, 1) if (ausEreignis and weck is not None) else None,
 				"objekt": type(fokusObjekt).__name__[:60] if fokusObjekt is not None else None}
 			protokoll.append(eintrag)
 			del protokoll[:-40]
@@ -4151,6 +4224,72 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			return
 		self._dll.lm_mausInDieAnsicht()
 		ui.message(_("Maus in der Ansicht"))
+
+	# ---------- Vergrößern auf: nur ein Bildschirm (14.12.2026) ----------
+	# Einstellung nurBildschirm ("" = allen Bildschirmen, sonst die Kennung aus bildschirme.py). Die Maschine (lm_setzeNurBildschirm) hält die Lupe auf diesem Bildschirm
+	# (nie ein Fenster auf dem anderen; Maus oder Fokus dort halten sie an). Das Add-on gibt ihr das Rechteck, das zur Kennung passt (nicht mehr angeschlossen: leer = alle)
+	# und sieht alle 2 s nach, ob sich die Anordnung der Bildschirme geändert hat.
+	_nurGesendet = None
+	_nurGeprueft = 0.0
+
+	def _nurVerfuegbar(self) -> bool:
+		return self._dll is not None and bool(getattr(self._dll, "nurBildschirmVerfuegbar", False))
+
+	def _setzeNurBildschirm(self) -> None:
+		"""Das Rechteck des gewählten Bildschirms an die Maschine (nur bei Änderung); ohne passenden angeschlossenen Bildschirm gilt "alle"."""
+		if not self._nurVerfuegbar():
+			return
+		try:
+			rect = bildschirme.nurRechteck(bildschirme.alle(), str(self._einstellungen["nurBildschirm"])) or (0, 0, 0, 0)
+			if rect == self._nurGesendet:
+				return
+			self._nurGesendet = rect
+			self._dll.lm_setzeNurBildschirm(*rect)
+			log.info(f"NVZoom: Vergrößern auf {'nur ' + str(rect) if rect[2] > rect[0] else 'allen Bildschirmen'}")
+		except Exception:
+			log.debugWarning("NVZoom: Vergrößern auf nicht gesetzt", exc_info=True)
+
+	def _pruefeNurBildschirm(self) -> None:
+		jetzt = time.monotonic()
+		if jetzt - self._nurGeprueft < 2.0:
+			return
+		self._nurGeprueft = jetzt
+		if self._nurVerfuegbar() and str(self._einstellungen["nurBildschirm"]):
+			self._setzeNurBildschirm()
+
+	def _nurErlaubt(self, rahmen) -> bool:
+		"""False, wenn nur ein Bildschirm vergrößert wird und die Mitte des Rechtecks auf einem anderen liegt."""
+		try:
+			kennung = str(self._einstellungen["nurBildschirm"])
+			if not kennung:
+				return True
+			return not bildschirme.ausserhalb(bildschirme.alle(), kennung, (rahmen[0] + rahmen[2]) // 2, (rahmen[1] + rahmen[3]) // 2)
+		except Exception:
+			return True
+
+	def script_nurBildschirmUmschalten(self, gesture) -> None:
+		"""Schicht, N: nur den Bildschirm vergrößern, auf dem die Maus steht - noch einmal (oder auf dem schon gewählten): wieder alle."""
+		import winUser
+
+		if self._dll is None:
+			self._meldeFehlendeDll()
+			return
+		try:
+			liste = bildschirme.alle()
+		except Exception:
+			log.debugWarning("NVZoom: Bildschirme nicht gelesen", exc_info=True)
+			liste = []
+		if len(liste) < 2:
+			ui.message(_("Nur ein Bildschirm angeschlossen"))
+			return
+		if not self._nurVerfuegbar():
+			ui.message(_("Das Vergrößern nur eines Bildschirms braucht eine neuere Lupenmaschine"))
+			return
+		x, y = winUser.getCursorPos()
+		art, kennung, nr = bildschirme.umschalten(liste, str(self._einstellungen["nurBildschirm"]), x, y)
+		programme.schreibeBasis(config.conf, "nurBildschirm", kennung)  # gilt für ganz NVZoom, auch bei einem Programmprofil
+		self._setzeNurBildschirm()
+		ui.message(_("Nur Bildschirm {nr} wird vergrößert").format(nr=nr) if art == "einer" else _("Alle Bildschirme werden vergrößert"))
 
 	# ---------- Verschieben und Springen (nur in der Lupen-Schicht: Umschalt+Pfeile / Strg+Pfeile, wie ZoomText) ----------
 	# Die Ansicht wird über einen Fokus-Punkt an die neue Mitte gesetzt (gleitet sanft). Die nächste Maus- oder Fokus-Bewegung

@@ -58,6 +58,7 @@
 #include <cwchar>
 #include <string>
 #include <vector>
+#include <functional>
 #include <algorithm>
 #include "lupenmaschine.h"
 
@@ -1185,6 +1186,8 @@ struct LmTaktBildAlt { double presentMs, gpuMs, cpuMs; int32_t kachelnScharf, ka
 static volatile LONG gTaktFensterLaeuft = 0;
 static volatile LONG gTaktSchritte = 0;   // neu gemalte Bilder des Testfensters (seine echte Bildrate)
 static volatile LONG gTaktStill = 0;      // 1: Testfenster steht (kein laufender Text)
+static HWND gTaktHwnd = nullptr;
+static volatile LONG gTaktTeiler = 1;   // 2: laufender Text nur in jedem 2. Takt (30 Bilder/s, Video-artig)
 static volatile LONG gTaktKontrast = 0;   // 1: Farben wie im Windows-Kontrastmodus (gelbe/weiße Schrift auf Schwarz, dicke farbige Rahmen)
 static LRESULT CALLBACK taktFensterProzedur(HWND h, UINT m, WPARAM w, LPARAM l)
 {
@@ -1213,6 +1216,7 @@ static LRESULT CALLBACK taktFensterProzedur(HWND h, UINT m, WPARAM w, LPARAM l)
 		EndPaint(h, &ps);
 		return 0;
 	}
+	if (m == WM_APP + 2) { static int nr = 0; HDC dc = GetDC(h); RECT r{ 0, 0, 0, 0 }; GetClientRect(h, &r); SetBkMode(dc, OPAQUE); SetBkColor(dc, RGB(255, 255, 255)); SetTextColor(dc, RGB(0, 0, 0)); TextOutW(dc, r.right / 2 - 60 + (nr++ % 6) * 12, r.bottom / 2 + 30, L"x", 1); ReleaseDC(h, dc); return 0; }   // Scharf-Messung: ein einzelner Buchstabe
 	if (m == WM_APP + 1) { schritt++; InvalidateRect(h, nullptr, FALSE); UpdateWindow(h); InterlockedIncrement(&gTaktSchritte); return 0; }
 	return DefWindowProcW(h, m, w, l);
 }
@@ -1223,11 +1227,13 @@ static DWORD WINAPI taktFensterFaden(LPVOID)
 	const int b = GetSystemMetrics(SM_CXSCREEN), hh = GetSystemMetrics(SM_CYSCREEN);
 	// WS_EX_TOPMOST: sonst bleibt ein Programm im Vordergrund darüber (am Laptop ein Fenster mit laufender Ausgabe: gemessen 1,3 Mio. geänderte Pixel je Bild)
 	HWND h = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"Takt-Messung Testfenster", WS_POPUP | WS_VISIBLE, 0, 0, b, hh, nullptr, nullptr, wc.hInstance, nullptr);
+	gTaktHwnd = h;
 	ShowWindow(h, 6); ShowWindow(h, 3); SetForegroundWindow(h);   // eigenes Fenster nach vorn: ShowWindow 6 dann 3
 	HANDLE zeitgeber = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
 	while (gTaktFensterLaeuft) {
 		MSG msg; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
-		if (!gTaktStill) SendMessageW(h, WM_APP + 1, 0, 0);
+		static int taktZaehler = 0; taktZaehler++;
+		if (!gTaktStill && (taktZaehler % int(gTaktTeiler > 0 ? gTaktTeiler : 1)) == 0) SendMessageW(h, WM_APP + 1, 0, 0);
 		// im Takt des Bildschirms (DwmFlush wartet auf die nächste Zusammensetzung): vorher 16 ms Pause + Malzeit = nur 45-55 neue Bilder/s am Laptop
 		static auto dwmFlush = reinterpret_cast<HRESULT(WINAPI*)()>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(L"dwmapi.dll"), "DwmFlush")));
 		if (!dwmFlush || FAILED(dwmFlush())) { if (zeitgeber) { LARGE_INTEGER f; f.QuadPart = -160000; SetWaitableTimer(zeitgeber, &f, 0, nullptr, nullptr, FALSE); WaitForSingleObject(zeitgeber, 40); } else Sleep(16); }
@@ -1371,6 +1377,87 @@ static int taktMessung(const wchar_t* ordnerRoh, int sekunden)
 	return fehler;
 }
 
+// ---------- Scharf-Messung (14.12.2026): Zeit bis scharf nach einem Ereignis ----------
+// Wunsch: nach einer Änderung ist erst ein weiches Bild zu sehen, das dann nachgeschärft wird - wie lange dauert das? Testfenster (Takt-Fenster) steht still;
+// je Ereignis wird der Zeitpunkt t0 genommen und im Takt-Protokoll das erste Bild gesucht, nach dem KEIN Bild mehr weich/offen ist (Kachelweg, keine billigen
+// Kacheln, nichts älter als 0 Bilder). Ereignisse: Zoomsprung (2->4, 4->8), Scrollende (Text lief 1,5 s), ein einzelner Buchstabe, Ansicht verschieben (Maus 100 Quellpixel).
+// Ergebnis scharf.csv (FREIELUPE_SCHARF_ALT=1 in der Umgebung: scharf-alt.csv). SICHTBAR: nur mit dem Wächterskript (testlauf-mit-waechter.ps1 scharf-messung <ordner>).
+static double qpcMs() { LARGE_INTEGER f, q; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&q); return 1000.0 * double(q.QuadPart) / double(f.QuadPart); }
+static int scharfMessung(const wchar_t* ordnerRoh, int wiederholungen)
+{
+	std::wstring ordner = ohneSchraegstrich(ordnerRoh);
+	CreateDirectoryW(ordner.c_str(), nullptr);
+	const bool alt = GetEnvironmentVariableW(L"FREIELUPE_SCHARF_ALT", nullptr, 0) > 0;
+	std::wstring csvPfad = ordner + (alt ? L"\\scharf-alt.csv" : L"\\scharf.csv");
+	FILE* csv = _wfopen(csvPfad.c_str(), L"wb");
+	if (!csv) { ausgabe(L"Die Datei %ls kann nicht geschrieben werden.\n", csvPfad.c_str()); return 1; }
+	fprintf(csv, "ereignis;zoom;wiederholung;bisScharfMs;bilderWeich;weichKpxMax;bilderBisScharf\r\n");
+	gTaktKontrast = 0; gTaktStill = 1; gTaktFensterLaeuft = 1;
+	HANDLE f = CreateThread(nullptr, 0, taktFensterFaden, nullptr, 0, nullptr);
+	Sleep(1000);
+	const int b = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
+	SetCursorPos(b / 2, h / 2);
+	int hr = lm_start(2.0f);
+	if (hr != 0) { startFehler(hr); gTaktFensterLaeuft = 0; if (f) { WaitForSingleObject(f, 3000); CloseHandle(f); } fclose(csv); return 1; }
+	lm_setzeZeitdetail(1);
+	lm_setzeGlaettung(LM_GLAETTUNG_KANTENSCHARF);
+	double winkel = 0;
+	for (int i = 0; i < 600 && lm_holeShaderOffen() > 0; i++) { if (i % 10 == 0) ausgabe(L"warte auf Shader: %d offen\n", lm_holeShaderOffen()); kreisen(1000, winkel); }
+	SetCursorPos(b / 2, h / 2);
+	std::vector<LmTaktBild> puffer(32768);
+	// ein Ereignis: Protokoll an, Ereignis auslösen, 1,5 s beobachten, auswerten. (a = Vorbereitung bei Ruhe)
+	auto messen = [&](const char* name, float z, int wdh, const std::function<void()>& ereignis) {
+		lm_setzeTaktProtokoll(1);
+		Sleep(300);
+		const double t0 = qpcMs();
+		ereignis();
+		Sleep(1500);
+		const int n = std::min(lm_holeTaktProtokoll(puffer.data(), int(puffer.size())), int(puffer.size()));
+		lm_setzeTaktProtokoll(0);
+		auto scharf = [&](const LmTaktBild& t) { return t.weg == 1 && t.kachelnBillig == 0 && t.maxAlter == 0; };
+		int letzteWeich = -1, weich = 0, maxKpx = 0, ersteNach = -1;
+		for (int i = 0; i < n; i++) {
+			const LmTaktBild& t = puffer[size_t(i)];
+			if (t.presentMs < t0) continue;
+			if (ersteNach < 0) ersteNach = i;
+			if (!scharf(t)) { letzteWeich = i; weich++; maxKpx = std::max(maxKpx, int(t.billigKpx)); }
+		}
+		double ms = 0; int bilder = 0;
+		if (letzteWeich >= 0) { ms = letzteWeich + 1 < n ? puffer[size_t(letzteWeich + 1)].presentMs - t0 : -1.0; bilder = letzteWeich + 1 < n ? letzteWeich + 1 - ersteNach : -1; }
+		{ wchar_t rn[96]; swprintf(rn, 96, L"\\roh-%hs-z%d-%d.csv", name, int(z), wdh);   // Rohdaten je Bild (Zeit ab t0, scharf?, weich, Kacheln)
+		  if (FILE* rf = _wfopen((ordner + rn).c_str(), L"wb")) { fprintf(rf, "nr;msAbT0;scharf;weg;billigKacheln;billigKpx;kachelnScharf;sichtbar;maxAlter;gpuMs;aendKpx;ganz\r\n");
+			for (int i = 0; i < n; i++) { const LmTaktBild& t = puffer[size_t(i)]; fprintf(rf, "%d;%.1f;%d;%d;%d;%d;%d;%d;%d;%.2f;%d;%d\r\n", i, t.presentMs - t0, scharf(t) ? 1 : 0, t.weg, t.kachelnBillig, t.billigKpx, t.kachelnScharf, t.kachelnSichtbar, t.maxAlter, t.gpuMs, t.reserve2, t.erfassungGanz); }
+			fclose(rf); } }
+		fprintf(csv, "%s;%d;%d;%.1f;%d;%d;%d\r\n", name, int(z), wdh, ms, weich, maxKpx, bilder); fflush(csv);
+		ausgabe(L"%hs Zoom %d #%d: bis scharf %.1f ms (%d Bilder), weiche Bilder %d, weich höchstens %d kPx, Bilder im Protokoll %d\n", name, int(z), wdh, ms, bilder, weich, maxKpx, n);
+		Sleep(1200);
+	};
+	for (int wdh = 0; wdh < wiederholungen; wdh++) {
+		for (float z : { 2.0f, 4.0f, 8.0f }) {
+			// Zoomsprung: von der halben Stufe (z/2, mindestens 1,5) auf z
+			const float von = z <= 2.0f ? 1.5f : z / 2.0f;
+			lm_setzeZoom(von); Sleep(2500);
+			messen("zoomsprung", z, wdh, [&] { lm_setzeZoom(z); });
+			// Scrollende: Text läuft 1,5 s, dann steht er
+			lm_setzeZoom(z); Sleep(1500);
+			gTaktStill = 0; Sleep(1500);
+			messen("scrollende", z, wdh, [&] { gTaktStill = 1; });
+			Sleep(1500);
+			// ein einzelner Buchstabe in der Mitte der Ansicht
+			messen("buchstabe", z, wdh, [&] { if (gTaktHwnd) SendMessageW(gTaktHwnd, WM_APP + 2, 0, 0); });
+			// Ansicht verschieben: Maus 100 Quellpixel nach rechts, beim nächsten Mal zurück
+			SetCursorPos(b / 2, h / 2); Sleep(1500);
+			messen("verschieben", z, wdh, [&] { SetCursorPos(b / 2 + 100, h / 2); });
+			SetCursorPos(b / 2, h / 2); Sleep(1500);
+		}
+	}
+	lm_stop();
+	gTaktFensterLaeuft = 0; if (f) { WaitForSingleObject(f, 3000); CloseHandle(f); }
+	fclose(csv);
+	ausgabe(L"Scharf-Messung fertig: %ls\n", csvPfad.c_str());
+	return 0;
+}
+
 // ---------- Flacker-Messung (29.11.2026) ----------
 // Rückmeldung: "der Bildschirm blinkt ständig, das Bedienfenster permanent, und bei jeder Eingabe wird es kurz verschwommen und wieder scharf".
 // Szene wie im Alltag der Schüler: Kontrastfarben (gelbe/weiße Schrift auf Schwarz), ein echtes Windows-Eingabefeld mit Fokus (die Schreibmarke blinkt
@@ -1473,6 +1560,63 @@ static int flackerMessung(const wchar_t* ordnerRoh, int sekunden)
 	return 0;
 }
 
+// ---------- Warte-Messung (14.12.2026): wie lange wartet der Zeichenfaden in aenderungPruefen auf die Grafikkarte? ----------
+// Fälle: ruhe / tippen (Flacker-Fenster, Kontrastfarben), scrollen (Text läuft 60 Bilder/s), video (Text läuft 30 Bilder/s). Je Fall: Bilder mit Prüfung, Wartezeit
+// (Mittel, 95 %, max) über diese Bilder, Bilder mit Abstand über 25 ms (verpasster Bildwechsel) insgesamt und unter den Bildern, die mindestens 4 ms gewartet haben.
+static void warteAuswerten(FILE* csv, const char* fall, float z, const std::vector<LmTaktBild>& v)
+{
+	std::vector<double> w; int ueber = 0, ueberMitWarte = 0, mitWarte = 0, geprueft = 0, zuSpaet = 0;
+	for (size_t i = 0; i < v.size(); i++) {
+		const bool lang = i > 0 && v[i].presentMs - v[i - 1].presentMs > 25.0;
+		if (lang) ueber++;
+		if (v[i].vgGeprueft + v[i].vgZuSpaet > 0) { geprueft++; w.push_back(v[i].vgWarteUs / 1000.0); zuSpaet += v[i].vgZuSpaet; if (v[i].vgWarteUs >= 4000) { mitWarte++; if (lang) ueberMitWarte++; } }
+	}
+	std::sort(w.begin(), w.end());
+	double mittel = 0; for (double x : w) mittel += x;
+	if (!w.empty()) mittel /= double(w.size());
+	const double p95 = w.empty() ? 0.0 : w[std::min(w.size() - 1, size_t(double(w.size()) * 0.95))], mx = w.empty() ? 0.0 : w.back();
+	const double bps = v.size() > 1 ? double(v.size() - 1) * 1000.0 / (v.back().presentMs - v.front().presentMs) : 0.0;
+	fprintf(csv, "%s;%d;%d;%.1f;%d;%.2f;%.2f;%.2f;%d;%d;%d;%d\r\n", fall, int(z), int(v.size()), bps, geprueft, mittel, p95, mx, mitWarte, ueber, ueberMitWarte, zuSpaet); fflush(csv);
+	ausgabe(L"%hs Zoom %d: %d Bilder (%.1f/s), %d mit Prüfung, Wartezeit Mittel %.2f / p95 %.2f / max %.2f ms, %d Bilder mit >= 4 ms Warten, Abstand > 25 ms: %d insgesamt, %d davon mit Warten, %d Antworten zu spät\n",
+		fall, int(z), int(v.size()), bps, geprueft, mittel, p95, mx, mitWarte, ueber, ueberMitWarte, zuSpaet);
+}
+static int warteMessung(const wchar_t* ordnerRoh, int sekunden)
+{
+	std::wstring ordner = ohneSchraegstrich(ordnerRoh);
+	CreateDirectoryW(ordner.c_str(), nullptr);
+	FILE* csv = _wfopen((ordner + L"\\warte.csv").c_str(), L"wb");
+	if (!csv) return 1;
+	fprintf(csv, "fall;zoom;bilder;bilderJeSekunde;bilderMitPruefung;warteMittelMs;wartep95Ms;warteMaxMs;bilderMit4msWarten;abstandUeber25;davonMitWarten;antwortenZuSpaet\r\n");
+	std::vector<LmTaktBild> puffer(32768);
+	auto holen = [&](const char* fall, float z, int s) {
+		lm_setzeTaktProtokoll(1); Sleep(DWORD(s * 1000));
+		const int n = std::min(lm_holeTaktProtokoll(puffer.data(), int(puffer.size())), int(puffer.size()));
+		lm_setzeTaktProtokoll(0);
+		warteAuswerten(csv, fall, z, std::vector<LmTaktBild>(puffer.begin(), puffer.begin() + n));
+	};
+	for (int teil = 0; teil < 2; teil++) {
+		if (teil == 0) { gFlLaeuft = 1; } else { gTaktKontrast = 1; gTaktStill = 0; gTaktTeiler = 1; gTaktFensterLaeuft = 1; }
+		HANDLE f = teil == 0 ? CreateThread(nullptr, 0, flackerFaden, nullptr, 0, nullptr) : CreateThread(nullptr, 0, taktFensterFaden, nullptr, 0, nullptr);
+		Sleep(1000);
+		if (teil == 0) SetCursorPos(560, 300); else SetCursorPos(GetSystemMetrics(SM_CXSCREEN) / 2, GetSystemMetrics(SM_CYSCREEN) / 2);
+		if (lm_start(4.0f) != 0) { gFlLaeuft = 0; gTaktFensterLaeuft = 0; fclose(csv); return 1; }
+		lm_setzeZeitdetail(1);
+		lm_setzeGlaettung(LM_GLAETTUNG_KANTENSCHARF);
+		for (int i = 0; i < 600 && lm_holeShaderOffen() > 0; i++) Sleep(1000);
+		for (float z : { 4.0f, 8.0f }) {
+			lm_setzeZoom(z); Sleep(3000);
+			if (teil == 0) { gFlTippen = 0; Sleep(1000); holen("ruhe", z, sekunden); gFlTippen = 1; Sleep(1000); holen("tippen", z, sekunden); gFlTippen = 0; }
+			else { gTaktTeiler = 1; Sleep(1000); holen("scrollen", z, sekunden); gTaktTeiler = 2; Sleep(1000); holen("video", z, sekunden); gTaktTeiler = 1; }
+		}
+		lm_stop();
+		gFlLaeuft = 0; gTaktFensterLaeuft = 0; if (f) { WaitForSingleObject(f, 3000); CloseHandle(f); }
+		Sleep(500);
+	}
+	fclose(csv);
+	ausgabe(L"Warte-Messung fertig\n");
+	return 0;
+}
+
 int wmain(int argc, wchar_t** argv)
 {
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -1485,7 +1629,7 @@ int wmain(int argc, wchar_t** argv)
 	if (argc >= 3 && wcscmp(argv[1], L"--shader-paket") == 0) { const int r = lm_erzeugeShaderPaket(argv[2]); ausgabe(L"Shader-Paket: %d Dateien in %ls\n", r, argv[2]); return r > 0 ? 0 : 1; }
 	if (argc >= 3 && wcscmp(argv[1], L"--gpuzeit") == 0) return gpuzeit(argv[2]);
 	if (argc >= 4 && wcscmp(argv[1], L"--smart-datei") == 0) { const int r = lm_smartDatei(argv[2], argv[3]); if (r != 0) ausgabe(L"--smart-datei fehlgeschlagen: %d\n", r); return r != 0; }
-	// --lupe-datei ein.bmp aus.bmp ox oy zoom glaettung [entfaerben=1] [filter=0] [breite=960] [hoehe=540] [aus=0: 1 ohne Foto-Schutz, 2 ohne ortsnahe Tonfarben, 4 smart ohne Rahmenlinien-Regel, 8 alte Ecken-Regel, 16 ohne Foto-Flächen, 32 smart ohne Verbindungs-Regel am Fotorand, 64 zweifarbig mit alter Regel, 128 zweifarbig-Ringe für 100 % statt 200 %, 256 smart ohne Verlaufs-Erkennung, 1024 zweifarbig ohne die Regeln vom 28.10. (große fette Überschriften, Flächenecken), 4096 zweifarbig ohne die Linien-/Kanten-Regel vom 29.10., 8192 zweifarbig ohne die Streifen-Regel (lange Schatten/Flächen) vom 29.10., 512 Säume entfernen ohne Spitzen-Regel, 16384 smart ohne Korn-Regel (gemalte Bilder, Runde 52/53), 32768 Korn-Regel ohne Teilfenster am Bildrand (Runde 54); Bits addieren]  (unsichtbar, Software-Grafik)
+	// --lupe-datei ein.bmp aus.bmp ox oy zoom glaettung [entfaerben=1] [filter=0] [breite=960] [hoehe=540] [aus=0: 1 ohne Foto-Schutz, 2 ohne ortsnahe Tonfarben, 4 smart ohne Rahmenlinien-Regel, 8 alte Ecken-Regel, 16 ohne Foto-Flächen, 32 smart ohne Verbindungs-Regel am Fotorand, 64 zweifarbig mit alter Regel, 128 zweifarbig-Ringe für 100 % statt 200 %, 256 smart ohne Verlaufs-Erkennung, 1024 zweifarbig ohne die Regeln vom 28.10. (große fette Überschriften, Flächenecken), 4096 zweifarbig ohne die Linien-/Kanten-Regel vom 29.10., 8192 zweifarbig ohne die Streifen-Regel (lange Schatten/Flächen) vom 29.10., 512 Säume entfernen ohne Spitzen-Regel, 16384 smart ohne Korn-Regel (gemalte Bilder, Runde 52/53), 32768 Korn-Regel ohne Teilfenster am Bildrand (Runde 54), 65536 smart ohne die Regel "kleines Objekt ganz" (11.12.2026), 131072 kantenscharf ohne Tintenkern-Regel (11.12.2026); Bits addieren]  (unsichtbar, Software-Grafik)
 	if (argc >= 8 && wcscmp(argv[1], L"--lupe-datei") == 0) {
 		const int r = lm_lupeDatei(argv[2], argv[3], float(_wtof(argv[4])), float(_wtof(argv[5])), float(_wtof(argv[6])), argc >= 10 ? _wtoi(argv[9]) : 0, _wtoi(argv[7]),
 			argc >= 9 ? _wtoi(argv[8]) : 1, argc >= 11 ? _wtoi(argv[10]) : 960, argc >= 12 ? _wtoi(argv[11]) : 540, argc >= 13 ? _wtoi(argv[12]) : 0);
@@ -1522,6 +1666,8 @@ int wmain(int argc, wchar_t** argv)
 		return r != 0;
 	}
 	if (argc >= 3 && wcscmp(argv[1], L"--flacker-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 8; return flackerMessung(argv[2], s > 0 ? s : 8); }
+	if (argc >= 3 && wcscmp(argv[1], L"--warte-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 8; return warteMessung(argv[2], s > 0 ? s : 8); }
+	if (argc >= 3 && wcscmp(argv[1], L"--scharf-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 4; return scharfMessung(argv[2], s > 0 ? s : 4); }
 	if (argc >= 3 && wcscmp(argv[1], L"--takt-messung") == 0) {
 		int s = argc >= 4 ? _wtoi(argv[3]) : 10;
 		gTaktKurz = argc >= 5 && wcscmp(argv[4], L"kurz") == 0;

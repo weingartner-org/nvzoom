@@ -159,6 +159,13 @@ LM_API void lm_setzeAnsicht(int art, float anteil);
 // lässt die Lupe im Bereich. Muss ganz in EINEM Ausgang liegen, sonst wirkungslos. rechts <= links oder unten <= oben = aus. Die Maschine baut sofort neu auf.
 LM_API void lm_setzeLupenBereich(int links, int oben, int rechts, int unten);
 
+// Nur ein Bildschirm vergrößern (14.12.2026): Rechteck des Bildschirms in Desktop-Pixeln (auch ein Schein-Bildschirm der Test-Simulation). Die Lupe liegt nur dort;
+// die anderen Bildschirme werden nie vergrößert und nie verdeckt. Maus oder Fokus auf einem anderen Bildschirm halten die Lupe an (sie zeigt weiter die letzte Stelle,
+// der eigene Zeiger fehlt im Lupenbild, der echte ist dort normal). Passt kein angeschlossener Bildschirm zum Rechteck, gilt wie "alle". Leer (rechts <= links) = alle.
+// Die Maschine wechselt gleich auf den Bildschirm. lm_holeNurBildschirm: 1 = wirksam (die Liste enthält nur Bildschirme im Rechteck), 0 = nicht; rechteck4 = gesetztes Rechteck.
+LM_API void lm_setzeNurBildschirm(int links, int oben, int rechts, int unten);
+LM_API int lm_holeNurBildschirm(int* rechteck4);
+
 // ---------- Etappe A: Farbverbesserung, Zeiger, Schreibmarke ----------
 
 // Filter LM_FILTER_SMART (4) = smarte Invertierung: Text, Flächen und Oberflächen (zweitönige Umgebung, ruhige Flächen) werden invertiert,
@@ -505,6 +512,7 @@ typedef struct LmTaktBild {
 	int32_t vgGeprueft;          // (29.11.2026) Änderungs-Rechtecke, die die Grafikkarte geprüft hat (seit dem letzten Bild)
 	int32_t vgVerworfen;         // ... davon ohne geänderte Pixel verworfen
 	int32_t vgZuSpaet;           // ... ohne Antwort in der Wartezeit (bleiben als geändert)
+	int32_t vgWarteUs;           // (14.12.2026) so lange (Mikrosekunden) hat der Zeichenfaden in diesem Bild auf die Antworten der Prüfung gewartet
 } LmTaktBild;
 LM_API void lm_setzeTaktProtokoll(int an);
 LM_API int lm_holeShaderOffen(void);   // Anzahl der Shader, die im Hintergrund noch übersetzt werden (0 = alles bereit, volle Qualität)

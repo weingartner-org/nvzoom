@@ -19,6 +19,7 @@ except ImportError:  # als Skript gestartet (python -I hilfe.py): Texte bleiben,
 ANKER: dict[str, tuple[str, str]] = {
 	"einstellungen": ("13-die-einstellungsseiten", "13-the-settings-pages"),
 	"seiteNVZoom": ("seite-nvzoom", "page-nvzoom"),
+	"update": ("neue-fassungen-melden", "announcing-new-versions"),
 	"seiteLesen": ("seite-nvzoom-lesen", "page-nvzoom-reading"),
 	"seiteErweitert": ("seite-nvzoom-erweitert", "page-nvzoom-advanced"),
 	"ansichten": ("5-ansichten", "5-views"),
@@ -47,6 +48,7 @@ ANKER: dict[str, tuple[str, str]] = {
 	"bedienfenster": ("11-das-bedienfenster", "11-the-control-panel"),
 	"start": ("alles-spaeter-aendern", "changing-everything-later"),
 	"export": ("export-und-import", "export-and-import"),
+	"mehrereBildschirme": ("mehrere-bildschirme", "several-screens"),
 }
 
 # Feldkennung -> (Erklärung, Anker-Kennung). Zwei Sätze: was es tut, wann man es braucht.
@@ -63,6 +65,7 @@ FELDER: dict[str, tuple[str, str]] = {
 	"schreibmarke": (N_("Hebt die Schreibmarke hervor, den blinkenden Strich beim Tippen. Das hilft, wenn Sie beim Schreiben die Stelle suchen."), "schreibmarke"),
 	"fokusRahmen": (N_("Zeichnet einen Rahmen, einen Block oder einen Unterstrich um das Element mit dem Tastaturfokus. Das hilft, beim Springen mit Tab zu sehen, wo Sie sind."), "fokusRahmen"),
 	"markierungFarbe": (N_("Eine Farbe für Schreibmarke, Fokus-Rahmen, Lokator und Mitlesen. Wählen Sie eine, die sich von Ihren Fenstern gut abhebt."), "markierung"),
+	"nurBildschirm": (N_("Legt fest, ob die Lupe alle angeschlossenen Bildschirme vergrößert oder nur einen. Wählen Sie einen Bildschirm, wenn der andere unvergrößert bleiben soll: Die Lupe liegt dann nur auf ihm und folgt nur auf ihm, und der andere bleibt immer frei bedienbar."), "mehrereBildschirme"),
 	"rahmenDicke": (N_("Bestimmt in Pixeln, wie dick die Rahmen um den Fokus, das gelesene Wort und die Einfrieransicht sind; wirkt auch auf die Hervorhebung von NVDA, wenn sie eingeschaltet ist. Automatisch richtet sich die Dicke nach der Markierungsstärke."), "markierung"),
 	"markierungStaerke": (N_("Bestimmt, wie kräftig Schreibmarke und Fokus-Rahmen gezeichnet werden. Wählen Sie dicker, wenn Sie die Markierung schlecht sehen."), "markierung"),
 	"ansicht": (N_("Legt fest, wo die Lupe erscheint: auf dem ganzen Bildschirm, in einem Fenster, als Zeile oder an einer Bildschirmseite. Vollbild passt für die meisten; wer das Programm daneben sehen will, nimmt eine angedockte Ansicht."), "ansichten"),
@@ -74,6 +77,7 @@ FELDER: dict[str, tuple[str, str]] = {
 	"bedienBeimStart": (N_("Öffnet das Bedienfenster, wenn die Lupe startet, auch beim automatischen Start mit NVDA. Lassen Sie es aus, wenn Sie die Lupe nur mit Tasten bedienen."), "bedienfenster"),
 	"assistent": (N_("Öffnet den Startassistenten mit den wichtigsten Fragen. Das ist praktisch, um alles noch einmal in Ruhe durchzugehen."), "start"),
 	"export": (N_("Schreibt alle NVZoom-Einstellungen in eine Datei. Nützlich als Sicherung oder um sie auf einen anderen Computer mitzunehmen."), "export"),
+	"update": (N_("NVZoom sagt beim Start von NVDA Bescheid, wenn es eine neue Fassung gibt, und installiert nichts selbst. Schalten Sie es aus, wenn Sie nie gefragt werden möchten."), "update"),
 	"import": (N_("Liest NVZoom-Einstellungen aus einer Datei, die Sie vorher exportiert haben. Nützlich auf einem neuen Computer; sie gelten nach OK."), "export"),
 	# Seite NVZoom: Lesen
 	"lesezeile": (N_("Zeigt eine Zeile mit dem Text am Fokus in großer Schrift. Das hilft, wenn Sie lieber eine Zeile als den ganzen Ausschnitt lesen."), "lesezeile"),

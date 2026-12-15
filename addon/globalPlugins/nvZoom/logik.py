@@ -1340,6 +1340,8 @@ SCHICHT_TASTEN: tuple[Schichttaste, ...] = (
 	Schichttaste("kb:shift+f", "einfrierAnsichtenAus", N_("Umschalt+F"), N_("alle Einfrieransichten ausschalten (zweimal hintereinander löscht die Liste)"), False),
 	# Kontextansicht (kontext.py): Zusatzinformation von woanders auf dem Bildschirm (Excel-Formelzeile, Suchfeld, Meldungstext) in einem Kasten der Lupe
 	Schichttaste("kb:shift+k", "kontextUmschalten", N_("Umschalt+K"), N_("Kontextansicht an oder aus (zeigt Zusatzinformation wie die Excel-Bearbeitungsleiste, das Suchfeld oder den Meldungstext eines Dialogs in einem Kasten)"), False),
+	# Mehrere Bildschirme (14.12.): nur den Bildschirm vergrößern, auf dem die Maus steht, oder wieder alle (Einstellung "Vergrößern auf", bildschirme.py)
+	Schichttaste("kb:n", "nurBildschirmUmschalten", "N", N_("nur den Bildschirm vergrößern, auf dem die Maus steht (noch einmal: wieder alle Bildschirme)"), False),
 )
 
 VERSCHIEBEN_ANTEIL = 0.25  # ein Schritt = ein Viertel der Ansicht
@@ -1884,7 +1886,7 @@ def _selbsttest() -> None:
 	assert all(t.aktion in AKTIONEN or t.aktion in ("ende", "bald") for t in SCHICHT_TASTEN)
 	assert [t.kennung for t in SCHICHT_TASTEN if t.aktion == "bald"] == []  # nichts mehr "kommt bald": O und Strg+N sind gebaut
 	assert schichtTaste("kb:e").aktion == "lesezeileUmschalten" and schichtTaste("kb:s").aktion == "status" and schichtTaste("kb:o").aktion == "uebersichtUmschalten"
-	assert schichtTaste("kb:control+n").aktion == "einfrierenUmschalten" and schichtTaste(["kb:Control+N"]).aktion == "einfrierenUmschalten" and schichtTaste("kb:n") is None  # N allein ist nicht belegt
+	assert schichtTaste("kb:control+n").aktion == "einfrierenUmschalten" and schichtTaste(["kb:Control+N"]).aktion == "einfrierenUmschalten" and schichtTaste("kb:n").aktion == "nurBildschirmUmschalten" and schichtTaste("kb:n").aktion in AKTIONEN  # N allein: nur ein Bildschirm (14.12.); Strg+N bleibt Einfrieren
 	assert schichtTaste("kb:z").aktion == "ansichtUmschalten" and "Lupenfenster" in schichtTaste("kb:z").text and "Zeilenlupe" in schichtTaste("kb:z").text
 	assert "uebersichtUmschalten" in AKTIONEN and "einfrierenUmschalten" in AKTIONEN and "bald" not in AKTIONEN
 	assert schichtTaste("kb:i").aktion == "smartUmschalten" and schichtTaste("kb:r").aktion == "schreibmarkeWeiter"

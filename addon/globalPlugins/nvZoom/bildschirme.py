@@ -8,10 +8,12 @@
 #   "N"                    N (2 bis 8) gleich breite Spalten nebeneinander          "Nh"  N Zeilen übereinander
 #   "l,t,r,b;l,t,r,b;..."  Rechtecke, Koordinaten RELATIV zur linken oberen Ecke des echten Bildschirms (bis 8, je mindestens 16x16, innerhalb)
 # Ungültiger Text = keine Simulation. Ohne die Variable läuft alles über die echten Windows-Funktionen wie zuvor.
+# Dazu die Wahl "Vergrößern auf" (nur EIN Bildschirm): Kennung merken und wiederfinden, Anzeige-Namen, Taste "diesen Bildschirm / alle" (Abschnitt "Nur ein Bildschirm").
 # Die reine Logik hat Prüfungen: python -I bildschirme.py (ohne NVDA).
 
 import ctypes
 import os
+import re
 
 UMGEBUNG = "FREIELUPE_TEST_BILDSCHIRME"
 SCHEIN_MIN = 16
@@ -91,7 +93,7 @@ def simuliere(echte: list, text: str) -> list:
 			continue
 		for k, teil in enumerate(teile):
 			arbeit = schneide(teil, e["arbeit"]) or teil
-			aus.append({"rect": teil, "arbeit": arbeit, "haupt": bool(e["haupt"]) and k == 0, "dpi": e["dpi"], "schein": k})
+			aus.append({"rect": teil, "arbeit": arbeit, "haupt": bool(e["haupt"]) and k == 0, "dpi": e["dpi"], "schein": k, "name": f"{e.get('name', '')}#{k}"})
 	return aus
 
 
@@ -125,6 +127,140 @@ def groessterAnteil(rects: list, fenster: tuple) -> int:
 	return naechster(rects, (fenster[0] + fenster[2]) // 2, (fenster[1] + fenster[3]) // 2)
 
 
+# ---------- Nur ein Bildschirm vergrößern ----------
+# Gemerkt wird eine Kennung "Gerätename|links,oben,rechts,unten" (Konfig-Schlüssel nurBildschirm; leer = alle Bildschirme). Beim Wiederfinden zählt zuerst Name UND Lage,
+# dann der Name mit gleicher Größe (der Bildschirm wurde in der Anordnung verschoben), dann Lage und Größe (Windows hat die Geräte neu nummeriert). Ist nichts davon
+# angeschlossen, gilt "alle". Mit nur einem Bildschirm gibt es nichts zu wählen: auch dann gilt "alle".
+
+ALLE = ""
+
+
+def kennung(b: dict) -> str:
+	"""Kennung eines Bildschirms aus der Liste von alle()."""
+	l, o, r, u = b["rect"]
+	return f"{b.get('name', '')}|{l},{o},{r},{u}"
+
+
+def _zerlegen(text):
+	"""(Name, (links, oben, rechts, unten)) aus einer Kennung; None bei leer oder kaputt."""
+	t = str(text or "")
+	if "|" not in t:
+		return None
+	name, _sep, rest = t.rpartition("|")
+	teile = rest.split(",")
+	if len(teile) != 4 or not all(z.lstrip("-").isdigit() and z.isascii() for z in teile):
+		return None
+	l, o, r, u = (int(z) for z in teile)
+	if r <= l or u <= o:
+		return None
+	return name, (l, o, r, u)
+
+
+def _groesse(rect) -> tuple:
+	return (rect[2] - rect[0], rect[3] - rect[1])
+
+
+def findeKennung(liste: list, text) -> int:
+	"""Nummer (Stelle in der Liste) des Bildschirms zur Kennung; -1, wenn leer, kaputt oder nicht (mehr) angeschlossen oder nur ein Bildschirm da ist."""
+	z = _zerlegen(text)
+	if z is None or len(liste) < 2:
+		return -1
+	name, rect = z
+	for i, b in enumerate(liste):
+		if b.get("name", "") == name and tuple(b["rect"]) == rect:
+			return i
+	for i, b in enumerate(liste):
+		if name and b.get("name", "") == name and _groesse(b["rect"]) == _groesse(rect):
+			return i
+	for i, b in enumerate(liste):
+		if tuple(b["rect"]) == rect:
+			return i
+	return -1
+
+
+def nummern(liste: list) -> list:
+	"""Nummer je Bildschirm für die Anzeige: die Zahl aus dem Windows-Namen (\\\\.\\DISPLAY2 = 2, wie in den Windows-Anzeigeeinstellungen), wenn jeder eine
+	eigene hat; sonst 1, 2, 3 ... in der Reihenfolge der Liste (zum Beispiel bei Schein-Bildschirmen)."""
+	zahlen = []
+	for b in liste:
+		m = re.fullmatch(r".*DISPLAY(\d+)", str(b.get("name", "")))
+		zahlen.append(int(m.group(1)) if m else 0)
+	if all(zahlen) and len(set(zahlen)) == len(zahlen):
+		return zahlen
+	return list(range(1, len(liste) + 1))
+
+
+def lage(liste: list, i: int) -> str:
+	"""Wo liegt der Bildschirm i im Vergleich zu allen: "links", "rechts", "oben", "unten" oder "in der Mitte"; "" bei nur einem Bildschirm."""
+	if len(liste) < 2 or not 0 <= i < len(liste):
+		return ""
+	l = min(b["rect"][0] for b in liste)
+	o = min(b["rect"][1] for b in liste)
+	r = max(b["rect"][2] for b in liste)
+	u = max(b["rect"][3] for b in liste)
+	b = liste[i]["rect"]
+	dx = ((b[0] + b[2]) - (l + r)) / 2 / max(1, r - l)  # Abstand der Mitten, als Anteil der Gesamtbreite bzw. -höhe
+	dy = ((b[1] + b[3]) - (o + u)) / 2 / max(1, u - o)
+	if abs(dx) < 0.05 and abs(dy) < 0.05:
+		return "in der Mitte"
+	if abs(dx) >= abs(dy):
+		return "rechts" if dx > 0 else "links"
+	return "unten" if dy > 0 else "oben"
+
+
+def wahlEintraege(liste: list) -> list:
+	"""Die Bildschirme für die Auswahl "nur Bildschirm N (links, 1920 x 1080)", nach Nummer geordnet: Dicts {"i" (Stelle in der Liste), "nr", "lage", "breite", "hoehe",
+	"haupt", "kennung"}. Leer, wenn nur ein Bildschirm da ist (dann gibt es nur "allen Bildschirmen")."""
+	if len(liste) < 2:
+		return []
+	nr = nummern(liste)
+	eintraege = [{"i": i, "nr": nr[i], "lage": lage(liste, i), "breite": b["rect"][2] - b["rect"][0], "hoehe": b["rect"][3] - b["rect"][1],
+		"haupt": bool(b.get("haupt")), "kennung": kennung(b)} for i, b in enumerate(liste)]
+	return sorted(eintraege, key=lambda e: (e["nr"], e["i"]))
+
+
+def wahlIndex(liste: list, text) -> int:
+	"""Stelle in der Auswahlliste (0 = alle Bildschirme, 1... = die Bildschirme von wahlEintraege) für die gespeicherte Kennung."""
+	i = findeKennung(liste, text)
+	if i < 0:
+		return 0
+	for k, e in enumerate(wahlEintraege(liste)):
+		if e["i"] == i:
+			return k + 1
+	return 0
+
+
+def kennungAusWahl(liste: list, index: int) -> str:
+	"""Kennung zur Stelle in der Auswahlliste (0 oder ungültig = alle)."""
+	e = wahlEintraege(liste)
+	return e[index - 1]["kennung"] if 1 <= index <= len(e) else ALLE
+
+
+def nurRechteck(liste: list, text):
+	"""Das Rechteck, das an die Maschine geht (nur dieser Bildschirm), oder None für alle Bildschirme."""
+	i = findeKennung(liste, text)
+	return tuple(liste[i]["rect"]) if i >= 0 else None
+
+
+def ausserhalb(liste: list, text, x: int, y: int) -> bool:
+	"""True, wenn nur ein Bildschirm vergrößert wird und der Punkt auf einem anderen liegt."""
+	i = findeKennung(liste, text)
+	return i >= 0 and naechster([b["rect"] for b in liste], int(x), int(y)) != i
+
+
+def umschalten(liste: list, text, x: int, y: int):
+	"""Taste "diesen Bildschirm vergrößern / alle": (Art, neue Kennung, Nummer). Art "ein" = nur ein Bildschirm angeschlossen (nichts ändert sich), "alle" = jetzt wieder alle
+	(der Bildschirm unter dem Punkt war schon der gewählte), "einer" = nur der Bildschirm unter dem Punkt (x, y; die Maus), mit seiner Nummer."""
+	if len(liste) < 2:
+		return "ein", ALLE, 0
+	i = naechster([b["rect"] for b in liste], int(x), int(y))
+	if i < 0:
+		return "ein", ALLE, 0
+	if findeKennung(liste, text) == i:
+		return "alle", ALLE, 0
+	return "einer", kennung(liste[i]), nummern(liste)[i]
+
+
 # ---------- Windows ----------
 
 _api = None
@@ -139,7 +275,7 @@ class _POINT(ctypes.Structure):
 
 
 class _MONITORINFO(ctypes.Structure):
-	_fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", _RECT), ("rcWork", _RECT), ("dwFlags", ctypes.c_ulong)]
+	_fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", _RECT), ("rcWork", _RECT), ("dwFlags", ctypes.c_ulong), ("name", ctypes.c_wchar * 32)]  # wie MONITORINFOEXW (mit Gerätename)
 
 
 def _winapi():
@@ -167,7 +303,7 @@ def testText() -> str:
 
 
 def echteBildschirme() -> list:
-	"""Die echten Bildschirme in Windows-Reihenfolge: Dicts {"rect", "arbeit", "haupt", "dpi" (Prozent)}."""
+	"""Die echten Bildschirme in Windows-Reihenfolge: Dicts {"rect", "arbeit", "haupt", "dpi" (Prozent), "name" (Gerätename, z. B. \\\\.\\DISPLAY1)}."""
 	u, proc = _winapi()
 	liste: list = []
 
@@ -184,7 +320,7 @@ def echteBildschirme() -> list:
 		except Exception:
 			pass
 		m, w = info.rcMonitor, info.rcWork
-		liste.append({"rect": (m.links, m.oben, m.rechts, m.unten), "arbeit": (w.links, w.oben, w.rechts, w.unten), "haupt": bool(info.dwFlags & 1), "dpi": skala})
+		liste.append({"rect": (m.links, m.oben, m.rechts, m.unten), "arbeit": (w.links, w.oben, w.rechts, w.unten), "haupt": bool(info.dwFlags & 1), "dpi": skala, "name": info.name})
 		return 1
 
 	u.EnumDisplayMonitors(None, None, proc(beiBildschirm), 0)
@@ -247,7 +383,7 @@ def listeFuerAnzeige() -> list:
 
 def beschreibung() -> list:
 	"""Für den Testhelfer: je Bildschirm {"nr", "rect", "arbeit", "haupt", "dpi", "schein"}."""
-	return [{"nr": i, "rect": list(b["rect"]), "arbeit": list(b["arbeit"]), "haupt": b["haupt"], "dpi": b["dpi"], "schein": b.get("schein", -1)} for i, b in enumerate(alle())]
+	return [{"nr": i, "rect": list(b["rect"]), "arbeit": list(b["arbeit"]), "haupt": b["haupt"], "dpi": b["dpi"], "schein": b.get("schein", -1), "name": b.get("name", "")} for i, b in enumerate(alle())]
 
 
 # ---------- Prüfungen ----------
@@ -282,4 +418,45 @@ if __name__ == "__main__":
 	assert groessterAnteil(rects, (1200, 100, 1400, 300)) == 2 and groessterAnteil(rects, (1100, 100, 1300, 300)) == 1
 	assert groessterAnteil(rects, (1270, 100, 1400, 300)) == 2 and groessterAnteil(rects, (1100, 100, 1300, 300)) != 2
 	assert groessterAnteil(rects, (-100, 100, 100, 300)) in (0, 1) and groessterAnteil(rects, (9000, 0, 9100, 50)) == 3  # ganz außerhalb: nächster
+	# Nur ein Bildschirm
+	zwei = [
+		{"rect": (0, 0, 1920, 1080), "arbeit": (0, 0, 1920, 1040), "haupt": True, "dpi": 100, "name": "\\\\.\\DISPLAY1"},
+		{"rect": (1920, 0, 3840, 1080), "arbeit": (1920, 0, 3840, 1080), "haupt": False, "dpi": 100, "name": "\\\\.\\DISPLAY2"},
+	]
+	k1, k2 = kennung(zwei[0]), kennung(zwei[1])
+	assert k1 == "\\\\.\\DISPLAY1|0,0,1920,1080" and _zerlegen(k2) == ("\\\\.\\DISPLAY2", (1920, 0, 3840, 1080))
+	assert findeKennung(zwei, k1) == 0 and findeKennung(zwei, k2) == 1 and findeKennung(zwei, ALLE) == -1 and findeKennung(zwei, "kaputt") == -1
+	for schlecht in ["|", "x|1,2,3", "x|0,0,0,0", "x|a,b,c,d", "x|0,0,10,10,5", "x|10,0,5,5"]:
+		assert findeKennung(zwei, schlecht) == -1, schlecht
+	assert findeKennung(zwei[:1], k1) == -1 and findeKennung([], k1) == -1  # nur ein Bildschirm: nichts zu wählen
+	# Gegenprobe: abgesteckt (kein Name und keine Lage passt) = nicht gefunden
+	assert findeKennung(zwei, "\\\\.\\DISPLAY3|3840,0,5760,1080") == -1
+	# Anordnung geändert (gleicher Name, gleiche Größe, andere Lage): derselbe Bildschirm; andere Größe: nicht
+	assert findeKennung(zwei, "\\\\.\\DISPLAY2|-1920,0,0,1080") == 1 and findeKennung(zwei, "\\\\.\\DISPLAY2|1920,0,3840,1200") == -1
+	# Windows hat neu nummeriert (anderer Name, gleiche Lage und Größe): derselbe Platz
+	assert findeKennung(zwei, "\\\\.\\DISPLAY7|1920,0,3840,1080") == 1
+	assert nummern(zwei) == [1, 2] and nummern([{"name": "\\\\.\\DISPLAY2"}, {"name": "\\\\.\\DISPLAY1"}]) == [2, 1]
+	assert nummern([{"name": "\\\\.\\DISPLAY1#0"}, {"name": "\\\\.\\DISPLAY1#1"}]) == [1, 2] and nummern([{"name": ""}, {"name": "x"}, {}]) == [1, 2, 3]  # doppelt oder fehlend: Zählung
+	assert lage(zwei, 0) == "links" and lage(zwei, 1) == "rechts" and lage(zwei[:1], 0) == "" and lage(zwei, 5) == ""
+	stapel = [dict(zwei[0], name="a"), {"rect": (0, 1080, 1920, 2160), "arbeit": (0, 1080, 1920, 2160), "haupt": False, "dpi": 100, "name": "b"}]
+	assert lage(stapel, 0) == "oben" and lage(stapel, 1) == "unten"
+	reihe = [{"rect": (i * 1000, 0, i * 1000 + 1000, 800), "name": f"\\\\.\\DISPLAY{i + 1}"} for i in range(3)]
+	assert [lage(reihe, i) for i in range(3)] == ["links", "in der Mitte", "rechts"]
+	e = wahlEintraege([zwei[1], zwei[0]])  # Windows-Reihenfolge ist nicht die Nummernfolge: Anzeige nach Nummer geordnet
+	assert [x["nr"] for x in e] == [1, 2] and e[0]["i"] == 1 and e[0]["lage"] == "links" and (e[0]["breite"], e[0]["hoehe"]) == (1920, 1080) and e[0]["haupt"]
+	assert wahlEintraege(zwei[:1]) == [] and wahlEintraege([]) == []
+	assert wahlIndex(zwei, ALLE) == 0 and wahlIndex(zwei, k1) == 1 and wahlIndex(zwei, k2) == 2 and wahlIndex(zwei[:1], k1) == 0
+	assert kennungAusWahl(zwei, 0) == ALLE and kennungAusWahl(zwei, 1) == k1 and kennungAusWahl(zwei, 2) == k2 and kennungAusWahl(zwei, 3) == ALLE and kennungAusWahl(zwei[:1], 1) == ALLE
+	assert nurRechteck(zwei, k2) == (1920, 0, 3840, 1080) and nurRechteck(zwei, ALLE) is None and nurRechteck(zwei[:1], k1) is None
+	assert ausserhalb(zwei, k1, 2000, 100) and not ausserhalb(zwei, k1, 100, 100) and not ausserhalb(zwei, ALLE, 2000, 100) and not ausserhalb(zwei[:1], k1, 5000, 5)
+	assert ausserhalb(zwei, k2, -50, 100) and not ausserhalb(zwei, k2, 3000, 100)  # außerhalb aller Bildschirme zählt der nächste
+	assert umschalten(zwei, ALLE, 100, 100) == ("einer", k1, 1) and umschalten(zwei, ALLE, 3000, 100) == ("einer", k2, 2)
+	assert umschalten(zwei, k1, 100, 100) == ("alle", ALLE, 0)  # Maus auf dem gewählten Bildschirm: wieder alle
+	assert umschalten(zwei, k1, 3000, 100) == ("einer", k2, 2)  # Maus auf dem anderen: dorthin wechseln
+	assert umschalten(zwei[:1], ALLE, 5, 5) == ("ein", ALLE, 0) and umschalten([], ALLE, 5, 5)[0] == "ein"
+	assert umschalten(zwei, "kaputt", 100, 100) == ("einer", k1, 1)  # ungültige Kennung = alle
+	# Schein-Bildschirme: Name mit Nummer des Teils, Lage verschieden
+	sim = simuliere([dict(zwei[0], name="\\\\.\\DISPLAY1")], "2")
+	assert [b["name"] for b in sim] == ["\\\\.\\DISPLAY1#0", "\\\\.\\DISPLAY1#1"] and nummern(sim) == [1, 2] and lage(sim, 0) == "links"
+	assert findeKennung(sim, kennung(sim[1])) == 1 and findeKennung(sim, kennung(sim[0])) == 0 and nurRechteck(sim, kennung(sim[1])) == sim[1]["rect"]
 	print("bildschirme.py: Prüfungen bestanden")

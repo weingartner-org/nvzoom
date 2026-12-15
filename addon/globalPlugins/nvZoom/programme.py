@@ -45,9 +45,9 @@ EXPORT_GROESSE_MAX = 1024 * 1024  # so große Dateien liest der Import höchsten
 TEXT_MAX = 200
 LISTE_MAX = 64
 # Diese Schlüssel gelten für das ganze Add-on und gehören nicht in ein Programmprofil (sonst würde ein Profil sie überschreiben)
-NUR_GLOBAL = frozenset(("ausnahmen", "beimStart", "assistentGezeigt", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen"))
+NUR_GLOBAL = frozenset(("ausnahmen", "beimStart", "assistentGezeigt", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))
 # Diese Schlüssel kommen weder in die Exportdatei noch aus ihr
-NICHT_IN_DATEI = frozenset(("assistentGezeigt", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen"))
+NICHT_IN_DATEI = frozenset(("assistentGezeigt", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))  # (nurBildschirm: gehört zu den Bildschirmen dieses Rechners)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -346,12 +346,18 @@ def leseBasis(conf, schluessel: str, standard):
 
 
 def schreibeBasis(conf, schluessel: str, wert) -> None:
-	"""Schreibt in die Grundkonfiguration, auch wenn gerade ein Programmprofil wirksam ist."""
+	"""Schreibt in die Grundkonfiguration, auch wenn gerade ein Programmprofil wirksam ist.
+	15.12.2026: danach den zwischengespeicherten Wert von NVDAs Abschnitt verwerfen - sonst liefert config.conf weiter den alten Wert
+	(Taste N "nur dieser Bildschirm" wirkte deshalb nicht)."""
 	try:
 		basis = conf.profiles[0]
 		if ABSCHNITT not in basis:
 			basis[ABSCHNITT] = {}
 		basis[ABSCHNITT][schluessel] = wert
+		try:
+			conf[ABSCHNITT]._cache.pop(schluessel, None)
+		except Exception:
+			pass
 	except Exception:
 		conf[ABSCHNITT][schluessel] = wert
 

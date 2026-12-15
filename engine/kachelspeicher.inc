@@ -19,6 +19,19 @@
 	// (Buchstabe, dann Schreibmarke) - das galt als "laufend" und blieb ~100 ms absichtlich weich: "bei jeder Eingabe kurz verschwommen, dann scharf" (Rückmeldung).
 	static constexpr int KACHEL_LAEUFT_SERIE = 3;
 	static constexpr uint32_t KACHEL_RUHE_BILDER = 6;   // teure erste Kachel erst, wenn ihr Inhalt so viele Bilder still stand (siehe kachelweg)
+	// 14.12.2026 (schneller scharf): Gegenprobe/Messung FREIELUPE_SCHARF_ALT=1 = Verhalten bis 0.2.26 (feste 6 Bilder Ruhe, Zoom 150 ms halten)
+	const bool mScharfAlt = GetEnvironmentVariableW(L"FREIELUPE_SCHARF_ALT", nullptr, 0) > 0;
+	// Ruhezeit nach der letzten Änderung, bis eine "laufende" Kachel scharf gerechnet wird. Passt sich der beobachteten Lücke an: Läuft der Inhalt in jedem Bild (Scrollen,
+	// 60 Bilder/s, Lücke 1), reichen 4 Bilder (die Serie reißt bei Lücken über 3 ohnehin ab, 4 fängt also jede Fortsetzung); Lücke 2 (30-fps-Video) 5, Lücke 3 wie bisher 6.
+	// Nie mehr als vorher (6), nie weniger als 4.
+	static uint32_t kachelRuheBilder(uint32_t luecke, bool alt) { return alt ? KACHEL_RUHE_BILDER : std::min<uint32_t>(KACHEL_RUHE_BILDER, std::max<uint32_t>(4, 2 * luecke + 1)); }
+	// "Laufender" Inhalt einer Kachel (siehe kachelweg): mindestens KACHEL_LAEUFT_SERIE Änderungen in Folge und die letzte noch nicht ruhe Bilder her
+	static bool kachelLaeuft(int serie, uint32_t bildNr, uint32_t geaendert, uint32_t geaendertVorher, bool alt) {
+		return serie >= KACHEL_LAEUFT_SERIE && bildNr - geaendert < kachelRuheBilder(geaendert - geaendertVorher, alt);
+	}
+	// Wie lange nach dem letzten Zoomwechsel das Bild direkt billig bleibt (ms). Folgt der Wechsel einem anderen binnen 250 ms (Mausrad-Folge, Tastenwiederholung, Gleiten),
+	// bleibt es bei 150 ms, damit der Speicher nicht für jeden Schritt neu angelegt wird. Ein einzelner Sprung braucht nur 24 ms (~2 Bilder, bis der neue Zoom überall steht).
+	static double zoomHaltenMs(double lueckeMs, bool alt) { return (alt || lueckeMs < 250.0) ? 150.0 : 24.0; }
 	static constexpr int KT = 128;           // Kachelgröße (Ausgabe-Pixel). Bauplan: 256 - 128 rechnet am Ansichtsrand nur halb so viel umsonst und macht die
 	                                         // Ungültig-Fläche bei kleinen Änderungen (Schreibmarke, ein Buchstabe) viermal kleiner; das Zusammensetzen kostet gleich viel.
 	static constexpr int KB = 16;            // Block der Vorstufen-Gültigkeit (Quellpixel; das Gebiet liegt auf 16er-Raster)
@@ -27,6 +40,13 @@
 	// Bis die Kachel neu gerechnet ist, bleibt dieses Bild stehen; billig (weich) wird nur über den geänderten Stellen gezeichnet - vorher wurde die ganze Kachel
 	// weich, und weil eine kleine Änderung (blinkende Schreibmarke, ein Buchstabe) wegen des Einflussrands ~25 Kacheln trifft, blinkte ein großes Feld weich-scharf.
 	static constexpr int KACHEL_AEND = 4;
+	static constexpr int KACHEL_SMART_RAND = 136;   // Einflussrand einer Änderung auf die Foto-Maske der smarten Invertierung (Quellpixel, siehe kachelweg)
+	// Stand der Foto-Maske für den Kachelschlüssel: steigt nur, wenn sich die Maske auch FERN der Änderungs-Rechtecke ändern kann (neue Füllmaske des Löcherfüllens,
+	// erste Maske, verspätet nachgerechnete Maske bei "selten" des Leistungswächters). Vorher stand hier die Rechenzeit der Maske: jede Änderung irgendwo auf dem
+	// Bildschirm (Uhr, drehendes Symbol in einem anderen Fenster) machte bei smart invertiert den ganzen Speicher ungültig - die Kacheln wurden im Zeitbudget
+	// neu gerechnet, der Rest billig: ein ständiger Wechsel weich/scharf (Flimmern, 11.12.2026).
+	uint64_t mFotoVersion = 1;
+	bool mFotoVerzoegert = false;
 	struct KPlatz { int kx = INT_MIN, ky = INT_MIN; uint32_t gen = 0; bool gueltig = false; uint32_t seit = 0; uint32_t geaendert = 0, geaendertVorher = 0; int serie = 0;   // serie: Änderungen in Folge mit höchstens 3 Bildern Abstand
 		bool alt = false; int nAend = 0; RECT aend[KACHEL_AEND] = {}; };
 	static void aendMerken(KPlatz& p, const RECT& d) {
@@ -41,6 +61,11 @@
 	// Gegenprobe/Messung: Verhalten vor dem 29.11. (FREIELUPE_VOR_29NOV=1: ganze ungültige Kacheln billig, Bilder ohne Rechtecke = alles geändert)
 	const bool mVor29Nov = GetEnvironmentVariableW(L"FREIELUPE_VOR_29NOV", nullptr, 0) > 0;
 	bool mTestAltBillig = mVor29Nov;   // Selbsttest (Gegenprobe) bzw. FREIELUPE_VOR_29NOV: ungültige Kacheln ganz billig, auch wenn ein scharfes Bild bereitliegt
+	// 11.12.2026: Gegenproben/Messung (FREIELUPE_VOR_11DEZ=1 = Stand 0.2.25): billiges Bild ohne Säume entfernen; smarte Invertierung: jede neue Foto-Maske macht den ganzen Speicher ungültig
+	const bool mVor11Dez = GetEnvironmentVariableW(L"FREIELUPE_VOR_11DEZ", nullptr, 0) > 0;
+	bool mTestBilligSaeume = mVor11Dez;
+	bool mTestFotoGenAlt = mVor11Dez;
+	bool mTestKleinAlt = mVor11Dez;   // smarte Invertierung ohne die Regel "kleines Objekt ganz" (Löcherfüllen, fuellRechnen)
 	ID3D11Texture2D* mRing = nullptr; ID3D11RenderTargetView* mRingZiel = nullptr; int mRingNX = 0, mRingNY = 0;
 	std::vector<KPlatz> mRingPlatz;
 	uint32_t mRingGen = 1; uint64_t mRingSchl = 0; float mRingZoom = 0; float mRingRand = 8;
@@ -71,7 +96,7 @@
 	// Takt (Neubau Kern): Wartbares der Flip-Kette (nullptr = Treiber kann es nicht / Blt-Kette), Flags der Kette (für ResizeBuffers)
 	HANDLE mWartbar = nullptr; UINT mKettenFlags = 0; bool mGeradePresent = false;
 	ULONGLONG mNebenarbeitMs = 0; uint32_t mNebenSchmutz = 0;   // Nebenarbeit im Zeichenfaden höchstens alle 100 ms
-	float mZoomZuletzt = -1; double mZoomGeaendertMs = -1.0e12;   // Zoom-Animation: direkt billig, bis der Zoom 150 ms ruht
+	float mZoomZuletzt = -1; double mZoomGeaendertMs = -1.0e12, mZoomLueckeMs = 1.0e12;   // Zoom-Animation: direkt billig, bis der Zoom 150 ms ruht
 
 public:
 	static int kDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
@@ -149,7 +174,7 @@ private:
 		uint64_t h = fnv64(&s, sizeof s);
 		const uintptr_t pz = reinterpret_cast<uintptr_t>(ps);
 		h = fnv64(&pz, sizeof pz, h);
-		const uint64_t extra[6] = { wissenAn ? mWSig : 0ull, k.filter == 4 ? uint64_t(mFotoBerechnetMs * 1000.0) : 0ull, uint64_t(mBildschirm.left) ^ (uint64_t(mBildschirm.top) << 32),
+		const uint64_t extra[6] = { wissenAn ? mWSig : 0ull, k.filter == 4 ? (mTestFotoGenAlt ? uint64_t(mFotoBerechnetMs * 1000.0) : mFotoVersion) : 0ull, uint64_t(mBildschirm.left) ^ (uint64_t(mBildschirm.top) << 32),
 			uint64_t(mBreite) ^ (uint64_t(mHoehe) << 32), uint64_t(mKsBereit ? 1 : 0) | (uint64_t(mLupeStufe) << 8), uint64_t(mKopie ? 1 : 0) };
 		return fnv64(extra, sizeof extra, h);
 	}
@@ -440,6 +465,7 @@ private:
 			if (offen == 0 || double(j.QuadPart - a.QuadPart) / double(f.QuadPart) > mVgWarteS) break;
 			YieldProcessor();
 		}
+		QueryPerformanceCounter(&j); mTaktJetzt.vgWarteUs += int32_t(1.0e6 * double(j.QuadPart - a.QuadPart) / double(f.QuadPart));
 		size_t w = 0;
 		for (size_t i = 0; i < r.size(); i++) { if (pruefen[i]) mTaktJetzt.vgZuSpaet++; else mTaktJetzt.vgGeprueft++; if (gleich[i]) { mVgVerworfen++; mTaktJetzt.vgVerworfen++; continue; } r[w++] = r[i]; }
 		r.resize(w);
@@ -531,6 +557,9 @@ private:
 		if (schl != mRingSchl || std::fabs(z - mRingZoom) > 1e-6f) { mRingGen++; mRingSchl = schl; mRingZoom = z; }
 		mRingRand = glaettung == 3 ? float(KS_RAND + 8) : 8.0f;
 		if (filter == 3) mRingRand += 72.0f * std::max(1.0f, mZweiMass);
+		// 11.12.2026 (Flimmern smart invertiert): eine Änderung verändert die Foto-Maske nur in ihrer Nähe (Messfenster 33 Px, Schließen/Öffnen 10 Blöcke,
+		// Hintergrund-Suche 3 Blöcke, Lücken-/Rahmen-/Verbindungs-Regeln bis 48 Px) - diese Kacheln werden ungültig statt des ganzen Speichers
+		if (filter == 4 && !mTestFotoGenAlt) mRingRand += float(KACHEL_SMART_RAND);
 		const int RW = mRingNX * KT, RH = mRingNY * KT;
 		const int g0x = int(std::lround(double(ox) * z)), g0y = int(std::lround(double(oy) * z));
 		const int kx0 = kDiv(g0x, KT), kx1 = kDiv(g0x + mAusB - 1, KT), ky0 = kDiv(g0y, KT), ky1 = kDiv(g0y + mAusH - 1, KT);
@@ -578,7 +607,7 @@ private:
 		if (!mTestKachelN) {
 			auto laeuft = [&](const Kand& c) {
 				const KPlatz& p = mRingPlatz[size_t(kMod(c.ky, mRingNY)) * mRingNX + kMod(c.kx, mRingNX)];
-				return p.serie >= KACHEL_LAEUFT_SERIE && mBildNr - p.geaendert < KACHEL_RUHE_BILDER;
+				return kachelLaeuft(p.serie, mBildNr, p.geaendert, p.geaendertVorher, mScharfAlt);
 			};
 			ruhig = int(std::stable_partition(fehlt.begin(), fehlt.end(), [&](const Kand& c) { return !laeuft(c); }) - fehlt.begin());
 		}
@@ -930,6 +959,39 @@ public:
 				vor + "Gegenprobe Schreibmarke: alter Weg (ganze Kacheln billig) wird weit herum weich - " + std::to_string(alt.weitWeg) + " Pixel über 8 Stufen außerhalb der Marke, " + std::to_string(alt.flaeche) + " Ausgabe-Pixel weich in " + std::to_string(alt.billig) + " Kacheln");
 			mTestKachelN = 4096;
 		}
+		{ // 14.12.2026 Flimmern an der Schreibmarke: Textfeld mit 2 Zeilen grauem Rand, darunter eine 1 Pixel breite schwarze Marke geht an/aus (Änderungs-Rechteck = nur die Marke).
+		  // Der Rand über der Marke muss im Kachelspeicher mit und ohne Marke gleich gezeichnet sein, und das Bild mit Rechteck muss dem direkt gerechneten gleichen.
+		  // (Ursache war nicht das Rechteck, sondern die Tonfarbe A des 17 x 17-Umkreises in psExt; Gegenprobe: ohne die Querschnitt-Regel ändert die Marke den Rand.)
+			const float z = 4.0f, ox = 40.0f, oy = 540.0f;
+			std::vector<uint32_t> fa = q0;
+			for (int yy = 555; yy < 650; yy++) for (int xx = 30; xx < 320; xx++) fa[size_t(yy) * B + xx] = 0xFFECEEF2u;
+			for (int xx = 60; xx < 300; xx++) { fa[size_t(580) * B + xx] = 0xFFA0A0A0u; fa[size_t(581) * B + xx] = 0xFF696969u; for (int yy = 582; yy < 630; yy++) fa[size_t(yy) * B + xx] = 0xFFFFFFFFu; }
+			std::vector<uint32_t> fb = fa;
+			const RECT marke{ 160, 584, 161, 611 };
+			for (int yy = marke.top; yy < marke.bottom; yy++) fb[size_t(yy) * B + 160] = 0xFF000000u;
+			auto randAbweichung = [&](bool alt, int& restMax) {
+				mTestLaufAlt = alt;
+				quelleSetzen(fa); kachelnSchmutz({}, true); klarSchmutz({}, true); mTestKachelN = 4096;
+				const std::vector<uint32_t> ohne = bild(2, ox, oy, z, 0, 3);
+				quelleSetzen(fb); kachelnSchmutz({ marke }, false); klarSchmutz({ marke }, false);
+				const std::vector<uint32_t> mit = bild(2, ox, oy, z, 0, 3);
+				klarUngueltig(); mTestGebietWieKachel = true;
+				const Diff dr = vergleich(bild(0, ox, oy, z, 0, 3), mit); restMax = dr.maxD;
+				mTestGebietWieKachel = false; mTestLaufAlt = false;
+				int n = 0;
+				for (int yy = (578 - 540) * 4; yy < (584 - 540) * 4; yy++) for (int xx = (62 - 40) * 4; xx < (298 - 40) * 4; xx++) {
+					const uint32_t p = ohne[size_t(yy) * aB + xx], q = mit[size_t(yy) * aB + xx]; int m = 0;
+					for (int s = 0; s < 24; s += 8) m = std::max(m, std::abs(int((p >> s) & 255) - int((q >> s) & 255)));
+					if (m > 48) n++;
+				}
+				return n;
+			};
+			int rest = 0, restAlt = 0;
+			const int neuN = randAbweichung(false, rest), altN = randAbweichung(true, restAlt);
+			pruefe(neuN == 0 && rest <= 1, vor + "Marke am Textfeldrand an/aus: der Rand ist mit und ohne Marke gleich (" + std::to_string(neuN) + " Pixel weichen ab), Kachel mit Rechteck = direkt (Abweichung " + std::to_string(rest) + ")");
+			pruefe(altN > 300 && restAlt <= 1, vor + "Gegenprobe Marke am Textfeldrand: ohne die Querschnitt-Regel ändert die Marke den Rand (" + std::to_string(altN) + " Pixel), die Kachel-Rechnung bleibt = direkt (Abweichung " + std::to_string(restAlt) + ")");
+			mTestKachelN = 4096;
+		}
 		{ // Ablauf mit echtem Zeitbudget (nur Bericht): ruhende Ansicht nach "alles neu" - wie viele Bilder bis alles scharf, Vorstufen-Fläche je Bild
 			quelleSetzen(q0); mTestKachelN = 0; kachelnSchmutz({}, true); klarUngueltig();
 			std::string t = "       " + vor + "Budget-Ablauf Zoom 4 ruhend (Kacheln/Vorstufe kPx je Bild):";
@@ -976,6 +1038,21 @@ public:
 			ok = ok && ringStuecke(-3, 5, 16, s) == 2 && s[0][0] == 13 && s[0][1] == 3 && s[1][1] == 2;
 			ok = ok && kDiv(-1, 128) == -1 && kDiv(127, 128) == 0 && kDiv(-128, 128) == -1 && kMod(-1, 16) == 15;
 			pruefe(ok, vor + "Ring-Aufteilung und Ganzzahl-Teilung auch für negative Lagen");
+		}
+		{ // Schneller scharf (14.12.2026): Ruhezeit nach laufendem Inhalt und Halten nach einem Zoomsprung (reine Rechnung, mit Gegenprobe = Stand bis 0.2.26)
+			// Scrollen mit 60 Bildern/s (Lücke 1): 3 Bilder nach der letzten Änderung noch laufend, ab dem 4. ruhig (vorher erst ab dem 6.)
+			bool ok = kachelLaeuft(5, 103, 100, 99, false) && !kachelLaeuft(5, 104, 100, 99, false);
+			ok = ok && kachelLaeuft(5, 104, 100, 98, false) && !kachelLaeuft(5, 105, 100, 98, false);   // 30-fps-Video (Lücke 2): erst ab dem 5. ruhig
+			ok = ok && kachelLaeuft(5, 105, 100, 97, false) && !kachelLaeuft(5, 106, 100, 97, false);   // Lücke 3 wie bisher: ab dem 6.
+			// jede Fortsetzung der Serie (Abstand höchstens 3 Bilder) trifft die Kachel noch als laufend: nie früher scharf als der Inhalt weiterläuft
+			for (uint32_t luecke = 1; luecke <= 3; luecke++) for (uint32_t abstand = 1; abstand <= 3; abstand++) ok = ok && kachelLaeuft(5, 100 + abstand, 100, 100 - luecke, false) && kachelRuheBilder(luecke, false) <= KACHEL_RUHE_BILDER;
+			ok = ok && !kachelLaeuft(2, 100, 100, 99, false) && !kachelLaeuft(1, 100, 100, 0, false);   // getippter Buchstabe + Schreibmarke / Blinken: nie laufend
+			pruefe(ok, vor + "Laufender Inhalt wird bei 60 Bildern/s nach 4, bei 30 nach 5, bei Lücke 3 nach 6 Bildern ruhig (nie später als vorher, nie vor der nächsten Änderung)");
+			const bool altOk = kachelLaeuft(5, 104, 100, 99, true) && kachelLaeuft(5, 105, 100, 99, true) && !kachelLaeuft(5, 106, 100, 99, true);
+			pruefe(altOk, vor + "Gegenprobe: mit FREIELUPE_SCHARF_ALT bleibt es bei 6 Bildern Ruhe");
+			const bool zoomOk = zoomHaltenMs(1.0e12, false) == 24.0 && zoomHaltenMs(100.0, false) == 150.0 && zoomHaltenMs(249.0, false) == 150.0 && zoomHaltenMs(251.0, false) == 24.0;
+			pruefe(zoomOk, vor + "Einzelner Zoomsprung wird nach 24 ms geschärft, eine Folge von Zoomschritten (Abstand unter 250 ms) hält weiter 150 ms");
+			pruefe(zoomHaltenMs(1.0e12, true) == 150.0, vor + "Gegenprobe: mit FREIELUPE_SCHARF_ALT hält auch ein einzelner Zoomsprung 150 ms");
 		}
 		mTestKachelN = 0; mKachelModus = 0; gEntfaerben = altE;
 		freigeben(lager); freigeben(ziel);
