@@ -7894,15 +7894,35 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 						auto tS = lauf(0, 0, 1, 4, 0, 0, keineMaus, nullptr);
 						pruefe(mFuellRechtecke == 0 && tS == tI, "Löcherfüllen ohne Foto: Seite mit Text und Leiste ist vollständig invertiert, nichts wird gefüllt (" + std::to_string(mFuellRechtecke) + " Rechtecke)");
 					}
-					{ // Asynchrones Löcherfüllen (wie in der Lupe): erstes Bild noch ohne Füllung, nach 1-2 weiteren Bildern dasselbe Ergebnis wie synchron
+					{ // Löcherfüllen wie in der Lupe (ohne Testschalter): schon das erste Bild ist gefüllt
 						szeneAnlegen(szene); mTestSynchron = false; fuellLoeschen();
 						auto b1 = lauf(0, 0, 1, 4, 0, 0, keineMaus, nullptr);
-						const double erstes = wieOrig(b1, FX0 + 3, FY0 + 3, FX1 - 3, FY1 - 3);
-						int bilder = 1; std::vector<uint32_t> bn = b1;
-						for (; bilder < 80 && anteil(bn, sS, 0, 0, B, H, 0) < 0.9999; bilder++) { mKontext->Flush(); Sleep(15); bn = lauf(0, 0, 1, 4, 0, 0, keineMaus, nullptr); }
-						const double gleich = anteil(bn, sS, 0, 0, B, H, 0);
-						pruefe(erstes < 0.8, "Asynchron: das erste Bild nach einem neuen Bildschirmbild wird noch mit der alten (leeren) Füllmaske gezeichnet (Foto " + txt(erstes * 100) + " % unverändert) - es wird nicht gewartet");
-						pruefe(gleich >= 0.9999, "Asynchron: nach " + std::to_string(bilder) + " Bildern (Ring aus Lese-Kopien, DO_NOT_WAIT) ist das Bild pixelgleich zum synchronen Ergebnis (" + txt(gleich * 100, 3) + " %)");
+						const double gleich = anteil(b1, sS, 0, 0, B, H, 0);
+						pruefe(gleich >= 0.9999, "Smart im Betrieb: schon das erste Bild ist pixelgleich zum fertigen Ergebnis (" + txt(gleich * 100, 3) + " %)");
+						mTestSynchron = true; fuellLoeschen();
+					}
+					{ // 16.12.2026 (Johannes: "smart invertiert sieht ganz schlimm aus, dann schaltet es um"): Fensterwechsel bzw. Scrollen. Schon das ERSTE Bild mit dem neuen
+					  // Inhalt muss so aussehen wie das fertige - die Füllmaske des alten Bildschirmbilds darf nie über dem neuen liegen.
+						auto neuerInhalt = [&](const std::vector<uint32_t>& q) { szeneAnlegen(q); std::lock_guard<std::mutex> g(gMesswerteSperre); gMesswerte.neueInhalte++; };
+						auto wechsel = [&](const std::vector<uint32_t>& von, const std::vector<uint32_t>& nach, const char* name) {
+							mTestSynchron = true; fuellLoeschen(); neuerInhalt(nach);
+							auto soll = lauf(0, 0, 1, 4, 0, 0, keineMaus, nullptr);
+							fuellLoeschen(); neuerInhalt(von);
+							lauf(0, 0, 1, 4, 0, 0, keineMaus, nullptr);
+							mTestSynchron = false; neuerInhalt(nach);
+							auto erst = lauf(0, 0, 1, 4, 0, 0, keineMaus, nullptr);
+							size_t falsch = 0;
+							for (size_t i = 0; i < erst.size(); i++) for (int k = 0; k < 3; k++) if (abs(kanal(erst[i], k) - kanal(soll[i], k)) > 6) { falsch++; break; }
+							pruefe(falsch * 1000 < erst.size(), std::string("Smart ") + name + ": schon das erste Bild stimmt (" + std::to_string(falsch) + " von " + std::to_string(erst.size()) + " Pixeln falsch, erlaubt 0,1 %)");
+						};
+						std::vector<uint32_t> nurText(szene);
+						for (int yy = FY0 - 2; yy < FY1 + 2; yy++) for (int xx = FX0 - 2; xx < FX1 + 2; xx++) nurText[size_t(yy) * B + xx] = ((yy - FY0) % 24 >= 8 && (yy - FY0) % 24 < 18 && (xx - FX0) % 9 < 3) ? 0xFF000000 : 0xFFFFFFFF;
+						std::vector<uint32_t> gescrollt(nurText);
+						const int SCROLL = 60;
+						for (int yy = FY0; yy < FY1; yy++) for (int xx = FX0; xx < FX1; xx++) gescrollt[size_t(yy - SCROLL) * B + xx] = szene[size_t(yy) * B + xx];
+						wechsel(szene, nurText, "Foto weg, Textseite kommt");
+						wechsel(nurText, szene, "Textseite weg, Foto kommt");
+						wechsel(szene, gescrollt, "Foto 60 Pixel gescrollt");
 						mTestSynchron = true; fuellLoeschen();
 					}
 					szeneAnlegen(quelle);
@@ -12559,7 +12579,12 @@ private:
 			mFotoB = bw; mFotoH = bh; mFotoGueltig = false;
 		}
 		uint64_t inhalte; { std::lock_guard<std::mutex> g(gMesswerteSperre); inhalte = gMesswerte.neueInhalte; }
-		if (!mTestKeinFuellen && !mTestSynchron && fuellAbholen(false)) mFotoGueltig = false;   // neue Füllmaske da: Vorstufe einmal neu
+		// 16.12.2026: Die Füllmaske gehört zu GENAU einem Bildschirminhalt. Asynchron (bis 0.2.28) lag nach Scrollen oder Fensterwechsel 100 ms und länger das
+		// Foto-Rechteck des alten Bilds über dem neuen: Text nicht invertiert, Fotos fleckig invertiert, dann sprang es um. Darum wird bei neuem Inhalt auf die
+		// kleine Maske gewartet (1/4 Auflösung). Gegenprobe: FREIELUPE_SMART_ALT=1.
+		static const bool fuellAsync = GetEnvironmentVariableW(L"FREIELUPE_SMART_ALT", nullptr, 0) > 0;
+		const bool fuellWarten = mTestSynchron || !fuellAsync;
+		if (!mTestKeinFuellen && !fuellWarten && fuellAbholen(false)) mFotoGueltig = false;   // neue Füllmaske da: Vorstufe einmal neu
 		if (mFuellNachholen && GetTickCount64() - mFuellEingereiht >= 100) mFotoGueltig = false;   // zuletzt wurde nicht eingereiht (zu früh): jetzt nachholen
 		// Nur zur Messung: FREIELUPE_KS_DAUERLAST=1 rechnet auch diese Vorstufe in jedem Bild neu (Bildschirm ändert sich ständig, z. B. Video).
 		static const bool dauerlast = GetEnvironmentVariableW(L"FREIELUPE_KS_DAUERLAST", nullptr, 0) > 0;
@@ -12605,9 +12630,9 @@ private:
 			nach(2, 1, 1, 0, 3, 0); nach(1, 2, 0, 1, 3, 0);
 			// 2b. Löcher in Foto-Rechtecken füllen (weicher Hintergrund, Verläufe): Masken zur CPU (ohne Warten), Füllmaske der letzten Auswertung anwenden
 			if (!mTestKeinFuellen && (mTestSynchron || inhalte != mFuellStandQ || dauerlast || mFuellNachholen)) {
-				if (mTestSynchron || GetTickCount64() - mFuellEingereiht >= 100) { // höchstens alle 100 ms zur CPU kopieren (bei Video: Kopieren kostet Grafikzeit)
+				if (fuellWarten || GetTickCount64() - mFuellEingereiht >= 100) { // alt: höchstens alle 100 ms zur CPU kopieren
 					fuellEinreihen(); mFuellStandQ = inhalte; mFuellEingereiht = GetTickCount64(); mFuellNachholen = false;
-					if (mTestSynchron) fuellAbholen(true);
+					if (fuellWarten) fuellAbholen(true);
 				} else mFuellNachholen = true;
 			}
 			{ ID3D11ShaderResourceView* fz = (!mTestKeinFuellen && mFotoF.s) ? mFotoF.s : nullptr; mKontext->PSSetShaderResources(13, 1, &fz); }

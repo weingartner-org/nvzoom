@@ -1335,6 +1335,16 @@ static int taktMessung(const wchar_t* ordnerRoh, int sekunden)
 			fall, int(z), filter, w.bps, w.p50, w.p95, w.p99, w.maxAb, w.ueber25, w.gpuMittel, w.gpuMax, w.cpuMittel, w.kachelnJeBild, w.billigJeBild, w.bisScharf, w.weg, stufe, w.gpuProben, w.disjoint, w.vorstufeKpx, w.gebietNeu, w.kK, w.kV, w.ganz, w.aendKpx, w.dxBilder, w.dxLuecken, w.dxVerworfen, inhaltBps);
 		if (m.fehler != 0) fehler = 1;
 	};
+	if (GetEnvironmentVariableW(L"FREIELUPE_TAKT_SMART", nullptr, 0) > 0) {   // nur smart invertiert bei laufendem Inhalt (was kostet die Füllmaske im selben Bild?)
+		SetCursorPos(GetSystemMetrics(SM_CXSCREEN) / 2, GetSystemMetrics(SM_CYSCREEN) / 2);
+		gTaktFensterLaeuft = 1;
+		HANDLE f = CreateThread(nullptr, 0, taktFensterFaden, nullptr, 0, nullptr);
+		Sleep(800);
+		for (float z : { 2.0f, 4.0f, 8.0f }) lauf("inhalt-smart", z, 4, false);
+		gTaktFensterLaeuft = 0; if (f) { WaitForSingleObject(f, 3000); CloseHandle(f); }
+		lm_setzeFilter(0); lm_stop(); fclose(csv);
+		return fehler;
+	}
 	const float zooms[] = { 4, 8, 12, 16 };
 	for (int filter : { 0, 1 }) for (float z : zooms) lauf("kreisen", z, filter, true);
 	{ // Hauptfall der Schüler: Windows-Kontrastmodus (helle/gelbe/grüne Schrift auf Schwarz, dicke Rahmen), Filter normal, Maus kreist über stehendem Inhalt
