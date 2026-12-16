@@ -968,6 +968,7 @@ Dazu: Zoom bis 64-fach in feinen Stufen, Helligkeit invertiert, Sättigung, Teil
 2. **Eine Taste tut nichts.** Prüfen Sie in NVDAs Dialog "Eingaben zuweisen", Kategorie NVZoom, ob eine andere Belegung die Taste verdrängt. Drücken Sie NVDA+Z, dann H. Dann sagt NVDA alle Tasten an.
 3. **Das Bild ruckelt.** Prüfen Sie die Messwerte: NVDA+Z, dann Umschalt+S. Die automatische Qualitätsanpassung ist immer an und arbeitet unsichtbar; die Messwerte nennen die Zahlen.
 4. **Das Bild sieht falsch aus.** Schalten Sie die Lupe mit NVDA+Umschalt+W aus und wieder an. Sehen Sie dann immer noch etwas Falsches, stellen Sie die Glättung auf Weich (Einstellungsseite NVZoom: Erweitert, Gruppe Für Fachleute).
+5. **NVDA+Umschalt+W tut nichts (Feststelltaste als NVDA-Taste).** Mit dem Laptop-Tastaturschema von NVDA ist **NVDA+Umschalt+Z** der Schlafmodus: Danach hört NVDA in diesem Programm auf keine NVDA-Taste mehr. Drücken Sie NVDA+Umschalt+Z noch einmal. Zum Prüfen: NVDA+1 (Eingabehilfe), dann Feststelltaste+Umschalt+W drücken - NVDA sagt, was die Taste tut. Sagt NVDA nur "W" oder "Umschalt", kommt die Taste nicht an (manche Tastaturen melden Feststelltaste, Umschalt und W nicht gleichzeitig). Dann geht NVDA+Strg+Umschalt+Z.
 
 ### Systeminfo für Fehlermeldungen
 

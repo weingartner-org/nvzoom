@@ -544,3 +544,10 @@ typedef struct LmAnfasser {
 	int32_t debug;         // nur Fehlersuche
 } LmAnfasser;
 LM_API int lm_holeAnfasser(LmAnfasser* aus);
+
+// Zoom-1-Ruhe (16.12.2026): steht die Lupe im Vollbild auf 1-fach und ändert das Bild nicht (Filter normal, Farben neutral, Zeiger wie der echte, kein Zeiger-Lokator/-Finder,
+// keine Plakette/Lesezeile im Bild, keine Übersicht/Einfrierkästen), ruht sie: Fenster versteckt, keine Bildschirm-Erfassung, kein Zeichnen, echter Windows-Zeiger.
+// Fokus-Rahmen, Schreibmarke und Wort-Marke zeigt dann ein kleines durchklickbares Fenster ("Auflage", Klasse FreieLupeAuflage). Standard an; FREIELUPE_ZOOM1_ALT=1 = wie bis 0.2.27.
+LM_API void lm_setzeZoom1Ruhe(int an);
+LM_API int lm_holeZoom1Ruhe(int* wechsel);      // 1 = ruht gerade; wechsel (optional) = wie oft sie in Ruhe ging oder sie verließ
+LM_API int lm_holeAuflage(int* rechteck4);      // 1 = Auflage sichtbar (Rechteck in Desktop-Pixeln)

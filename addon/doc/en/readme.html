@@ -884,6 +884,7 @@ strong { font-weight: 700; }
 <li><strong>A key does nothing.</strong> In NVDA's "Input gestures" dialog, category NVZoom, check whether another assignment overrides the key. Press NVDA+Z, then H. NVDA then announces all keys.</li>
 <li><strong>The picture stutters.</strong> Check the measured values: NVDA+Z, then Shift+S. The automatic quality adjustment is always on and works invisibly; the measured values give the numbers.</li>
 <li><strong>The picture looks wrong.</strong> Switch the magnifier off with NVDA+Shift+W and on again. If it still looks wrong, set the smoothing to Soft (settings page NVZoom: Advanced, group For experts).</li>
+<li><strong>NVDA+Shift+W does nothing (Caps Lock as NVDA key).</strong> With NVDA's laptop keyboard layout, <strong>NVDA+Shift+Z</strong> is sleep mode: NVDA then ignores all NVDA keys in that program. Press NVDA+Shift+Z again. To check: NVDA+1 (input help), then press Caps Lock+Shift+W - NVDA says what the key does. If NVDA only says "W" or "Shift", the key does not arrive (some keyboards cannot report Caps Lock, Shift and W at the same time). Then use NVDA+Control+Shift+Z.</li>
 </ol>
 <h3 id="system-information-for-bug-reports">System information for bug reports</h3>
 <p>Press <strong>NVDA+Z, then Shift+I</strong>. NVZoom copies a text to the clipboard and says "System information copied". The text contains:</p>

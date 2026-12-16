@@ -60,6 +60,8 @@
 #include <vector>
 #include <functional>
 #include <algorithm>
+#include <dwmapi.h>
+#include <cstring>
 #include "lupenmaschine.h"
 
 static void ausgabe(const wchar_t* fmt, ...)
@@ -1377,6 +1379,167 @@ static int taktMessung(const wchar_t* ordnerRoh, int sekunden)
 	return fehler;
 }
 
+// ---------- Zoom-1-Messung (16.12.2026): Last bei "An, aber 1-fach" (Rückmeldung Johannes zu 0.2.27) ----------
+// Zustände: aus (keine Lupe), alt (Lupe 1-fach wie bis 0.2.27: lm_setzeZoom1Ruhe(0)), neu (Zoom-1-Ruhe), neu+rahmen (Ruhe mit Fokus-Rahmen und Schreibmarke = Auflage).
+// Je Zustand drei Fälle: "fenster" (ein Testfenster wird im Takt des Bildschirms hin und her geschoben, wie Ziehen mit der Maus), "maus" (Maus kreist),
+// "inhalt" (Testfenster mit laufendem Text über den ganzen Bildschirm). Gemessen: Prozessorlast des ganzen Systems (GetSystemTimes, % aller Kerne),
+// Zeichenfaden der Lupe (ms je s), GPU-Auslastung (Leistungsindikator "GPU Engine 3D", Summe), DWM-Bilder je Sekunde, Presents der Lupe je Sekunde,
+// Schritte des geschobenen Fensters je Sekunde und (Fall maus) die Zeit von SetCursorPos bis zum nächsten Present der Lupe (= Verzögerung des eigenen Zeigers;
+// in Ruhe und ohne Lupe zeichnet Windows den echten Zeiger selbst: keine Verzögerung durch die Lupe). SICHTBAR: nur mit dem Wächterskript starten.
+static volatile LONG gZ1Schieben = 0, gZ1Schritte = 0;
+static DWORD WINAPI z1SchiebeFaden(LPVOID)
+{
+	WNDCLASSW wc{}; wc.lpfnWndProc = DefWindowProcW; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"FreieLupeZoom1Schieben"; wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+	wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
+	RegisterClassW(&wc);
+	const int b = GetSystemMetrics(SM_CXSCREEN), hh = GetSystemMetrics(SM_CYSCREEN);
+	const int fb = b / 2, fh = hh / 2;
+	HWND h = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"Zoom-1-Messung: Fenster verschieben", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, hh / 4, fb, fh, nullptr, nullptr, wc.hInstance, nullptr);
+	static auto dwmFlush = reinterpret_cast<HRESULT(WINAPI*)()>(reinterpret_cast<void*>(GetProcAddress(LoadLibraryW(L"dwmapi.dll"), "DwmFlush")));
+	int x = 0, dx = 12;
+	while (gZ1Schieben) {
+		MSG msg; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+		x += dx; if (x < 0 || x + fb > b) { dx = -dx; x += 2 * dx; }
+		SetWindowPos(h, nullptr, x, hh / 4, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+		UpdateWindow(h);
+		InterlockedIncrement(&gZ1Schritte);
+		if (!dwmFlush || FAILED(dwmFlush())) Sleep(16);
+	}
+	DestroyWindow(h);
+	return 0;
+}
+struct Z1Gpu {   // GPU-Auslastung über den Leistungsindikator (pdh.dll dynamisch, wie der Task-Manager: Summe der 3D-Engines aller Prozesse)
+	HMODULE m = LoadLibraryW(L"pdh.dll"); void* q = nullptr; void* c = nullptr;
+	typedef LONG(WINAPI* OpenF)(LPCWSTR, DWORD_PTR, void**); typedef LONG(WINAPI* AddF)(void*, LPCWSTR, DWORD_PTR, void**); typedef LONG(WINAPI* CollF)(void*);
+	typedef LONG(WINAPI* ArrF)(void*, DWORD, LPDWORD, LPDWORD, void*); typedef LONG(WINAPI* CloseF)(void*);
+	Z1Gpu() {
+		if (!m) return;
+		auto op = reinterpret_cast<OpenF>(GetProcAddress(m, "PdhOpenQueryW")); auto ad = reinterpret_cast<AddF>(GetProcAddress(m, "PdhAddEnglishCounterW")); auto co = reinterpret_cast<CollF>(GetProcAddress(m, "PdhCollectQueryData"));
+		if (!op || !ad || !co || op(nullptr, 0, &q) != 0) { q = nullptr; return; }
+		if (ad(q, L"\\GPU Engine(*engtype_3D)\\Utilization Percentage", 0, &c) != 0) c = nullptr;
+		co(q);
+	}
+	void start() { if (q) reinterpret_cast<CollF>(GetProcAddress(m, "PdhCollectQueryData"))(q); }
+	double ende() {   // Prozent seit start()
+		if (!q || !c) return -1;
+		reinterpret_cast<CollF>(GetProcAddress(m, "PdhCollectQueryData"))(q);
+		auto arr = reinterpret_cast<ArrF>(GetProcAddress(m, "PdhGetFormattedCounterArrayW"));
+		DWORD groesse = 0, n = 0;
+		arr(c, 0x00000200 /*PDH_FMT_DOUBLE*/, &groesse, &n, nullptr);
+		if (!groesse) return 0;
+		std::vector<uint8_t> puffer(groesse);
+		if (arr(c, 0x00000200, &groesse, &n, puffer.data()) != 0) return -1;
+		struct Eintrag { wchar_t* name; DWORD status; DWORD pad; double wert; };   // PDH_FMT_COUNTERVALUE_ITEM_W (x64)
+		double summe = 0; const Eintrag* e = reinterpret_cast<const Eintrag*>(puffer.data());
+		for (DWORD i = 0; i < n; i++) if (e[i].status == 0) summe += e[i].wert;
+		return summe;
+	}
+	~Z1Gpu() { if (q) reinterpret_cast<CloseF>(GetProcAddress(m, "PdhCloseQuery"))(q); }
+};
+static int zoom1Messung(const wchar_t* ordnerRoh, int sekunden)
+{
+	std::wstring ordner = ohneSchraegstrich(ordnerRoh);
+	CreateDirectoryW(ordner.c_str(), nullptr);
+	const std::wstring csvPfad = ordner + L"\\zoom1.csv";
+	FILE* csv = _wfopen(csvPfad.c_str(), L"wb");
+	if (!csv) { ausgabe(L"Die Datei %ls kann nicht geschrieben werden.\n", csvPfad.c_str()); return 1; }
+	fprintf(csv, "zustand;fall;systemCpuProzent;lupenFadenMsJeS;gpuProzent;dwmBilderJeS;lupePresentsJeS;fensterSchritteJeS;zeigerVerzugP50Ms;zeigerVerzugP95Ms;ruht;auflage\r\n");
+	typedef void (*RuheSetzen)(int); typedef int (*RuheHolen)(int*); typedef int (*AuflageHolen)(int*);
+	HMODULE dll = GetModuleHandleW(L"lupenmaschine.dll");
+	const RuheSetzen ruheSetzen = reinterpret_cast<RuheSetzen>(GetProcAddress(dll, "lm_setzeZoom1Ruhe"));
+	const RuheHolen ruheHolen = reinterpret_cast<RuheHolen>(GetProcAddress(dll, "lm_holeZoom1Ruhe"));
+	const AuflageHolen auflageHolen = reinterpret_cast<AuflageHolen>(GetProcAddress(dll, "lm_holeAuflage"));
+	if (!ruheSetzen) ausgabe(L"(Maschine ohne Zoom-1-Ruhe: 'neu' misst dasselbe wie 'alt')\n");
+	auto ft = [](const FILETIME& f) { return double((uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 10000.0; };
+	typedef HRESULT(WINAPI* TimingF)(HWND, void*);
+	const TimingF timing = reinterpret_cast<TimingF>(GetProcAddress(LoadLibraryW(L"dwmapi.dll"), "DwmGetCompositionTimingInfo"));
+	auto dwmBilder = [&]() -> uint64_t {   // DWM_TIMING_INFO.cFrame: von DWM zusammengesetzte Bilder
+		if (!timing) return 0;
+		DWM_TIMING_INFO ti{}; ti.cbSize = sizeof(ti);
+		if (FAILED(timing(nullptr, &ti))) return 0;
+		return ti.cFrame;
+	};
+	double winkel = 0; int fehler = 0;
+	auto messe = [&](const char* zustand, const char* fall) {
+		Z1Gpu gpu;
+		FILETIME i0, k0, u0, i1, k1, u1; GetSystemTimes(&i0, &k0, &u0);
+		const double faden0 = lm_aktiv() ? lm_holeFadenZeitMs() : 0;
+		LmMesswerte m0{}; lm_holeMesswerte(&m0);
+		const uint64_t d0 = dwmBilder(); const LONG s0 = gZ1Schritte;
+		LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
+		gpu.start();
+		std::vector<double> verzug;
+		if (strcmp(fall, "maus") == 0) {
+			const int b = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
+			const double cx = b / 2.0, cy = h / 2.0, rad = (b < h ? b : h) / 4.0;
+			LARGE_INTEGER jetzt = t0; const LONGLONG ende = t0.QuadPart + f.QuadPart * sekunden;
+			while (jetzt.QuadPart < ende) {
+				winkel += 0.03;
+				LmMesswerte a{}; lm_holeMesswerte(&a);
+				LARGE_INTEGER s; QueryPerformanceCounter(&s);
+				SetCursorPos(int(cx + rad * std::cos(winkel)), int(cy + rad * std::sin(winkel)));
+				if (lm_aktiv()) {   // bis die Lupe ein neues Bild abgegeben hat (höchstens 60 ms)
+					for (;;) {
+						LmMesswerte b2{}; lm_holeMesswerte(&b2); QueryPerformanceCounter(&jetzt);
+						const double ms = 1000.0 * double(jetzt.QuadPart - s.QuadPart) / double(f.QuadPart);
+						if (b2.bilder != a.bilder) { verzug.push_back(ms); break; }
+						if (ms > 60) break;
+						Sleep(0);
+					}
+				}
+				Sleep(16); QueryPerformanceCounter(&jetzt);
+			}
+		} else Sleep(DWORD(sekunden * 1000));
+		const double gpuP = gpu.ende();
+		QueryPerformanceCounter(&t1); GetSystemTimes(&i1, &k1, &u1);
+		const double dauer = double(t1.QuadPart - t0.QuadPart) / double(f.QuadPart);
+		const double gesamt = (ft(k1) - ft(k0)) + (ft(u1) - ft(u0)), leer = ft(i1) - ft(i0);   // Kernel-Zeit enthält die Leerlaufzeit
+		const double cpuP = gesamt > 0 ? 100.0 * (gesamt - leer) / gesamt : 0;
+		LmMesswerte m1{}; lm_holeMesswerte(&m1);
+		const double faden = lm_aktiv() ? (lm_holeFadenZeitMs() - faden0) / dauer : 0;
+		const double presents = lm_aktiv() ? double(m1.bilder - m0.bilder) / dauer : 0;
+		const double dwm = double(dwmBilder() - d0) / dauer, schritte = double(gZ1Schritte - s0) / dauer;
+		std::sort(verzug.begin(), verzug.end());
+		auto q = [&](double p) { return verzug.empty() ? -1.0 : verzug[std::min(verzug.size() - 1, size_t(p * double(verzug.size() - 1) + 0.5))]; };
+		const int ruht = (lm_aktiv() && ruheHolen) ? ruheHolen(nullptr) : 0, auflage = (lm_aktiv() && auflageHolen) ? auflageHolen(nullptr) : 0;
+		fprintf(csv, "%s;%s;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%d\r\n", zustand, fall, cpuP, faden, gpuP, dwm, presents, schritte, q(0.5), q(0.95), ruht, auflage);
+		fflush(csv);
+		ausgabe(L"%hs %hs: System-CPU %.1f %%, Lupenfaden %.1f ms/s, GPU %.1f %%, DWM %.1f Bilder/s, Lupe %.1f Presents/s, Fenster %.1f Schritte/s, Zeigerverzug p50 %.1f / p95 %.1f ms, ruht %d, Auflage %d\n",
+			zustand, fall, cpuP, faden, gpuP, dwm, presents, schritte, q(0.5), q(0.95), ruht, auflage);
+	};
+	auto faelle = [&](const char* zustand) {
+		gZ1Schieben = 1; HANDLE fs = CreateThread(nullptr, 0, z1SchiebeFaden, nullptr, 0, nullptr); Sleep(1500);
+		messe(zustand, "fenster");
+		gZ1Schieben = 0; if (fs) { WaitForSingleObject(fs, 3000); CloseHandle(fs); }
+		Sleep(800);
+		messe(zustand, "maus");
+		gTaktFensterLaeuft = 1; gTaktStill = 0; HANDLE tf = CreateThread(nullptr, 0, taktFensterFaden, nullptr, 0, nullptr); Sleep(1500);
+		messe(zustand, "inhalt");
+		gTaktFensterLaeuft = 0; if (tf) { WaitForSingleObject(tf, 3000); CloseHandle(tf); }
+		Sleep(800);
+	};
+	faelle("aus");
+	for (int stufe = 0; stufe < 3; stufe++) {
+		const int hr = lm_start(1.0f);
+		if (hr != 0) { startFehler(hr); fehler = 1; break; }
+		lm_setzeGlaettung(LM_GLAETTUNG_KANTENSCHARF);
+		if (ruheSetzen) ruheSetzen(stufe == 0 ? 0 : 1);
+		if (stufe == 2) {   // Fokus-Rahmen um die Mitte und eine Schreibmarke (wie beim Tippen in einem Textfeld)
+			const int b = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
+			lm_setzeFokusRahmenAussehen(0xFF00FF, 4); lm_setzeFokusRahmen(b / 4, h / 3, b * 3 / 4, h / 3 + 40);
+			lm_setzeSchreibmarkenAussehen(1, 0xFF2020, 4); lm_setzeSchreibmarke(b / 4 + 200, h / 3 + 10, b / 4 + 202, h / 3 + 32);
+		}
+		for (int i = 0; i < 300 && lm_holeShaderOffen() > 0; i++) Sleep(1000);
+		Sleep(1500);
+		faelle(stufe == 0 ? "alt" : stufe == 1 ? "neu" : "neu+rahmen");
+		if (stufe == 2) { lm_setzeFokusRahmen(0, 0, 0, 0); lm_setzeSchreibmarke(0, 0, 0, 0); }
+		lm_stop(); Sleep(1500);
+	}
+	fclose(csv);
+	ausgabe(L"Zoom-1-Messung fertig: %ls\n", csvPfad.c_str());
+	return fehler;
+}
+
 // ---------- Scharf-Messung (14.12.2026): Zeit bis scharf nach einem Ereignis ----------
 // Wunsch: nach einer Änderung ist erst ein weiches Bild zu sehen, das dann nachgeschärft wird - wie lange dauert das? Testfenster (Takt-Fenster) steht still;
 // je Ereignis wird der Zeitpunkt t0 genommen und im Takt-Protokoll das erste Bild gesucht, nach dem KEIN Bild mehr weich/offen ist (Kachelweg, keine billigen
@@ -1667,6 +1830,7 @@ int wmain(int argc, wchar_t** argv)
 	}
 	if (argc >= 3 && wcscmp(argv[1], L"--flacker-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 8; return flackerMessung(argv[2], s > 0 ? s : 8); }
 	if (argc >= 3 && wcscmp(argv[1], L"--warte-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 8; return warteMessung(argv[2], s > 0 ? s : 8); }
+	if (argc >= 3 && wcscmp(argv[1], L"--zoom1-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 8; return zoom1Messung(argv[2], s > 0 ? s : 8); }
 	if (argc >= 3 && wcscmp(argv[1], L"--scharf-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 4; return scharfMessung(argv[2], s > 0 ? s : 4); }
 	if (argc >= 3 && wcscmp(argv[1], L"--takt-messung") == 0) {
 		int s = argc >= 4 ? _wtoi(argv[3]) : 10;

@@ -971,6 +971,7 @@ In addition: zoom up to 64x in fine steps, brightness inverted, saturation, spli
 2. **A key does nothing.** In NVDA's "Input gestures" dialog, category NVZoom, check whether another assignment overrides the key. Press NVDA+Z, then H. NVDA then announces all keys.
 3. **The picture stutters.** Check the measured values: NVDA+Z, then Shift+S. The automatic quality adjustment is always on and works invisibly; the measured values give the numbers.
 4. **The picture looks wrong.** Switch the magnifier off with NVDA+Shift+W and on again. If it still looks wrong, set the smoothing to Soft (settings page NVZoom: Advanced, group For experts).
+5. **NVDA+Shift+W does nothing (Caps Lock as NVDA key).** With NVDA's laptop keyboard layout, **NVDA+Shift+Z** is sleep mode: NVDA then ignores all NVDA keys in that program. Press NVDA+Shift+Z again. To check: NVDA+1 (input help), then press Caps Lock+Shift+W - NVDA says what the key does. If NVDA only says "W" or "Shift", the key does not arrive (some keyboards cannot report Caps Lock, Shift and W at the same time). Then use NVDA+Control+Shift+Z.
 
 ### System information for bug reports
 

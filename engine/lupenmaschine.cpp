@@ -132,6 +132,13 @@ std::mutex gWortSperre;
 RECT gWortRect{ 0, 0, 0, 0 };
 int gWortArt = 1; uint32_t gWortFarbe = 0xFFEB3B; int gWortDeckkraft = 40;
 
+// Zoom-1-Ruhe (16.12.2026, siehe zoom1Ruhe): an/aus (lm_setzeZoom1Ruhe; FREIELUPE_ZOOM1_ALT=1 = Verhalten bis 0.2.27), Stand für lm_holeZoom1Ruhe/lm_holeAuflage.
+std::atomic<int> gZoom1RuheAn{1};
+std::atomic<int> gRuheJetzt{0};
+std::atomic<int> gRuheWechsel{0};
+std::atomic<int> gAuflageSichtbar{0}, gAuflageL{0}, gAuflageO{0}, gAuflageR{0}, gAuflageU{0};
+std::atomic<int> gHnLeer{1}, gLzLeer{1};   // Hinweis-/Lesezeilen-Text leer (ohne Sperre lesbar)
+
 // Einfrieransichten (Welle 2A): bis zu 4 Kästen in der Lupenausgabe, die einen Bildschirmbereich (Quelle, Desktop-Pixel) mit eigener Vergrößerung zeigen.
 // Ziel als Anteil 0..1 der Ausgabe. Alles hinter einem Mutex, damit der Zeichenfaden nie halb Neues liest.
 const int EINF_MAX = 4;
@@ -324,6 +331,105 @@ bool aenderungInRechtecken(const std::vector<RECT>& aend, bool alles, const RECT
 
 // Farbanpassung neutral? (dann wird im Shader nichts gerechnet)
 bool farbanpassungNeutral(float h, float k, float s) { return h == 0.0f && k == 1.0f && s == 1.0f; }
+
+// ---------- Zoom-1-Ruhe (16.12.2026, Rückmeldung Johannes zu 0.2.27: "An, aber 1-fach" ruckelte - Maus verzögert, Fenster verschieben mit wenig Bildern) ----------
+// Ursache: bei 1-fach lief alles wie bei 4-fach - Bildschirm-Erfassung jedes Bilds, Zeichnen des ganzen Bildschirms (Kachelweg) und Present in ein bildschirmgroßes
+// Fenster über allem, dazu der eigene Zeiger statt des echten (immer ein Bild hinter der Maus). Zeigt die Lupe 1-fach nur das, was ohnehin auf dem Bildschirm steht,
+// ruht sie jetzt: Fenster versteckt, keine Erfassung, kein Zeichnen, echter Windows-Zeiger. Fokus-Rahmen, Schreibmarke und Wort-Marke malt dann ein kleines
+// durchklickbares Überlagerungsfenster ("Auflage", wie der Lokator). Alles, was das Bild selbst ändert (Filter, Farben, eigener Zeiger in anderer Farbe/Größe,
+// Zeiger-Lokator/-Finder, Hinweis der Schicht, Lesezeile im Bild, Einfrierkästen, Übersicht, angedockt/Linse/Zeile ...), zeichnet weiter wie bisher.
+struct RuheLage {
+	float zoom = 1; int art = 0; bool uebersicht = false, eingefroren = false, einfrierKaesten = false;
+	int filter = 0; bool farbeNeutral = true; float toenStaerke = 0; float zeigerGroesse = 1; bool zeigerFarbeStandard = true;
+	int zlokArt = 0; bool finder = false, hinweis = false, lesezeileImBild = false, bildAnforderung = false, ohneErfassung = false, abgeschaltet = false;
+};
+bool zoom1Ruhe(const RuheLage& l) {
+	if (l.abgeschaltet || l.ohneErfassung) return false;
+	if (!(l.zoom <= 1.0f) || l.art != 0 || l.uebersicht || l.eingefroren || l.einfrierKaesten) return false;   // nur Vollbild 1-fach
+	if (l.filter != LM_FILTER_NORMAL || !l.farbeNeutral || l.toenStaerke > 0.0f) return false;                   // das Bild würde sich ändern
+	if (l.zeigerGroesse > 1.0f || !l.zeigerFarbeStandard || l.zlokArt != 0 || l.finder) return false;           // eigener Zeiger anders als der echte, Zeiger-Lokator/-Finder
+	if (l.hinweis || l.lesezeileImBild || l.bildAnforderung) return false;                                       // Plakette/Lesezeile im Bild, Belegbild verlangt
+	return true;
+}
+
+// Auflage: Fokus-Rahmen, Schreibmarke und Wort-Marke genau wie die Shader psRahmen/psMarke/psWort, aber auf dem Prozessor in ein Bild mit vormultipliziertem Alpha
+// (für UpdateLayeredWindow). Koordinaten wie die Ausgabe bei 1-fach (Pixel des Bildschirms, Ursprung oben links); das Bild beginnt bei (x0, y0).
+struct AuflageFormen {
+	bool rahmen = false; int rahmenArt = 0; float rL = 0, rO = 0, rR = 0, rU = 0, rD = 0; uint32_t rFarbe = 0;
+	bool marke = false; int markeArt = 0; float mL = 0, mO = 0, mR = 0, mU = 0, mD = 0; uint32_t mFarbe = 0;
+	bool wort = false; int wortArt = 0; float wL = 0, wO = 0, wR = 0, wU = 0; uint32_t wFarbe = 0; float wDeck = 0;
+	bool operator==(const AuflageFormen& o) const { return memcmp(this, &o, sizeof(*this)) == 0; }
+};
+// Umgebendes Rechteck aller Formen (Ausgabe-Pixel, rechts/unten ausgeschlossen), auf 0..b x 0..h begrenzt; leer = nichts zu zeigen.
+RECT auflageUmriss(const AuflageFormen& f, int b, int h) {
+	float l = 1e9f, o = 1e9f, r = -1e9f, u = -1e9f;
+	auto dazu = [&](float a, float bb, float c, float d) { l = std::fmin(l, a); o = std::fmin(o, bb); r = std::fmax(r, c); u = std::fmax(u, d); };
+	if (f.rahmen) {
+		if (f.rahmenArt == 1) dazu(f.rL, f.rO, f.rR, f.rU);
+		else if (f.rahmenArt == 2) dazu(f.rL, f.rU, f.rR, f.rU + f.rD);
+		else dazu(f.rL - f.rD, f.rO - f.rD, f.rR + f.rD, f.rU + f.rD);
+	}
+	if (f.marke) {
+		if (f.markeArt == 1) dazu(f.mL, f.mO, f.mR, f.mU);
+		else if (f.markeArt == 3) dazu(f.mL - f.mD, f.mO - f.mD, f.mR + f.mD, f.mU + f.mD);
+		else { const float s = f.mD * 3.0f + 6.0f, hh = s * 0.7f, cx = 0.5f * (f.mL + f.mR); dazu(cx - hh - 2, f.mO - 2 - s, cx + hh + 2, f.mU + 2 + s); }
+	}
+	if (f.wort) {
+		if (f.wortArt == 1) dazu(f.wL, f.wO, f.wR, f.wU);
+		else if (f.wortArt == 2) dazu(f.wL, f.wU, f.wR, f.wU + WORT_DICKE);
+		else dazu(f.wL - WORT_DICKE, f.wO - WORT_DICKE, f.wR + WORT_DICKE, f.wU + WORT_DICKE);
+	}
+	RECT e{ LONG(std::fmax(0.0f, std::floor(l))), LONG(std::fmax(0.0f, std::floor(o))), LONG(std::fmin(float(b), std::ceil(r))), LONG(std::fmin(float(h), std::ceil(u))) };
+	if (e.right <= e.left || e.bottom <= e.top) e = RECT{ 0, 0, 0, 0 };
+	return e;
+}
+// Malt die Formen in bild (bB x bH, BGRA vormultipliziert, vorher auf 0 gesetzt); Pixel (x, y) des Bilds = Ausgabe-Pixel (x0 + x, y0 + y).
+// Deckung je Pixel wie im Shader (Pixelmitte = x + 0,5), Mischen "über" in der Reihenfolge Rahmen, Marke, Wort.
+void auflageMalen(const AuflageFormen& f, uint32_t* bild, int bB, int bH, int x0, int y0) {
+	auto ueber = [&](int x, int y, uint32_t farbe, float alpha) {   // vormultipliziert "über" das schon Gemalte
+		if (alpha <= 0.0f || x < 0 || y < 0 || x >= bB || y >= bH) return;
+		alpha = std::fmin(1.0f, alpha);
+		uint32_t& p = bild[size_t(y) * size_t(bB) + size_t(x)];
+		const float rest = 1.0f - alpha;
+		const float a0 = float(p >> 24), r0 = float((p >> 16) & 0xFF), g0 = float((p >> 8) & 0xFF), b0 = float(p & 0xFF);
+		const float a = alpha * 255.0f + a0 * rest;
+		const float r = alpha * float((farbe >> 16) & 0xFF) + r0 * rest, g = alpha * float((farbe >> 8) & 0xFF) + g0 * rest, bb = alpha * float(farbe & 0xFF) + b0 * rest;
+		auto k = [](float v) { return uint32_t(std::fmax(0.0f, std::fmin(255.0f, v + 0.5f))); };
+		p = (k(a) << 24) | (k(r) << 16) | (k(g) << 8) | k(bb);
+	};
+	// Schleife über ein Rechteck der Ausgabe (auf das Bild begrenzt); fn(px, py) liefert die Deckung an der Pixelmitte
+	auto flaeche = [&](float l, float o, float r, float u, uint32_t farbe, float deck, auto fn) {
+		const int xa = std::max(0, int(std::floor(l)) - x0), xe = std::min(bB, int(std::ceil(r)) - x0), ya = std::max(0, int(std::floor(o)) - y0), ye = std::min(bH, int(std::ceil(u)) - y0);
+		for (int y = ya; y < ye; y++) for (int x = xa; x < xe; x++) { const float c = fn(float(x0 + x) + 0.5f, float(y0 + y) + 0.5f); if (c > 0.0f) ueber(x, y, farbe, c * deck); }
+	};
+	if (f.rahmen) {
+		const float L = f.rL, O = f.rO, R = f.rR, U = f.rU, d = f.rD;
+		if (f.rahmenArt == 1) flaeche(L, O, R, U, f.rFarbe, RAHMEN_BLOCK_DECKKRAFT, [](float, float) { return 1.0f; });
+		else if (f.rahmenArt == 2) flaeche(L, U, R, U + d, f.rFarbe, 1.0f, [](float, float) { return 1.0f; });
+		else flaeche(L - d, O - d, R + d, U + d, f.rFarbe, 1.0f, [&](float px, float py) { return (px >= L && px < R && py >= O && py < U) ? 0.0f : 1.0f; });
+	}
+	if (f.marke) {
+		const float L = f.mL, O = f.mO, R = f.mR, U = f.mU, d = f.mD;
+		if (f.markeArt == 1) flaeche(L, O, R, U, f.mFarbe, 1.0f, [](float, float) { return 1.0f; });
+		else if (f.markeArt == 3) flaeche(L - d, O - d, R + d, U + d, f.mFarbe, 1.0f, [&](float px, float py) { return (px >= L && px < R && py >= O && py < U) ? 0.0f : 1.0f; });
+		else {
+			const float cx = 0.5f * (L + R), s = d * 3.0f + 6.0f, hh = s * 0.7f;
+			flaeche(cx - hh - 2, O - 2 - s, cx + hh + 2, U + 2 + s, f.mFarbe, 1.0f, [&](float px, float py) {
+				const float yo = (py - (O - 1.0f - s)) / s, yu = ((U + 1.0f + s) - py) / s;
+				auto sat = [](float v) { return std::fmax(0.0f, std::fmin(1.0f, v)); };
+				const float co = (yo >= 0.0f && yo < 1.0f) ? sat(hh * (1.0f - yo) - std::fabs(px - cx) + 0.5f) : 0.0f;
+				const float cu = (yu >= 0.0f && yu < 1.0f) ? sat(hh * (1.0f - yu) - std::fabs(px - cx) + 0.5f) : 0.0f;
+				return std::fmax(co, cu);
+			});
+		}
+	}
+	if (f.wort) {
+		const float L = f.wL, O = f.wO, R = f.wR, U = f.wU, t = WORT_DICKE;
+		if (f.wortArt == 1) flaeche(L, O, R, U, f.wFarbe, f.wDeck, [](float, float) { return 1.0f; });
+		else if (f.wortArt == 2) flaeche(L, U, R, U + t, f.wFarbe, f.wDeck, [](float, float) { return 1.0f; });
+		else flaeche(L - t, O - t, R + t, U + t, f.wFarbe, f.wDeck, [&](float px, float py) { return (px >= L && px < R && py >= O && py < U) ? 0.0f : 1.0f; });
+	}
+}
 
 // Sanftes Gleiten als reine Funktion: Position nach t Millisekunden von start nach ziel (Ease-out, kubisch).
 // Genau start bei t<=0, genau ziel bei t>=dauer oder dauer<=0; dazwischen monoton.
@@ -998,6 +1104,7 @@ std::atomic<int> gGriffZieht{0};
 std::atomic<int32_t> gGriffGezogen{0};
 std::mutex gTeilungSperre;
 // Lokator: Einstellung (Atome, von lm_setzeLokator gesetzt) und Stand für lm_holeLokator (kurze Sperre, nur Werte kopieren).
+std::atomic<HWND> gAuflageH{nullptr};        // Zoom-1-Ruhe: Auflage (Fokus-Rahmen, Schreibmarke, Wort-Marke); Wächter versteckt sie mit
 std::atomic<HWND> gLokatorH{nullptr};        // das Lokator-Fenster (Wächter und Notabbau verstecken es mit)
 std::atomic<int> gLokatorArt{0}, gLokatorDicke{0}, gLokatorDeckkraft{50}, gLokatorBlinkMs{0};
 std::atomic<uint32_t> gLokatorFarbe{0xFF0000};
@@ -1180,6 +1287,7 @@ void fensterVonAussenVerstecken(HWND h) {
 	if (HWND g = gGriffH.load()) SetLayeredWindowAttributes(g, 0, 0, LWA_ALPHA);   // der Griff gehört dazu
 	// Der Lokator (per-Pixel-Alpha, SetLayeredWindowAttributes geht dort nicht) wird in einem Hilfsfaden versteckt; der Zeichenfaden zeigt ihn nach der Erholung von selbst wieder.
 	if (HWND l = gLokatorH.load()) std::thread([l] { ShowWindow(l, SW_HIDE); }).detach();
+	if (HWND a = gAuflageH.load()) std::thread([a] { ShowWindow(a, SW_HIDE); }).detach();   // Auflage der Zoom-1-Ruhe: zeigt der Zeichenfaden nach der Erholung neu
 	// Die Lesezeilen-Leiste ist eine eigene AppBar: abmelden (Windows gibt den Platz zurück) und im Hilfsfaden verstecken; der Zeichenfaden zeigt und meldet sie nach der Erholung neu an.
 	if (HWND b = gLeisteH.load()) {
 		APPBARDATA abl{}; abl.cbSize = sizeof(abl); abl.hWnd = b;
@@ -4789,6 +4897,8 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 			// Neubau Kern (Takt): nach einem Present auf das Wartbare der Kette warten (frei, sobald der Bildschirm das Bild genommen hat; höchstens 1 Bild in der
 			// Schlange). Danach werden Erfassung und Maus frisch gelesen - das nächste Bild zeigt den neuesten Stand. Ohne Present (Leerlauf) weckt AcquireNextFrame.
 			if (mGeradePresent) { mGeradePresent = false; if (mWartbar) WaitForSingleObjectEx(mWartbar, 50, FALSE); }
+			// Zoom-1-Ruhe verlassen: das erste Bild mit frisch erfasstem Inhalt ist genommen - jetzt das Fenster wieder deckend (vorher durchsichtig, nie ein altes Bild)
+			if (mAlphaBereit) { mAlphaBereit = false; mAlphaNachPresent = false; if (mFenster && !gHaengt.load()) SetLayeredWindowAttributes(mFenster, 0, 255, LWA_ALPHA); }
 			if (gWaechterErholt.exchange(false)) { mAppBarAktiv = false; mLeisteAppBar = false; mAngewandtArt = -1; } // Wächter hatte die AppBars (Streifen, Leiste) abgemeldet: Ansicht neu anwenden
 			MSG msg; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
 			// Nebenarbeit (Fensterstapel, echter Zeiger, Leiste, Griff) höchstens alle 100 ms bzw. bei einer Einstellungsänderung - nicht in jedem Bild (Neubau Kern, Takt)
@@ -4843,11 +4953,23 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 				const float finderP = finderFortschritt(zeitMs() - gFinderStartMs.load(), gFinderDauerMs.load()); // Etappe A: Zeiger-Finder läuft, wenn >= 0
 				const bool offen = erzwingen || gleitenLaeuft || gSchmutz.load() != gezeichneterSchmutz || bildAnforderungOffen() || finderP >= 0 || mKachelnOffen;
 				bool neuesBild = mOhneErfassung; // ohne Erfassung (Messmodus) wie früher: immer zeichnen
+				{ // Zoom-1-Ruhe (16.12.2026): 1-fach ohne Bildänderung -> Fenster weg, Erfassung weg, nichts zeichnen; sonst wie bisher
+					const bool ruheSoll = zoom1Ruhe(ruheLageJetzt(finderP >= 0));
+					if (ruheSoll) { if (!mRuhe || mDuplikat || (mFenster && IsWindowVisible(mFenster))) ruheBeginnen(); }
+					else if (mRuhe) { ruheBeenden(); erzwingen = true; ersterLauf = true; }
+					else if (mFenster && !IsWindowVisible(mFenster) && !gHaengt.load() && !mAlphaNachPresent) { // Sicherung: Ruhe endete, als der Wächter das Fenster versteckt hatte
+						SetLayeredWindowAttributes(mFenster, 0, 0, LWA_ALPHA); ShowWindow(mFenster, SW_SHOWNOACTIVATE); mAlphaNachPresent = true; erzwingen = true;
+					}
+				}
 				// Bewegung im Gang (letztes Bild vor weniger als 250 ms): 1 ms mit dem feinen Zeitgeber warten und nicht blockierend holen - AcquireNextFrame(2) wartete
 				// wegen der groben Systemuhr bis 15,6 ms (gemessen: jedes 10. Bild einen Bildwechsel zu spät).
 				const bool bewegung = !offen && !mTestNieWarten && GetTickCount64() - letzteZeichnungMs < 250;
 				if (bewegung && mFeinWarten) feinWarten(1000);
-				hr = mOhneErfassung ? S_OK : bildHolen((offen || mTestNieWarten) ? 0 : (bewegung && mFeinWarten) ? 0 : bewegung ? 2 : ((mVorratOffen && mKachelModus == 2) ? 8 : 16), neuesBild);
+				if (mRuhe) { // ruhen: nur auf Setzer-Aufrufe achten (höchstens ~16 ms Verzug, z. B. Zoom höher, Fokus-Rahmen)
+					const uint32_t s0 = gSchmutz.load();
+					for (int i = 0; i < 4 && gSchmutz.load() == s0 && !gStopp.load(); i++) { if (mFeinWarten) feinWarten(4000); else Sleep(4); }
+				}
+				hr = (mOhneErfassung || mRuhe) ? S_OK : bildHolen((offen || mTestNieWarten) ? 0 : (bewegung && mFeinWarten) ? 0 : bewegung ? 2 : ((mVorratOffen && mKachelModus == 2) ? 8 : 16), neuesBild);
 				if (FAILED(hr)) {
 					merkeFehler(hr);
 					Sleep(200);
@@ -5007,7 +5129,7 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 				lage.finderAktiv = finderP >= 0 || gezeichneterMitFinder;
 				const float zlokSicht = gZlArt.load() == 0 ? 1.0f : zeigerLokatorSicht(gZlBedingung.load(), jetztMs() - zlokBewegtMs);
 				lage.zeigerLokatorBlendet = zlokSicht != gezeichneteZlokSicht;
-			const bool zeichnenNoetig = mussZeichnen(lage) || mKachelnOffen || wegJetzt != mKachelModus || (zfDreht() && jetztTick - letzteZeichnungMs >= 30);   // Kachelweg: billige Kacheln bald scharf nachreichen; drehender Warten-Zeiger ~30 Bilder/s
+			const bool zeichnenNoetig = !mRuhe && (mussZeichnen(lage) || mKachelnOffen || wegJetzt != mKachelModus || (zfDreht() && jetztTick - letzteZeichnungMs >= 30));   // Kachelweg: billige Kacheln bald scharf nachreichen; drehender Warten-Zeiger ~30 Bilder/s
 			if (!zeichnenNoetig) uebersprungeneRunden++;
 			if (zeichnenNoetig) {
 				erzwingen = false;
@@ -5028,6 +5150,7 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 				gezeichneteUebAn = uebAn; memcpy(gezeichneterUeb, uebNeu, sizeof uebNeu);
 				mKachelModus = wegJetzt;
 				zeichnen(rox, roy, rz, maus);
+				if (mAlphaNachPresent && !mKopieNeu) mAlphaBereit = true;   // Zoom-1-Ruhe verlassen: Bild aus frischer Erfassung gezeichnet
 				pruefeBildSpeichern();
 				bool mausWunsch = false;
 				if (!uebersicht) mausWunsch = gMausInAnsicht.exchange(false); // in der Übersicht bleibt der Wunsch offen
@@ -5051,8 +5174,9 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 				summeMs += ms; if (ms > maxMs) maxMs = ms; bilderInSekunde++;
 				{ std::lock_guard<std::mutex> g(gMesswerteSperre); gMesswerte.bilder++; }
 			}
-			if (!zeichnenNoetig && mKachelModus == 2) vorratRechnen();   // Kachelweg: im Leerlauf Vorstufen vorausrechnen (kachelspeicher.inc)
+			if (!zeichnenNoetig && mKachelModus == 2 && !mRuhe) vorratRechnen();   // Kachelweg: im Leerlauf Vorstufen vorausrechnen (kachelspeicher.inc)
 			lokatorPruefen();   // Lokator: dem Ausschnitt folgen (nur bei Änderung wird etwas getan)
+			if (mRuhe) auflagePruefen();   // Zoom-1-Ruhe: Fokus-Rahmen, Schreibmarke, Wort-Marke im eigenen kleinen Fenster (nur bei Änderung)
 				{ // Bilder je Sekunde zählt GEZEICHNETE Bilder; im Leerlauf fällt der Wert auf ca. 1 (Sicherheitsnetz) bzw. 0.
 					LARGE_INTEGER t1; QueryPerformanceCounter(&t1);
 					const double seitSekunde = double(t1.QuadPart - sekundeStart.QuadPart) / double(frequenz.QuadPart);
@@ -9446,6 +9570,76 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 			lm_setzeShaderOrdner(alterOrdner.c_str());
 		}
 
+		{ // Zoom-1-Ruhe (16.12.2026): Entscheidung (reine Funktion) und Auflage = genau das, was die Shader bei 1-fach über das Bild malen
+			RuheLage r0;
+			pruefe(zoom1Ruhe(r0), "Zoom-1-Ruhe: Vollbild 1-fach, Filter normal, Farben neutral, Zeiger wie der echte -> die Lupe ruht");
+			int gegen = 0, faelle = 0;
+			auto nein = [&](const std::function<void(RuheLage&)>& f) { RuheLage x; f(x); faelle++; if (!zoom1Ruhe(x)) gegen++; };
+			nein([](RuheLage& x) { x.zoom = 1.25f; }); nein([](RuheLage& x) { x.art = 1; }); nein([](RuheLage& x) { x.art = 5; }); nein([](RuheLage& x) { x.uebersicht = true; });
+			nein([](RuheLage& x) { x.eingefroren = true; }); nein([](RuheLage& x) { x.einfrierKaesten = true; }); nein([](RuheLage& x) { x.filter = LM_FILTER_INVERTIERT; });
+			nein([](RuheLage& x) { x.filter = LM_FILTER_SMART; }); nein([](RuheLage& x) { x.filter = LM_FILTER_ZWEIFARBIG; }); nein([](RuheLage& x) { x.farbeNeutral = false; });
+			nein([](RuheLage& x) { x.toenStaerke = 0.3f; }); nein([](RuheLage& x) { x.zeigerGroesse = 2.0f; }); nein([](RuheLage& x) { x.zeigerFarbeStandard = false; });
+			nein([](RuheLage& x) { x.zlokArt = 1; }); nein([](RuheLage& x) { x.finder = true; }); nein([](RuheLage& x) { x.hinweis = true; });
+			nein([](RuheLage& x) { x.lesezeileImBild = true; }); nein([](RuheLage& x) { x.bildAnforderung = true; }); nein([](RuheLage& x) { x.ohneErfassung = true; }); nein([](RuheLage& x) { x.abgeschaltet = true; });
+			pruefe(gegen == faelle, "Gegenprobe Zoom-1-Ruhe: ändert die Lupe das Bild (Zoom > 1, angedockt, Übersicht, Einfrieren, Filter, Farben, Tönung, eigener Zeiger, Zeiger-Lokator/-Finder, Plakette, Lesezeile, Belegbild) oder ist sie abgeschaltet, ruht sie nicht (" + std::to_string(gegen) + " von " + std::to_string(faelle) + ")");
+			{ RuheLage x; x.zeigerGroesse = 0.0f; RuheLage y; y.zeigerGroesse = 1.0f; pruefe(zoom1Ruhe(x) && zoom1Ruhe(y), "Zoom-1-Ruhe: eigener Zeiger aus oder in Normalgröße - der echte Zeiger genügt"); }
+			// Auflage gegen die Shader: dreimal andere Arten von Fokus-Rahmen, Schreibmarke und Wort-Marke, je das GPU-Bild bei 1-fach gegen Grundbild + Auflage (Prozessor)
+			const RECT altBs = mBildschirm; const int altB = mBreite, altH = mHoehe, altDpi = mBsDpi;
+			mBildschirm = { 0, 0, B, H }; mBreite = B; mHoehe = H; mBsDpi = 96;
+			RECT sRahmen; uint32_t sRF; float sRD; int sRA; { std::lock_guard<std::mutex> g(gRahmenSperre); sRahmen = gRahmenRect; sRF = gRahmenFarbe; sRD = gRahmenDicke; sRA = gRahmenArt; }
+			RECT sMarke; int sMA; uint32_t sMF; float sMD; { std::lock_guard<std::mutex> g(gMarkeSperre); sMarke = gMarkeRect; sMA = gMarkeArt; sMF = gMarkeFarbe; sMD = gMarkeDicke; }
+			RECT sWort; int sWA; uint32_t sWF; int sWD; { std::lock_guard<std::mutex> g(gWortSperre); sWort = gWortRect; sWA = gWortArt; sWF = gWortFarbe; sWD = gWortDeckkraft; }
+			lm_setzeFokusRahmen(0, 0, 0, 0); lm_setzeSchreibmarke(0, 0, 0, 0); lm_setzeWortMarke(0, 0, 0, 0);
+			const std::vector<uint32_t> grund = lauf(0, 0, 1, 0, 0, 0, keineMaus, nullptr);
+			struct AFall { int ra, ma, wa; RECT r, m, w; };
+			const AFall af[3] = { { 0, 2, 1, { 60, 50, 300, 140 }, { 120, 200, 122, 222 }, { 330, 300, 420, 320 } },
+			                      { 1, 3, 3, { 40, 260, 260, 380 }, { 500, 100, 502, 118 }, { 420, 420, 520, 440 } },
+			                      { 2, 1, 2, { 300, 40, 560, 90 }, { 100, 400, 102, 430 }, { 600, 200, 700, 222 } } };
+			int abweichend = 0, gemalt = 0, ausserhalb = 0, umrissOk = 1;
+			for (const AFall& a : af) {
+				lm_setzeFokusRahmenAussehen(0xFF00FF, 5); lm_setzeFokusRahmenArt(a.ra); lm_setzeFokusRahmen(a.r.left, a.r.top, a.r.right, a.r.bottom);
+				lm_setzeSchreibmarkenAussehen(a.ma, 0x2080FF, 3); lm_setzeSchreibmarke(a.m.left, a.m.top, a.m.right, a.m.bottom);
+				lm_setzeWortMarkenAussehen(a.wa, 0xFFEB3B, 40); lm_setzeWortMarke(a.w.left, a.w.top, a.w.right, a.w.bottom);
+				const std::vector<uint32_t> gpu = lauf(0, 0, 1, 0, 0, 0, keineMaus, nullptr);
+				const AuflageFormen fo = auflageFormenJetzt();
+				const RECT u = auflageUmriss(fo, B, H);
+				if (u.right <= u.left) { umrissOk = 0; continue; }
+				const int ub = u.right - u.left, uh = u.bottom - u.top;
+				std::vector<uint32_t> auf(size_t(ub) * uh, 0);
+				auflageMalen(fo, auf.data(), ub, uh, u.left, u.top);
+				for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < B; xx++) {
+					const size_t i = size_t(yy) * B + xx;
+					const bool drin = xx >= u.left && xx < u.right && yy >= u.top && yy < u.bottom;
+					const uint32_t ap = drin ? auf[size_t(yy - u.top) * ub + (xx - u.left)] : 0;
+					if (gpu[i] != grund[i]) { gemalt++; if (!drin) ausserhalb++; }
+					const float rest = 1.0f - float(ap >> 24) / 255.0f;
+					int maxD = 0;
+					for (int k = 0; k < 3; k++) { const float c = float(kanal(ap, k)) + float(kanal(grund[i], k)) * rest; maxD = std::max(maxD, std::abs(int(c + 0.5f) - kanal(gpu[i], k))); }
+					if (maxD > 2) abweichend++;
+				}
+			}
+			pruefe(umrissOk && gemalt > 3000 && ausserhalb == 0, "Zoom-1-Ruhe, Auflage: alles, was die Shader bei 1-fach malen, liegt im Umriss der Auflage (" + std::to_string(gemalt) + " Pixel gemalt, " + std::to_string(ausserhalb) + " außerhalb)");
+			pruefe(abweichend == 0, "Zoom-1-Ruhe, Auflage: Grundbild + Auflage (Prozessor) = Bild der Shader, 3 x Rahmen/Block/Unterstrich, Balken/Keile/Ring, Block/Unterstrich/Rahmen (" + std::to_string(abweichend) + " Pixel weichen um mehr als 2 Stufen ab)");
+			{ // Gegenprobe: Auflage ohne Wort-Marke weicht ab (die Prüfung oben sieht also Unterschiede)
+				AuflageFormen fo = auflageFormenJetzt(); fo.wort = false;
+				const RECT u = auflageUmriss(fo, B, H); const int ub = std::max<int>(1, u.right - u.left), uh = std::max<int>(1, u.bottom - u.top);
+				std::vector<uint32_t> auf(size_t(ub) * uh, 0); auflageMalen(fo, auf.data(), ub, uh, u.left, u.top);
+				const std::vector<uint32_t> gpu = lauf(0, 0, 1, 0, 0, 0, keineMaus, nullptr);
+				int ab2 = 0;
+				for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < B; xx++) {
+					const size_t i = size_t(yy) * B + xx; const bool drin = xx >= u.left && xx < u.right && yy >= u.top && yy < u.bottom;
+					const uint32_t ap = drin ? auf[size_t(yy - u.top) * ub + (xx - u.left)] : 0; const float rest = 1.0f - float(ap >> 24) / 255.0f;
+					int maxD = 0; for (int k = 0; k < 3; k++) maxD = std::max(maxD, std::abs(int(float(kanal(ap, k)) + float(kanal(grund[i], k)) * rest + 0.5f) - kanal(gpu[i], k)));
+					if (maxD > 2) ab2++;
+				}
+				pruefe(ab2 > 100, "Gegenprobe Auflage: ohne die Wort-Marke weichen " + std::to_string(ab2) + " Pixel vom Shader-Bild ab");
+			}
+			lm_setzeFokusRahmenAussehen(sRF, sRD); lm_setzeFokusRahmenArt(sRA); lm_setzeFokusRahmen(sRahmen.left, sRahmen.top, sRahmen.right, sRahmen.bottom);
+			lm_setzeSchreibmarkenAussehen(sMA, sMF, sMD); lm_setzeSchreibmarke(sMarke.left, sMarke.top, sMarke.right, sMarke.bottom);
+			lm_setzeWortMarkenAussehen(sWA, sWF, sWD); lm_setzeWortMarke(sWort.left, sWort.top, sWort.right, sWort.bottom);
+			mBildschirm = altBs; mBreite = altB; mHoehe = altH; mBsDpi = altDpi;
+		}
+
 		// 7. Tempo (nur Software-Grafik WARP, also langsamer als jede echte Grafikkarte).
 		LARGE_INTEGER f, a, e; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
 		for (int i = 0; i < 20; i++) lauf(ox + i, oy, z, 3, 2, 1.0f, maus, nullptr);
@@ -10765,6 +10959,128 @@ private:
 		return geaendert;
 	}
 
+	// ---------- Zoom-1-Ruhe und Auflage (16.12.2026, siehe zoom1Ruhe) ----------
+	bool mRuhe = false;              // Lupe ruht: Fenster versteckt, keine Erfassung, kein Zeichnen
+	bool mAlphaNachPresent = false;  // Ruhe verlassen: Fenster durchsichtig gezeigt, nach dem ersten Present wieder deckend (nie ein altes Bild)
+	bool mAlphaBereit = false;       // ... und das Bild aus frischer Erfassung ist gezeichnet
+	const bool mZoom1Alt = GetEnvironmentVariableW(L"FREIELUPE_ZOOM1_ALT", nullptr, 0) > 0;   // Gegenprobe: Verhalten bis 0.2.27
+	bool mTestOhneRuhe = false;      // nur Selbsttest
+	HWND mAuflage = nullptr; bool mAuflageKaputt = false; AuflageFormen mAuflageGezeigt{}; RECT mAuflageFenster{}; bool mAuflageHatInhalt = false;
+	RuheLage ruheLageJetzt(bool finder) const {
+		RuheLage l;
+		l.zoom = gZoom.load(); l.art = mAngewandtArt; l.uebersicht = gUebersicht.load(); l.eingefroren = gEingefroren.load();
+		{ std::lock_guard<std::mutex> g(gEinfrierSperre); for (const auto& e : gEinfrier) if (e.an) l.einfrierKaesten = true; }
+		l.filter = gFilter.load(); l.farbeNeutral = farbanpassungNeutral(gFaHelligkeit.load(), gFaKontrast.load(), gFaSaettigung.load());
+		l.toenStaerke = (gToenFarbe.load() & 0xFFFFFF) ? gToenStaerke.load() : 0.0f;
+		l.zeigerGroesse = gZeigerGroesse.load(); l.zeigerFarbeStandard = gZeigerFuellung.load() == 0xFFFFFFFFu && gZeigerRand.load() == 0xFFFFFFFFu;
+		l.zlokArt = gZlArt.load(); l.finder = finder; l.hinweis = gHnLeer.load() == 0;
+		l.lesezeileImBild = gLzLeer.load() == 0 && !(mLeisteAktiv && mLeZiel);
+		l.bildAnforderung = bildAnforderungOffen(); l.ohneErfassung = mOhneErfassung;
+		l.abgeschaltet = mZoom1Alt || gZoom1RuheAn.load() == 0 || mTestOhneRuhe;
+		return l;
+	}
+	// Grobe Vorhersage beim Aufbau des Fensters (Start, Bildschirmwechsel): ruht die Lupe gleich, wird das Fenster gar nicht erst gezeigt (sonst blitzte es kurz auf).
+	bool ruheBeimAufbau() const { RuheLage l = ruheLageJetzt(false); l.art = begrenzeArt(gAnsichtArt.load()); return zoom1Ruhe(l); }
+	void ruheBeginnen() {
+		if (!mRuhe) { mRuhe = true; gRuheWechsel++; }
+		gRuheJetzt = 1; mAlphaNachPresent = false;
+		if (mFenster && IsWindowVisible(mFenster)) ShowWindow(mFenster, SW_HIDE);
+		freigeben(mDuplikat);   // keine Erfassung: Windows muss für die Lupe nichts mehr kopieren
+		systemZeiger(true);     // echter Zeiger (ohne Verzögerung)
+		mKachelnOffen = false;
+	}
+	void ruheBeenden() {
+		mRuhe = false; gRuheJetzt = 0; gRuheWechsel++;
+		auflageZeigen(false);
+		if (!mDuplikat) { const HRESULT hr = erfassungAufbauen(); if (FAILED(hr)) merkeFehler(hr); }   // scheitert es, baut bildHolen sie wie sonst neu auf
+		if (mFenster && !gHaengt.load()) {
+			SetLayeredWindowAttributes(mFenster, 0, 0, LWA_ALPHA);   // erst durchsichtig: das erste Bild nach der Ruhe muss gezeichnet sein, bevor man das Fenster sieht
+			ShowWindow(mFenster, SW_SHOWNOACTIVATE);
+			mAlphaNachPresent = true;
+		}
+	}
+	static LRESULT CALLBACK auflageProzedur(HWND h, UINT m, WPARAM w, LPARAM l) {
+		if (m == WM_NCHITTEST) return HTTRANSPARENT;
+		if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+		return DefWindowProcW(h, m, w, l);
+	}
+	void auflageZeigen(bool an) {
+		if (!an) {
+			if (mAuflage && IsWindowVisible(mAuflage)) ShowWindow(mAuflage, SW_HIDE);
+			mAuflageHatInhalt = false; gAuflageSichtbar = 0;
+		}
+	}
+	void auflageAbbauen() {
+		gAuflageSichtbar = 0; mAuflageHatInhalt = false;
+		if (!mAuflage) return;
+		HWND h = mAuflage; mAuflage = nullptr; gAuflageH = nullptr; DestroyWindow(h);
+	}
+	// Formen wie im Bild bei 1-fach (zeichnen/etappeAFuellen mit ox = oy = 0, z = 1): Koordinaten relativ zum Bildschirm der Lupe.
+	AuflageFormen auflageFormenJetzt() const {
+		AuflageFormen f;
+		const float B = float(mBreite), H = float(mHoehe);
+		{
+			RECT r; uint32_t fc; float dicke; int rart;
+			{ std::lock_guard<std::mutex> g(gRahmenSperre); r = gRahmenRect; fc = gRahmenFarbe; dicke = gRahmenDicke; rart = gRahmenArt; }
+			dicke = dickeNachDpi(dicke, mBsDpi, gDickenNachDpi.load() != 0);
+			if (r.right > r.left && r.bottom > r.top) {
+				const float l = float(r.left - mBildschirm.left), o = float(r.top - mBildschirm.top), re = float(r.right - mBildschirm.left), u = float(r.bottom - mBildschirm.top);
+				const float d = std::fmax(1.0f, std::floor(dicke + 0.5f));
+				if (re + d > 0 && u + d > 0 && l - d < B && o - d < H) { f.rahmen = true; f.rahmenArt = rart; f.rL = l; f.rO = o; f.rR = re; f.rU = u; f.rD = d; f.rFarbe = fc; }
+			}
+		}
+		{
+			RECT r; int art; uint32_t fc; float d;
+			{ std::lock_guard<std::mutex> g(gMarkeSperre); r = gMarkeRect; art = gMarkeArt; fc = gMarkeFarbe; d = gMarkeDicke; }
+			d = dickeNachDpi(d, mBsDpi, gDickenNachDpi.load() != 0);
+			const MarkeLage m = markeLage(r, mBildschirm, 0, 0, 1, B, H, art, d);
+			if (m.zeigen) { f.marke = true; f.markeArt = art; f.mL = m.l; f.mO = m.o; f.mR = m.r; f.mU = m.u; f.mD = std::fmax(1.0f, std::floor(d + 0.5f)); f.mFarbe = fc; }
+		}
+		{
+			RECT r; int art; uint32_t fc; int dk;
+			{ std::lock_guard<std::mutex> g(gWortSperre); r = gWortRect; art = gWortArt; fc = gWortFarbe; dk = gWortDeckkraft; }
+			const WortLage w = wortLage(r, mBildschirm, 0, 0, 1, B, H, art);
+			if (w.zeigen && dk > 0) { f.wort = true; f.wortArt = art; f.wL = w.l; f.wO = w.o; f.wR = w.r; f.wU = w.u; f.wFarbe = fc; f.wDeck = float(dk) / 100.0f; }
+		}
+		return f;
+	}
+	// Jeder Durchlauf in der Ruhe: Auflage nur bei Änderung neu malen (UpdateLayeredWindow), sonst nichts.
+	void auflagePruefen() {
+		const AuflageFormen f = auflageFormenJetzt();
+		const RECT u = auflageUmriss(f, mBreite, mHoehe);
+		if (u.right <= u.left) { auflageZeigen(false); mAuflageGezeigt = f; return; }
+		if (mAuflageHatInhalt && f == mAuflageGezeigt && mAuflage && IsWindowVisible(mAuflage)) return;
+		if (!mAuflage) {
+			if (mAuflageKaputt) return;
+			WNDCLASSEXW wc{ sizeof(wc) };
+			wc.lpfnWndProc = auflageProzedur; wc.hInstance = GetModuleHandleW(nullptr); wc.lpszClassName = L"FreieLupeAuflage";
+			RegisterClassExW(&wc);
+			// Oberstes Fenster schon bei CreateWindowEx (sonst nicht im UIAccess-Band), klickdurchlässig, nie aktiv, von Bildschirmfotos/der Erfassung ausgenommen
+			HWND h = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"Freie Lupe Auflage", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, nullptr);
+			if (!h) { mAuflageKaputt = true; return; }
+			if (!SetWindowDisplayAffinity(h, WDA_EXCLUDEFROMCAPTURE)) { DestroyWindow(h); mAuflageKaputt = true; return; }
+			mAuflage = h; gAuflageH = h;
+		}
+		const int fb = u.right - u.left, fh = u.bottom - u.top;
+		BITMAPINFO bi{}; bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER); bi.bmiHeader.biWidth = fb; bi.bmiHeader.biHeight = -fh; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+		void* bits = nullptr;
+		HDC bs = GetDC(nullptr);
+		HBITMAP bmp = CreateDIBSection(bs, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+		if (!bmp || !bits) { if (bmp) DeleteObject(bmp); ReleaseDC(nullptr, bs); return; }
+		memset(bits, 0, size_t(fb) * size_t(fh) * 4);
+		auflageMalen(f, static_cast<uint32_t*>(bits), fb, fh, u.left, u.top);
+		HDC mem = CreateCompatibleDC(bs); HGDIOBJ alt = SelectObject(mem, bmp);
+		POINT ziel{ mBildschirm.left + u.left, mBildschirm.top + u.top }, quelle{ 0, 0 }; SIZE groesse{ fb, fh };
+		BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+		UpdateLayeredWindow(mAuflage, bs, &ziel, &groesse, mem, &quelle, 0, &bf, ULW_ALPHA);
+		SelectObject(mem, alt); DeleteDC(mem); DeleteObject(bmp); ReleaseDC(nullptr, bs);
+		if (!IsWindowVisible(mAuflage)) ShowWindow(mAuflage, SW_SHOWNOACTIVATE);
+		SetWindowPos(mAuflage, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+		mAuflageGezeigt = f; mAuflageHatInhalt = true;
+		mAuflageFenster = RECT{ ziel.x, ziel.y, ziel.x + fb, ziel.y + fh };
+		gAuflageL = mAuflageFenster.left; gAuflageO = mAuflageFenster.top; gAuflageR = mAuflageFenster.right; gAuflageU = mAuflageFenster.bottom; gAuflageSichtbar = 1;
+	}
+
 	// ---------- Lokator ----------
 	void lokatorAbbauen() {
 		if (!mLokator) return;
@@ -10935,7 +11251,8 @@ private:
 		if (SUCCEEDED(hr)) hr = mGeraet->CreateRenderTargetView(puffer, nullptr, &mZiel);
 		freigeben(puffer);
 		if (FAILED(hr)) return hr;
-		ShowWindow(mFenster, SW_SHOWNOACTIVATE);
+		// Zoom-1-Ruhe: ruht die Lupe gleich, bleibt das Fenster versteckt (die Hauptschleife zeigt es erst mit einem fertigen Bild)
+		if (ruheBeimAufbau()) { mRuhe = true; gRuheJetzt = 1; } else ShowWindow(mFenster, SW_SHOWNOACTIVATE);
 		return S_OK;
 	}
 
@@ -12566,7 +12883,7 @@ private:
 		if (mKontext) mKontext->ClearState();
 		freigeben(mKontext); freigeben(mGeraet);
 		mEinfach = false; mSoftware = false; mFeatureLevel = D3D_FEATURE_LEVEL_11_0;   // das nächste Gerät entscheidet neu (geraetErzeugen)
-		griffAbbauen(); lokatorAbbauen(); leisteAbbauen();
+		griffAbbauen(); lokatorAbbauen(); leisteAbbauen(); auflageAbbauen(); mRuhe = false; mAlphaNachPresent = false; mAlphaBereit = false; gRuheJetzt = 0;
 		{ std::lock_guard<std::mutex> g(gTeilungSperre); gTeilungStand = TeilungStand{}; }
 		{ std::lock_guard<std::mutex> g(gLokatorSperre); gLokatorStand = LokatorStand{}; }
 		{ std::lock_guard<std::mutex> g(gEinfrierSperre); for (auto& z : gEinfrierGezeigt) z = EinfrierGezeigt{}; }
@@ -12679,6 +12996,7 @@ LM_API void lm_setzeLesezeile(const wchar_t* text, int markeAnfang, int markeLae
 	{
 		std::lock_guard<std::mutex> g(gLesezeileSperre);
 		gLzText = text ? text : L""; gLzMarkeAnfang = markeAnfang; gLzMarkeLaenge = markeLaenge;
+		gLzLeer = gLzText.empty() ? 1 : 0;
 	}
 	gLzZaehler++; gSchmutz++;
 }
@@ -12696,6 +13014,7 @@ LM_API void lm_setzeHinweis(const wchar_t* text, uint32_t schrift, uint32_t grun
 	{
 		std::lock_guard<std::mutex> g(gHinweisSperre);
 		gHnText = text ? text : L""; gHnSchrift = schrift & 0xFFFFFF; gHnGrund = grund & 0xFFFFFF;
+		gHnLeer = gHnText.empty() ? 1 : 0;
 	}
 	gHnZaehler++; gSchmutz++;
 }
@@ -13114,3 +13433,11 @@ LM_API int lm_erzeugeShaderPaket(const wchar_t* ordner) {
 #define ZF_TEIL_API
 #include "zeigerform.inc"
 #undef ZF_TEIL_API
+
+// ---------- Zoom-1-Ruhe (16.12.2026) ----------
+LM_API void lm_setzeZoom1Ruhe(int an) { gZoom1RuheAn = an ? 1 : 0; gSchmutz++; }
+LM_API int lm_holeZoom1Ruhe(int* wechsel) { if (wechsel) *wechsel = gRuheWechsel.load(); return gLaeuft.load() && gRuheJetzt.load() ? 1 : 0; }
+LM_API int lm_holeAuflage(int* rechteck4) {
+	if (rechteck4) { rechteck4[0] = gAuflageL.load(); rechteck4[1] = gAuflageO.load(); rechteck4[2] = gAuflageR.load(); rechteck4[3] = gAuflageU.load(); }
+	return gLaeuft.load() && gRuheJetzt.load() && gAuflageSichtbar.load() ? 1 : 0;
+}
