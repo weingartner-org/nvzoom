@@ -3481,6 +3481,12 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 					pass
 			if not self._verfolgungErlaubt(fokusObjekt):  # Menüs/Steuerelemente/Text einzeln abschaltbar
 				return
+			startmenue = self._startmenueOrt(fokusObjekt, ort)
+			if startmenue is False:  # Startmenü gleitet noch herein: Ansicht bleibt, gleich noch einmal fragen
+				return
+			if startmenue is not None:
+				ort = startmenue
+				punkt = nvdaPunkt = logik.startmenuePunkt(ort)
 			istEcke = bool(ort) and nvdaPunkt == (ort[0], ort[1])
 			protokoll = self._verfolgungsProtokoll
 			eintrag = {"t": round(jetzt, 3), "punkt": nvdaPunkt, "ort": tuple(ort) if ort else None, "ereignis": ausEreignis,
@@ -3545,6 +3551,43 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			if jetzt - self._letzterLog >= _LOG_ABSTAND_S:
 				self._letzterLog = jetzt
 				log.error("NVZoom: Fehler bei der Fokus-Verfolgung", exc_info=True)
+
+	def _startmenueOrt(self, obj, ort):
+		"""Startmenü und Windows-Suche: meldet das Fokus-Objekt keinen brauchbaren Ort (Menü beim Melden noch in Bewegung, siehe logik.startmenueOrtBrauchbar),
+		wird Windows nach dem Feld gefragt, das JETZT den Fokus hat. Rückgabe: None = nichts zu tun, False = noch kein Ort (nicht bewegen), sonst der Ort."""
+		app = (getattr(getattr(obj, "appModule", None), "appName", "") or "").lower()
+		if app not in logik.STARTMENUE_APPS or logik.startmenueOrtBrauchbar(ort):
+			self._startmenueSeit = None
+			return None
+		jetzt = time.monotonic()
+		if getattr(self, "_startmenueSeit", None) is None:
+			self._startmenueSeit = jetzt
+		if jetzt - self._startmenueSeit < 2.0:
+			self._fokusNeu = True  # die ersten 2 s in jedem Takt nachsehen (das Menü bewegt sich noch), danach reicht der Sekundentakt
+		try:
+			frisch = api.getDesktopObject().objectWithFocus()
+			neu = frisch.location if frisch is not None else None
+		except Exception:
+			log.debugWarning("NVZoom: Suchfeld im Startmenü nicht gefunden", exc_info=True)
+			return False
+		if logik.startmenueOrtBrauchbar(neu):
+			return tuple(neu)
+		try:
+			import ctypes
+			from ctypes import wintypes
+
+			user32 = ctypes.WinDLL("user32")
+			user32.GetForegroundWindow.restype = wintypes.HWND
+			hwnd = user32.GetForegroundWindow()
+			r = wintypes.RECT()
+			if not hwnd or not user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(r)):
+				return False
+			dpi = user32.GetDpiForWindow(wintypes.HWND(hwnd))
+			ort = logik.startmenueFeldImFenster((r.left, r.top, r.right, r.bottom), dpi, user32.GetSystemMetrics(1))
+		except Exception:
+			log.debugWarning("NVZoom: Fenster des Startmenüs nicht lesbar", exc_info=True)
+			return False
+		return ort if ort is not None else False
 
 	def _schreibmarkeGanzZeigen(self, punkt, mitte, eintrag=None):
 		"""Rückmeldung 29.11.: bei großer Vergrößerung soll die Unterkante der Schreibmarke am unteren Bildschirmrand stehen (vorher: Oberkante in der Mitte -

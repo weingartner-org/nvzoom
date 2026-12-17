@@ -170,6 +170,42 @@ def mitteStattEcke(punkt: tuple[int, int], ort: tuple[int, int, int, int]) -> tu
 	return (links + breite // 2, oben + hoehe // 2)
 
 
+STARTMENUE_APPS = ("startmenuexperiencehost", "searchhost", "searchapp", "searchui")
+
+
+def startmenueOrtBrauchbar(ort) -> bool:
+	"""Startmenü/Suche (17.12.2026): muss Windows das Startmenü erst laden, meldet NVDA das Suchfeld, während das Menü noch von unten hereingleitet -
+	ohne Größe (0,0,0,0) und mit einer Schreibmarke unter dem Bildschirmrand, und dieses Objekt bleibt so. ort = (links, oben, breite, hoehe)."""
+	return bool(ort) and ort[2] > 0 and ort[3] > 0
+
+
+def startmenuePunkt(ort) -> tuple[int, int]:
+	"""Zielpunkt im Suchfeld: vorn, wo man zu schreiben beginnt."""
+	links, oben, breite, hoehe = ort
+	return (links + min(67, breite // 2), oben + hoehe // 2)
+
+
+def startmenueFeldImFenster(fenster, dpi: int, bildschirmHoehe: int):
+	"""Rückfall, wenn Windows für das Suchfeld dauerhaft keinen Ort liefert (frisch geladenes Startmenü): das Feld sitzt oben links im Fenster von Startmenü/Suche.
+	fenster = (links, oben, rechts, unten) in Bildschirmpixeln. Rückgabe wie NVDAObject.location, None solange das Fenster noch hereingleitet oder zu klein ist."""
+	l, o, r, u = fenster
+	s = (dpi or 96) / 96.0
+	if r - l < 300 * s or u - o < 300 * s or o < 0 or u > bildschirmHoehe:
+		return None
+	x, y = l + int(round(45 * s)), o + int(round(45 * s))
+	return (x - 67, y - 16, 400, 32)
+
+
+def _selbsttestStartmenue() -> None:
+	assert startmenuePunkt(startmenueFeldImFenster((360, 54, 1560, 1008), 144, 1080)) == (428, 122)
+	assert startmenueFeldImFenster((360, 400, 1560, 1354), 144, 1080) is None, "gleitet noch herein"
+	assert startmenueFeldImFenster((0, 0, 200, 100), 96, 1080) is None
+	assert not startmenueOrtBrauchbar((0, 0, 0, 0)) and not startmenueOrtBrauchbar(None)
+	assert startmenueOrtBrauchbar((361, 98, 1065, 48))
+	assert startmenuePunkt((361, 98, 1065, 48)) == (428, 122)
+	assert startmenuePunkt((10, 10, 40, 20)) == (30, 20)
+
+
 def punktImObjekt(punkt: tuple[int, int], ort: tuple[int, int, int, int], rand: int = 16) -> bool:
 	"""Liegt der Fokus-Punkt im fokussierten Objekt (mit etwas Rand)? Ist die Schreibmarke aus dem sichtbaren Teil eines Textfelds geblättert
 	(Mausrad, Bildlaufleiste), meldet NVDA einen Punkt außerhalb (oft 0,0) - dann soll die Ansicht stehen bleiben. ort = (links, oben, breite, hoehe)."""
@@ -3511,4 +3547,5 @@ if __name__ == "__main__":
 	_selbsttestWelle1B()
 	_selbsttestProgramme()
 	_selbsttestSchreibmarkeSichtbar()
+	_selbsttestStartmenue()
 	print("logik.py: alle Prüfungen bestanden")

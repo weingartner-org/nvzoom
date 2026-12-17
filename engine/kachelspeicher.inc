@@ -29,6 +29,20 @@
 	static bool kachelLaeuft(int serie, uint32_t bildNr, uint32_t geaendert, uint32_t geaendertVorher, bool alt) {
 		return serie >= KACHEL_LAEUFT_SERIE && bildNr - geaendert < kachelRuheBilder(geaendert - geaendertVorher, alt);
 	}
+	// 17.12.2026 (Tippen schmiert): die Serie zählt GEZEICHNETE Bilder, und zwischen zwei Tasten zeichnet die Lupe keine - drei Änderungen in Folge waren beim
+	// Schreiben darum schnell beisammen (Buchstabe, Schreibmarke, nächster Buchstabe) und das Wort blieb weich, bis man aufhörte. Kleine Änderungen (höchstens
+	// KACHEL_KLEIN_PX Quellpixel im ganzen Bild) gelten deshalb erst als laufend, wenn sie KACHEL_KLEIN_DAUER_MS lang ohne Pause über KACHEL_KLEIN_LUECKE_MS
+	// kommen. Große Änderungen (Scrollen, Video) wie bisher. Gegenprobe: FREIELUPE_TIPP_ALT=1 = Verhalten bis 0.2.29.
+	static constexpr long long KACHEL_KLEIN_PX = 24000;
+	static constexpr double KACHEL_KLEIN_LUECKE_MS = 75.0, KACHEL_KLEIN_DAUER_MS = 300.0;
+	const bool mTippAlt = GetEnvironmentVariableW(L"FREIELUPE_TIPP_ALT", nullptr, 0) > 0;
+	static int kachelSerie(int serie, uint32_t bilderSeit, double msSeit, bool erste, bool klein) {
+		if (erste || bilderSeit > 3 || (klein && msSeit > KACHEL_KLEIN_LUECKE_MS)) return 1;
+		return std::min(serie + 1, 1000);
+	}
+	static bool kachelLaeuftKlein(int serie, uint32_t bildNr, uint32_t geaendert, uint32_t geaendertVorher, bool alt, bool klein, double serieMs) {
+		return kachelLaeuft(serie, bildNr, geaendert, geaendertVorher, alt) && (!klein || serieMs >= KACHEL_KLEIN_DAUER_MS);
+	}
 	// Wie lange nach dem letzten Zoomwechsel das Bild direkt billig bleibt (ms). Folgt der Wechsel einem anderen binnen 250 ms (Mausrad-Folge, Tastenwiederholung, Gleiten),
 	// bleibt es bei 150 ms, damit der Speicher nicht für jeden Schritt neu angelegt wird. Ein einzelner Sprung braucht nur 24 ms (~2 Bilder, bis der neue Zoom überall steht).
 	static double zoomHaltenMs(double lueckeMs, bool alt) { return (alt || lueckeMs < 250.0) ? 150.0 : 24.0; }
@@ -48,7 +62,8 @@
 	uint64_t mFotoVersion = 1;
 	bool mFotoVerzoegert = false;
 	struct KPlatz { int kx = INT_MIN, ky = INT_MIN; uint32_t gen = 0; bool gueltig = false; uint32_t seit = 0; uint32_t geaendert = 0, geaendertVorher = 0; int serie = 0;   // serie: Änderungen in Folge mit höchstens 3 Bildern Abstand
-		bool alt = false; int nAend = 0; RECT aend[KACHEL_AEND] = {}; };
+		bool alt = false; int nAend = 0; RECT aend[KACHEL_AEND] = {};
+		bool klein = false; double geaendertMs = 0, serieSeitMs = 0; };   // klein: die ganze Serie bestand aus kleinen Änderungen; Zeiten der letzten Änderung und des Serienbeginns
 	static void aendMerken(KPlatz& p, const RECT& d) {
 		auto vereint = [](const RECT& a, const RECT& b) { return RECT{ std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom) }; };
 		auto flaeche = [](const RECT& a) { return (long long)(a.right - a.left) * (a.bottom - a.top); };
@@ -137,6 +152,10 @@ private:
 		if (alles) { mRingGen++; return; }
 		if (r.empty() || mRingZoom <= 0) return;
 		const float z = mRingZoom, m = mRingRand;
+		long long flaeche = 0;
+		for (const RECT& d : r) flaeche += (long long)(d.right - d.left) * (d.bottom - d.top);
+		const bool klein = !mTippAlt && flaeche <= KACHEL_KLEIN_PX;
+		const double jetztMs = zeitMs();
 		for (KPlatz& p : mRingPlatz) {
 			if (p.gen != mRingGen || p.kx == INT_MIN) continue;   // auch ungültige Kacheln: ihr Inhalt-Alter (geaendert) zählt für die Ruheregel
 			// Quell-Rechteck der Kachel
@@ -147,7 +166,11 @@ private:
 				if (!getroffen) {
 					getroffen = true;
 					if (p.gueltig) { p.gueltig = false; p.seit = mBildNr; p.alt = true; p.nAend = 0; }
-					if (p.geaendert != mBildNr) { p.serie = (p.geaendert != 0 && mBildNr - p.geaendert <= 3) ? std::min(p.serie + 1, 1000) : 1; p.geaendertVorher = p.geaendert; p.geaendert = mBildNr; }
+					if (p.geaendert != mBildNr) {
+						p.serie = kachelSerie(p.serie, mBildNr - p.geaendert, jetztMs - p.geaendertMs, p.geaendert == 0, klein);
+						if (p.serie == 1) { p.serieSeitMs = jetztMs; p.klein = klein; } else p.klein = p.klein && klein;
+						p.geaendertVorher = p.geaendert; p.geaendert = mBildNr; p.geaendertMs = jetztMs;
+					} else p.klein = p.klein && klein;
 					mInhaltGeaendertMs = zeitMs();
 				}
 				if (p.alt) aendMerken(p, d);   // jedes Rechteck, das die Kachel samt Einflussrand berührt
@@ -607,7 +630,7 @@ private:
 		if (!mTestKachelN) {
 			auto laeuft = [&](const Kand& c) {
 				const KPlatz& p = mRingPlatz[size_t(kMod(c.ky, mRingNY)) * mRingNX + kMod(c.kx, mRingNX)];
-				return kachelLaeuft(p.serie, mBildNr, p.geaendert, p.geaendertVorher, mScharfAlt);
+				return kachelLaeuftKlein(p.serie, mBildNr, p.geaendert, p.geaendertVorher, mScharfAlt, p.klein, p.geaendertMs - p.serieSeitMs);
 			};
 			ruhig = int(std::stable_partition(fehlt.begin(), fehlt.end(), [&](const Kand& c) { return !laeuft(c); }) - fehlt.begin());
 		}
@@ -1053,6 +1076,15 @@ public:
 			const bool zoomOk = zoomHaltenMs(1.0e12, false) == 24.0 && zoomHaltenMs(100.0, false) == 150.0 && zoomHaltenMs(249.0, false) == 150.0 && zoomHaltenMs(251.0, false) == 24.0;
 			pruefe(zoomOk, vor + "Einzelner Zoomsprung wird nach 24 ms geschärft, eine Folge von Zoomschritten (Abstand unter 250 ms) hält weiter 150 ms");
 			pruefe(zoomHaltenMs(1.0e12, true) == 150.0, vor + "Gegenprobe: mit FREIELUPE_SCHARF_ALT hält auch ein einzelner Zoomsprung 150 ms");
+		}
+		{ // Tippen schmiert nicht (17.12.2026, reine Rechnung, mit Gegenproben)
+			bool ok = kachelSerie(2, 1, 110.0, false, true) == 1;          // nächster Buchstabe nach 110 ms: neue Serie
+			ok = ok && kachelSerie(2, 1, 16.0, false, true) == 3;           // Buchstabe + Schreibmarke + Nachmalen: Serie 3 ...
+			ok = ok && !kachelLaeuftKlein(3, 100, 100, 99, false, true, 50.0);   // ... aber nach 50 ms noch nicht laufend
+			ok = ok && kachelLaeuftKlein(20, 100, 100, 99, false, true, 400.0);  // kleine Animation ohne Pause: laufend
+			pruefe(ok, vor + "Tippen: kleine Änderungen gelten erst nach 300 ms ohne Pause als laufender Inhalt");
+			const bool gross = kachelSerie(2, 1, 110.0, false, false) == 3 && kachelLaeuftKlein(3, 100, 100, 99, false, false, 50.0) && kachelSerie(9, 4, 16.0, false, false) == 1;
+			pruefe(gross, vor + "Gegenprobe: große Änderungen (Scrollen, Video) gelten wie bisher ab der 3. Änderung als laufend");
 		}
 		mTestKachelN = 0; mKachelModus = 0; gEntfaerben = altE;
 		freigeben(lager); freigeben(ziel);

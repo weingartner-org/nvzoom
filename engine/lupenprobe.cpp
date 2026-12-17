@@ -1679,7 +1679,9 @@ static DWORD WINAPI flackerFaden(LPVOID)
 	SendMessageW(gFlEdit, WM_SETFONT, (WPARAM)CreateFontW(-15, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI"), TRUE);
 	ShowWindow(h, 6); ShowWindow(h, 3); SetForegroundWindow(h);
 	SetFocus(gFlEdit); SendMessageW(gFlEdit, EM_SETSEL, 1000, 1000);
-	SetTimer(h, 1, 600, nullptr); SetTimer(h, 2, 250, nullptr); SetTimer(h, 3, 530, nullptr);
+	UINT tippMs = 250;   // FREIELUPE_TIPP_MS: Abstand der getippten Buchstaben (zügiges Schreiben: ~110)
+	{ wchar_t t[16]; if (GetEnvironmentVariableW(L"FREIELUPE_TIPP_MS", t, 16) > 0 && _wtoi(t) >= 20) tippMs = UINT(_wtoi(t)); }
+	SetTimer(h, 1, 600, nullptr); SetTimer(h, 2, tippMs, nullptr); SetTimer(h, 3, 530, nullptr);
 	while (gFlLaeuft) {
 		MSG msg; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
 		MsgWaitForMultipleObjects(0, nullptr, FALSE, 10, QS_ALLINPUT);
