@@ -558,7 +558,16 @@ class KomfortMixin:
 				werte[k] = einst[k]
 			except Exception:
 				pass
-		return logik.systeminfoText(nvda, addon, windows, dll is not None, funktionen, qualitaet, bildschirme, werte)
+		text = logik.systeminfoText(nvda, addon, windows, dll is not None, funktionen, qualitaet, bildschirme, werte)
+		try:
+			from . import uiaccess
+
+			ua = uiaccess.hatUIAccess()
+			text += "\n" + (_("UIAccess: ja (NVDA installiert)") if ua else _("UIAccess: NEIN - NVDA nicht installiert, Startmenü und Suche vergrößert Windows, QuickInfos nicht")
+				if ua is False else _("UIAccess: unbekannt"))
+		except Exception:
+			log.debugWarning("NVZoom: UIAccess für die Systeminfo nicht geprüft", exc_info=True)
+		return text
 
 	def script_systeminfoKopieren(self, gesture) -> None:
 		"""Umschalt+I in der Schicht: Systeminfo in die Zwischenablage (NVDA- und Add-on-Version, Maschine, Grafik, Bildschirme, Einstellungen)."""

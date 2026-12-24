@@ -147,6 +147,10 @@ LM_API int lm_smartDatei(const wchar_t* ein, const wchar_t* aus);
 // (c) steht die Maus in einer Ausnahme, pausiert die Verfolgung; ein Fokus-Punkt in einer Ausnahme wird ignoriert;
 // Maus-Mitführen setzt die Maus nie in eine Ausnahme.
 LM_API void lm_setzeAusnahmen(const int32_t* rechtecke, int anzahl);
+// 18.12.2026: Bildrechtecke, die NVDA kennt (Grafiken im Browser ...): je (links, oben, rechts, unten) in Desktop-Koordinaten (physische Pixel), rechts/unten ausgeschlossen,
+// höchstens 64 (mehr ignoriert), anzahl 0 = keine; ersetzt die vorige Liste. Bei smart invertiert gelten die Quellpixel darin sicher als Foto (nicht invertiert), ohne Mindestgröße.
+// Wirkt im nächsten Bild; ist smart aus, kostet es nichts.
+LM_API void lm_setzeFotoRechtecke(const int32_t* rechtecke, int anzahl);
 
 // Ansicht: art 0 = Vollbild, 1 = angedockt links, 2 = rechts, 3 = oben, 4 = unten, 5 = Lupenfenster, 6 = Zeilenlupe (siehe Etappe B unten; andere Werte = 0).
 // anteil = Anteil des Bildschirms für die Lupe (0.2 bis 0.8). Angedockt belegt die Lupe nur diesen Streifen, als AppBar beim
@@ -276,6 +280,7 @@ LM_API void lm_testRadModifikatoren(int m);
 #define LM_FEHLER_HAENGER ((int32_t)0xE1B00001)
 LM_API int lm_holeHaengerAnzahl(void);   // wie oft der Wächter eingegriffen hat (seit Programmstart)
 LM_API int lm_haengt(void);              // 1 = Fenster ist gerade wegen eines Hängers versteckt
+LM_API void lm_testAusfall(int art);     // NUR TESTS: 1 = Grafikkarte weg (Treiber-Neustart), 2 = Ausnahme im Zeichenfaden (wie Speicher voll)
 LM_API void lm_testHaenger(int ms);      // NUR TESTS: der Zeichenfaden schläft beim nächsten Durchlauf ms Millisekunden
 
 // ---------- Schwache Hardware: Leistungswächter (automatische Qualität), Feature-Level-Rückfall ----------
@@ -508,11 +513,28 @@ typedef struct LmTaktBild {
 	int32_t reserve2;           // geänderte Fläche der Erfassung seit dem letzten Bild (Tausend Quellpixel)
 	uint32_t dxgiPresentCount;   // (nicht belegt: GetFrameStatistics in jedem Bild halbierte am Laptop die Bildrate) DXGI-Statistik: Nummer des zuletzt angezeigten Bildes, 0 = unbekannt
 	uint32_t dxgiRefreshCount;   // ... und der Bildwechsel des Bildschirms, an dem es angezeigt wurde
-	int32_t billigKpx;           // (29.11.2026) in diesem Bild weich (bikubisch) gezeichnete Fläche, Tausend Ausgabe-Pixel - Kacheln mit altem scharfem Bild nur an den geänderten Stellen
+	int32_t billigKpx;           // (29.11.2026) in diesem Bild weich (bikubisch) gezeichnete Fläche, Tausend Ausgabe-Pixel - Kacheln mit altem scharfem Bild nur an den geänderten Stellen
 	int32_t vgGeprueft;          // (29.11.2026) Änderungs-Rechtecke, die die Grafikkarte geprüft hat (seit dem letzten Bild)
 	int32_t vgVerworfen;         // ... davon ohne geänderte Pixel verworfen
 	int32_t vgZuSpaet;           // ... ohne Antwort in der Wartezeit (bleiben als geändert)
 	int32_t vgWarteUs;           // (14.12.2026) so lange (Mikrosekunden) hat der Zeichenfaden in diesem Bild auf die Antworten der Prüfung gewartet
+	// 20.12.2026 (Flimmern weich/scharf aus Videos aus einem Test): warum der Kachelspeicher seit dem letzten Bild ganz ungültig wurde (neue Generation), Bits:
+	// 1 Shader-Fassung, 2 Konstanten (Einstellung), 4 Zusatz (Foto-Maske, Textwissen, Bildschirm, Shader-Stufe, Kopie), 8 Zoom, 16 Erfassung "alles" (Inhalt unbekannt),
+	// 32 Ring neu angelegt, 64 neue Erfassung mit der alten Kopie verglichen (statt alles), 0 = keine neue Generation
+	int32_t ungueltigGrund;
+	int32_t ungueltigFeld;       // bei Bit 2: Byte-Versatz des ersten geänderten Felds in den Konstanten; bei Bit 4: 1000 + Nummer des Zusatzes; -1/0 = keins
+	int32_t altBehalten;         // Kacheln, die nach einer neuen Generation ihr altes scharfes Bild behalten haben (statt billig)
+	int32_t vgOffen;             // Änderungs-Rechtecke ohne Antwort der Prüfung, deren Urteil nachgeholt wird (nicht sofort "geändert")
+	int32_t vgNachgeholt;        // ... davon im nachgeholten Urteil wirklich geändert (erst dann weich)
+	// 22.12.2026 (Startmenü): warum ein nachgeholtes Urteil "geändert" wurde, und was Windows seit dem letzten eigenen Bild gemeldet hat
+	int32_t vgAbgelaufen;        // Zeit abgelaufen, keine Antwort der Grafikkarte
+	int32_t vgAntwortGeaendert;  // Antwort kam: Pixel wirklich geändert
+	int32_t vgFehler;            // Abfrage fehlgeschlagen
+	int32_t vgAlterMs;           // Alter der ältesten offenen Abfrage (ms)
+	int32_t vgStill;             // zu lange unbekannte große Stellen, die still (ohne weiches Bild) neu gerechnet werden
+	int32_t meldRechtecke;       // von Windows gemeldete Änderungs-Rechtecke (vor der Prüfung)
+	int32_t meldKpx;             // ... deren Fläche (Tausend Quellpixel)
+	int32_t meldGanz;            // ... Meldungen über (fast) den ganzen Bildschirm
 } LmTaktBild;
 LM_API void lm_setzeTaktProtokoll(int an);
 LM_API int lm_holeShaderOffen(void);   // Anzahl der Shader, die im Hintergrund noch übersetzt werden (0 = alles bereit, volle Qualität)

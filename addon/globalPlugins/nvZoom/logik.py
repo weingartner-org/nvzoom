@@ -579,9 +579,9 @@ def programmZeilen(laufend, nie, jetztNicht, eigene=()) -> list[ProgrammZeile]:
 	return zeilen
 
 
-def programmZeileText(z: ProgrammZeile) -> str:
+def programmZeileText(z: ProgrammZeile, name: str = "") -> str:
 	"""Gesprochener und angezeigter Text einer Zeile: "winword, Aufsatz.docx, links, nur jetzt, eigene Einstellungen"."""
-	teile = [appVonProzess(z.name)]
+	teile = [name or appVonProzess(z.name)]
 	if z.offen and z.titel:
 		teile.append(z.titel)
 	elif not z.offen:
@@ -3521,6 +3521,75 @@ def _selbsttestProgramme() -> None:
 	assert [z.name for z in programmZeilen([], ["lockapp.exe"], [])] == ["lockapp.exe"]   # aber wer es auf "nie" hat, kann es zurückholen
 
 
+# --- Fotos für "smart invertiert": Bildrechtecke, die NVDA kennt (Lesemodus), an die Maschine ---
+FOTO_MAX = 64  # Obergrenze der Maschine (lm_setzeFotoRechtecke)
+FOTO_MIN_KANTE = 16  # kleinere Grafiken (Symbole, Zähler) bleiben weg
+FOTO_ABSTAND_S = 0.3  # höchstens alle 300 ms suchen
+FOTO_ZEIT_S = 0.02  # Zeitgrenze je Durchlauf
+
+
+def fotoRechteckeAusOrten(orte, bereiche, minKante: int = FOTO_MIN_KANTE, maximal: int = FOTO_MAX) -> list[tuple[int, int, int, int]]:
+	"""Aus NVDA-Orten (links, oben, breite, hoehe; physische Pixel) die Foto-Rechtecke (l, t, r, b) machen.
+	bereiche: Rechtecke (l, t, r, b), auf die zugeschnitten wird (Bildschirm, sichtbares Dokument); nur der Schnitt zählt. Ohne Bereich nichts.
+	Unbrauchbares, Leeres, Rechtecke außerhalb und solche, die nach dem Zuschnitt kleiner als minKante sind, entfallen; Doppelte auch.
+	Die größten kommen zuerst, höchstens `maximal`."""
+	if not bereiche:
+		return []
+	grenze = bereiche[0]
+	for b in bereiche[1:]:
+		grenze = (max(grenze[0], b[0]), max(grenze[1], b[1]), min(grenze[2], b[2]), min(grenze[3], b[3]))
+	ergebnis: list[tuple[int, int, int, int]] = []
+	for ort in orte or ():
+		try:
+			l, t, w, h = (int(x) for x in ort)
+		except (TypeError, ValueError):
+			continue
+		if w <= 0 or h <= 0:
+			continue
+		r = (max(l, grenze[0]), max(t, grenze[1]), min(l + w, grenze[2]), min(t + h, grenze[3]))
+		if r[2] - r[0] < minKante or r[3] - r[1] < minKante or r in ergebnis:
+			continue
+		ergebnis.append(r)
+	ergebnis.sort(key=lambda r: (-(r[2] - r[0]) * (r[3] - r[1]), r[1], r[0]))
+	return ergebnis[:max(0, int(maximal))]
+
+
+def fotoRechteckeGeaendert(alt, neu) -> bool:
+	"""True, wenn die Liste neu an die Maschine geschickt werden muss (None = noch nie geschickt gilt als leer)."""
+	return tuple(tuple(r) for r in (alt or ())) != tuple(tuple(r) for r in (neu or ()))
+
+
+def fotoAbstandS(letzteDauerS: float) -> float:
+	"""Abstand bis zum nächsten Suchlauf: normal 300 ms, nach einem langen Lauf (über die Hälfte der Zeitgrenze) 1 s."""
+	return 1.0 if letzteDauerS > FOTO_ZEIT_S / 2 else FOTO_ABSTAND_S
+
+
+def _selbsttestFotoRechtecke() -> None:
+	grenze = [(0, 0, 1920, 1080)]
+	# Umrechnen (l, t, b, h) -> (l, t, r, b); Zuschnitt; kleine weg; größte zuerst
+	assert fotoRechteckeAusOrten([(10, 20, 100, 50)], grenze) == [(10, 20, 110, 70)]
+	assert fotoRechteckeAusOrten([(1900, 1000, 100, 100)], grenze) == [(1900, 1000, 1920, 1080)]  # am Rand zugeschnitten
+	assert fotoRechteckeAusOrten([(-50, -50, 100, 100)], grenze) == [(0, 0, 50, 50)]
+	assert fotoRechteckeAusOrten([(2000, 10, 100, 100)], grenze) == []  # außerhalb
+	assert fotoRechteckeAusOrten([(10, 10, 15, 100)], grenze) == []  # Gegenprobe: zu schmal (15 < 16)
+	assert fotoRechteckeAusOrten([(10, 10, 16, 16)], grenze) == [(10, 10, 26, 26)]  # genau 16 bleibt
+	assert fotoRechteckeAusOrten([(1910, 10, 100, 100)], grenze) == []  # nach Zuschnitt nur 10 breit
+	assert fotoRechteckeAusOrten([(0, 0, 0, 50), (0, 0, -5, 50), None, ("a", 1, 2, 3), (1, 2)], grenze) == []  # Unbrauchbares
+	assert fotoRechteckeAusOrten([(10, 10, 50, 50), (10, 10, 50, 50)], grenze) == [(10, 10, 60, 60)]  # Doppelte
+	zwei = fotoRechteckeAusOrten([(0, 0, 20, 20), (100, 100, 300, 200)], grenze)
+	assert zwei == [(100, 100, 400, 300), (0, 0, 20, 20)]  # größte zuerst
+	viele = [(i * 20, 0, 18, 18) for i in range(100)]
+	assert len(fotoRechteckeAusOrten(viele, grenze)) == 64 and len(fotoRechteckeAusOrten(viele, grenze, maximal=5)) == 5
+	assert fotoRechteckeAusOrten(viele, grenze, maximal=0) == []
+	assert fotoRechteckeAusOrten([(10, 10, 100, 100)], []) == [] and fotoRechteckeAusOrten(None, grenze) == []
+	# zwei Bereiche (Bildschirm und Dokument): nur der Schnitt
+	assert fotoRechteckeAusOrten([(0, 0, 500, 500)], [(0, 0, 1920, 1080), (100, 100, 300, 300)]) == [(100, 100, 300, 300)]
+	# Änderung
+	assert not fotoRechteckeGeaendert(None, []) and not fotoRechteckeGeaendert([(1, 2, 3, 4)], ((1, 2, 3, 4),))
+	assert fotoRechteckeGeaendert([(1, 2, 3, 4)], []) and fotoRechteckeGeaendert(None, [(1, 2, 3, 4)]) and fotoRechteckeGeaendert([(1, 2, 3, 4)], [(1, 2, 3, 5)])
+	assert fotoAbstandS(0.001) == FOTO_ABSTAND_S and fotoAbstandS(0.015) == 1.0
+
+
 def _selbsttestSchreibmarkeSichtbar() -> None:
 	# Ansicht 1080 hoch / Zoom 16 = 67,5 Desktop-Pixel; Schreibmarke 30 hoch (vergrößert 480 = fast halber Bildschirm, Oberkante 500 in der Mitte)
 	h = 1080 / 16
@@ -3547,5 +3616,6 @@ if __name__ == "__main__":
 	_selbsttestWelle1B()
 	_selbsttestProgramme()
 	_selbsttestSchreibmarkeSichtbar()
+	_selbsttestFotoRechtecke()
 	_selbsttestStartmenue()
 	print("logik.py: alle Prüfungen bestanden")

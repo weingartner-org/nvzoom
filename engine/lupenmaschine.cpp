@@ -91,6 +91,7 @@ std::atomic<bool> gMausInAnsicht{false};
 std::atomic<bool> gMausMitfuehren{false};
 std::atomic<uint32_t> gZweiSchrift{0xFFEB1A}, gZweiGrund{0x001459}; // 0xRRGGBB
 std::atomic<int> gGleitenMs{150};
+const bool gTestMausStufig = GetEnvironmentVariableW(L"FREIELUPE_MAUS_STUFIG", nullptr, 0) > 0;   // Gegenprobe: Ansicht folgt ganzen Mauspunkten (bis 0.2.36)
 // Mausverfolgung im Vollbild (lm_setzeMausVerfolgung): 0 zentriert (Standard), 1 proportional (alter Stand), 2 am Rand; Rand als Anteil der Sicht
 std::atomic<int> gMausModus{0};
 std::atomic<float> gMausRand{0.2f};
@@ -100,6 +101,8 @@ const int MAX_AUSNAHMEN = 16;
 std::mutex gAusnahmeSperre;
 std::vector<RECT> gAusnahmen;
 std::atomic<uint32_t> gAusnahmeZaehler{0};
+// 18.12.2026: Bildrechtecke, die NVDA kennt (lm_setzeFotoRechtecke): gelten bei smart invertiert sicher als Foto (Desktop-Koordinaten, rechts/unten ausgeschlossen)
+std::mutex gFotoRSperre; std::vector<RECT> gFotoR; std::atomic<uint32_t> gFotoRZaehler{0};
 // Ansicht: 0 = Vollbild, 1 = links, 2 = rechts, 3 = oben, 4 = unten
 std::atomic<int> gAnsichtArt{0};
 std::atomic<float> gAnsichtAnteil{0.5f};
@@ -430,6 +433,31 @@ void auflageMalen(const AuflageFormen& f, uint32_t* bild, int bB, int bH, int x0
 		else flaeche(L - t, O - t, R + t, U + t, f.wFarbe, f.wDeck, [&](float px, float py) { return (px >= L && px < R && py >= O && py < U) ? 0.0f : 1.0f; });
 	}
 }
+
+// Gedrehter Bildschirm (Windows: Hochformat usw.): die Erfassung liefert Bild und Rechtecke UNGEDREHT. drehung = DXGI_MODE_ROTATION (2 = 90, 3 = 180, 4 = 270 Grad),
+// B x H = Größe des Bildschirms, wie man ihn sieht. Rechteck des Erfassungsbildes -> Rechteck auf dem Bildschirm.
+RECT drehRechteck(int drehung, const RECT& r, LONG B, LONG H) {
+	switch (drehung) {
+	case 2: return RECT{ B - r.bottom, r.left, B - r.top, r.right };
+	case 3: return RECT{ B - r.right, H - r.bottom, B - r.left, H - r.top };
+	case 4: return RECT{ r.top, H - r.right, r.bottom, H - r.left };
+	default: return r;
+	}
+}
+
+// Maus zwischen den ganzen Bildschirmpunkten (23.12.2026): ein Mausschritt verschiebt das Bild um so viele Pixel, wie die Vergrößerung beträgt (16-fach: 16) - bei langsamer
+// Maus ruckelt es. Ansicht und gemalter Zeiger ziehen darum einen Mausschritt in rund 100 ms nach und sind nie mehr als EINEN Bildschirmpunkt hinter der echten Maus:
+// schnelle Bewegungen bleiben unmittelbar, in Ruhe steht alles genau auf der Maus.
+struct MausGlatt {
+	float x = 0, y = 0; double ms = 0; bool gueltig = false, ruht = true;
+	// Rückgabe: noch unterwegs (nächstes Bild nötig)
+	bool schritt(float mx, float my, double jetzt) {
+		if (!gueltig) { x = mx; y = my; ms = jetzt; gueltig = ruht = true; return false; }
+		const float dt = float(std::clamp(jetzt - ms, 0.0, ruht ? 10.0 : 34.0)), a = 1.0f - std::exp(-dt / 35.0f); ms = jetzt;   // nach einer Pause zählt nicht die Pause, sonst wäre der erste Ruck groß
+		auto achse = [a](float& s, float ziel) { s += (ziel - s) * a; s = std::fmax(ziel - 1.0f, std::fmin(ziel + 1.0f, s)); if (std::fabs(ziel - s) < 0.03f) s = ziel; return s != ziel; };
+		const bool bx = achse(x, mx), by = achse(y, my); ruht = !bx && !by; return !ruht;
+	}
+};
 
 // Sanftes Gleiten als reine Funktion: Position nach t Millisekunden von start nach ziel (Ease-out, kubisch).
 // Genau start bei t<=0, genau ziel bei t>=dauer oder dauer<=0; dazwischen monoton.
@@ -1116,6 +1144,8 @@ TeilungStand gTeilungStand;
 std::atomic<bool> gHaengt{false};            // Wächter hat das Fenster versteckt
 std::atomic<bool> gWaechterErholt{false};    // Zeichenfaden: AppBar und Ansicht neu anwenden
 std::atomic<int> gHaengerAnzahl{0};          // wie oft der Wächter eingegriffen hat (seit Programmstart)
+std::atomic<bool> gTestGeraetWeg{false};     // nur Tests: so tun, als wäre die Grafikkarte weggefallen (Treiber-Neustart)
+std::atomic<bool> gTestAusnahme{false};      // nur Tests: Ausnahme im Zeichenfaden (wie Speicher voll)
 std::atomic<int> gTestSchlafMs{0};           // nur Tests: der Zeichenfaden schläft so lange (künstlicher Hänger)
 std::atomic<bool> gWaechterStopp{false};
 std::thread gWaechter;
@@ -1394,6 +1424,9 @@ cbuffer Werte : register(b0) {
 		// ---- Vektorzeiger (neue Felder immer am Ende, siehe zeigerform.inc) ----
 		float4 zfA;            // x = Form (0 = Windows-Zeigerbild), y = Ausgabe-Pixel je Einheit (32er-Zeiger), z = Zeit in s (drehende Formen)
 		float4 zfB;            // xy = Hotspot in Ausgabe-Pixeln, zw = Hotspot in Einheiten der Form
+		// ---- Schmale Lücken bei hohem Zoom (18.12.2026, neue Felder immer am Ende) ----
+		float4 lueckeP;        // x = 1: aus (Gegenprobe, --lupe-datei Bit 524288), 0,25: überall statt nur in Lücken (Stand 0.2.31-0.2.35, Bit 33554432), y = Verschiebung der Schwelle des Rasters zum Papier hin bei hohem Zoom,
+		                       // dünne Striche (22.12.2026): z = Verschiebung der Schwelle am Ende, w = Verschiebung der Mitte beim Schieben (0 = aus)
 };
 Texture2D quelle : register(t0);
 Texture2D zeiger : register(t1);
@@ -1451,6 +1484,21 @@ SamplerState weich : register(s1);
 #endif
 #ifndef SM_R0
 #define SM_R0 0.50
+#endif
+#ifndef SM_SCHATTEN
+#define SM_SCHATTEN 1      // 0 = Stand bis 0.2.30 (kein Schatten-Verlauf in psFoto)
+#endif
+#ifndef SM_SCH_N1
+#define SM_SCH_N1 9        // Schatten-Regel: die Hauptfarbe (Grund) deckt mindestens so viele der 25 Stellen (Text+Schatten: 9-12, glatte graue Fotos meist 5-9)
+#endif
+#ifndef SM_SCH_NZ
+#define SM_SCH_NZ 12       // ... und höchstens so viele Stellen liegen auf der Strecke Grund -> Gegenpol (Schatten: Median 7-10, graue Fotos 13: dort verteilen sich die Tonwerte über die ganze Strecke)
+#endif
+#ifndef SM_SCH_TOL
+#define SM_SCH_TOL 2.5     // Abstand von der Strecke Grund -> Gegenpol, in Vielfachen des Farbabstand-Quadrats
+#endif
+#ifndef SM_SCH_GEWICHT
+#define SM_SCH_GEWICHT 1.0
 #endif
 #ifndef SM_R1
 #define SM_R1 0.75
@@ -1612,7 +1660,9 @@ bool smartRahmenLinie(int2 q) {
 
 // Gegenproben-Schalter in ksTon.y: Bit 1 = ohne Rahmenlinien-Regel (und Mischfarbe statt Quellpixel am Rand), Bit 2 = ohne Verbindungs-Regel
 #define SM_LINIE_AN (fmod(ksTon.y, 2.0) < 0.5)
-#define SM_VERB_AN (ksTon.y < 1.5)
+#define SM_VERB_AN (fmod(ksTon.y, 4.0) < 1.5)
+// Bit 4 (ksTon.y >= 4): ohne die Schatten-Regel in psFoto (Gegenprobe, 18.12.2026; im Betrieb FREIELUPE_KS="SM_SCHATTEN=0")
+#define SM_SCH_AN (ksTon.y < 3.5)
 // Ist das Quellpixel q über eine gerade Kette von Pixeln nahe der Hintergrundfarbe hg (Farbabstand bis SM_HG_FERN) mit einem Block außerhalb des Fotos
 // verbunden? Gesucht wird in den vier Achsrichtungen bis SM_HG_WEG Pixel weit (so breit ist der Randstreifen höchstens). Echter Hintergrund neben dem Foto
 // und Mischpixel am Fotorand sind es; ein dunkler Schatten im Foto hinter einer Rahmenlinie oder einem Fotorand in anderer Farbe nicht.
@@ -1970,6 +2020,13 @@ float entfaerbeStaerke(float3 w[5]) {
 	return gleich * grau * eigen * glatt;
 }
 
+#define ENT_ALT (fmod(ksTon.w, 0.0625) > 0.0078125)   // Gegenprobe (ksTon.w + 1/64): die Schwellen der farbigen Strecke bis 0.2.30
+#ifndef ENT_FARB0
+#define ENT_FARB0 0.08    // Entfärben, farbiger Weg: ab dieser Buntheit des Grundes (relativ zum Sprung Grund -> Schrift) ...
+#endif
+#ifndef ENT_FARB1
+#define ENT_FARB1 0.18    // ... voll (vor dem 18.12.2026 zählte nur die Buntheit der Strecke selbst, 0,30 / 0,50 - getönter Grund mit dunkler Schrift blieb gesäumt)
+#endif
 // Farbige Schrift (z. B. Gelb auf Schwarz im Kontrastmodus): dort ändert sich ein Kanal gar nicht (Blau), (a) und (b) oben greifen nicht.
 // Dasselbe Prinzip, nur auf der Strecke Grund A -> Schrift B statt auf der Grau-Achse: A und B je Kanal aus dem Fenster (Kanal mit der Helligkeit
 // steigend oder fallend), die Deckung des Pixels nur aus den Kanälen, die zwischen A und B deutlich wechseln (gewichtet mit ihrem Sprung).
@@ -2008,7 +2065,14 @@ float entfaerbeFarbig(float3 w[5], out float3 ziel) {
 	float nu = u.r + u.g + u.b;
 	if (nu < 2.0) return 0.0;                     // nur ein Kanal: ClearType kann keinen farbigen Saum machen
 	// Nur, wenn die Strecke Grund -> Schrift selbst farbig ist (Gelb auf Schwarz, Rot auf Weiß). Graue Schrift macht der graue Weg oben.
+	// 18.12.2026: auch bei getöntem Grund (Schwarz auf Creme/Hellblau/Rosa, Weiß auf Blaugrün): dort scheitert der graue Weg (die mittlere Farbe des
+	// Fensters ist getönt, "grau" fällt unter ENT_M0..M1), und es blieben Farbsäume (an Text auf getöntem Grund bis 400 Pixel je Zelle, nach dem Invertieren
+	// ebenso sichtbar). Gegenprobe: FREIELUPE_KS="ENT_FARB0=9;ENT_FARB1=10" (Stand bis 0.2.30) bzw. --lupe-datei Bit 2097152.
 	float farbe = smoothstep(0.3, 0.5, (max(d.r, max(d.g, d.b)) - min(d.r, min(d.g, d.b))) / dl);
+	// ... oder der (reine) Grund selbst ist getönt, ob die Strecke farbig ist oder nicht: dann ist die mittlere Farbe des Fensters getönt (grau scheitert), und der Farbsaum der
+	// ClearType-Schrift liegt trotzdem auf der Strecke Grund -> Schrift. Nur der Grund, nicht die Strecke, denn deren Buntheit entsteht bei Schwarz auf Weiß schon aus angeschnittenen
+	// Fenstern (dort ändert die Regel sonst das Bild neutraler Schrift: gemessen 17 000 Pixel an einer Textzeile).
+	[branch] if (!ENT_ALT) farbe = max(farbe, smoothstep(ENT_FARB0, ENT_FARB1, (max(A.r, max(A.g, A.b)) - min(A.r, min(A.g, A.b))) / dl));
 	if (farbe <= 0.0) return 0.0;
 	float3 sd = u * sign(d); float nenner = dot(u, ad);
 	// Die anderen Kanäle müssen zur Strecke passen: Kontrast-Gelb von Windows ist (255, 238, 50), Blau wechselt also leicht mit (und ist bei
@@ -2812,47 +2876,15 @@ void crAbleitung(float f, out float w[4]) { w[0] = -0.5 + f * (2.0 - 1.5 * f); w
 // Gewicht "zweitönige Schrift": zweitönige Quelle (ungeglättet) und keine lange gerade Kante in der Nähe (siehe psModell)
 float textBinGewicht(float ungeglaettet, float gerade) { return KS_TEXTBIN > 0 ? ungeglaettet * (1.0 - gerade) : 0.0; }
 
+#ifndef KS_CTTHR_TP
+#define KS_CTTHR_TP 0.09  // dasselbe mit Teilpixel-Auswertung (sie gibt normaler Schrift 3 % mehr Tinte; mit 0,09 bleibt sie so kräftig wie in 0.2.36, gemessen an echter GDI-Schrift)
+#endif
 #ifndef KS_CTTHR
 #define KS_CTTHR 0.05     // Schwelle des Rasters bei ClearType-Pixeln um so viel zur Tinte hin gesenkt (dünnere Striche); der Selbsttest "Schrift Windows" (echte GDI-Schrift) bestätigt 0,05 für dunkle Schrift
 #endif
 #ifndef KS_CTPOL
 #define KS_CTPOL 1        // 1: nur bei dunkler Schrift auf hellem Grund (Tinte = Seite A); helle Schrift auf dunklem Grund (Kontrast) bleibt bei der Flächen-Schwelle (Prüfstand Runde 5: sonst +13 % Tinte)
 #endif
-#ifndef KS_ECKG
-#define KS_ECKG 0.0       // Dirigent A3c Runde 7: Krümmungsfluss an echten Quellecken (achsparallel, siehe srEckeMass) um diesen Anteil zurücknehmen (0 = aus)
-#endif
-#ifndef KS_EQ0
-#define KS_EQ0 0.25       // Isotropie des Strukturtensors (4 det / Spur²): ab hier beginnt "Ecke"
-#endif
-#ifndef KS_EQ1
-#define KS_EQ1 0.55
-#endif
-#ifndef KS_EA0
-#define KS_EA0 0.08       // |Sxy| / Spur: bis hier "achsparallel" (Ecke eines Stamms/Balkens), ab KS_EA1 "schräg/rund" (Bauch, Bogen) -> keine Ecke
-#endif
-#ifndef KS_EA1
-#define KS_EA1 0.18
-#endif
-// Eckenmaß je Quellpixel aus der Deckung t der 5x5-Umgebung (Tonfarben des Mittelpixels): Strukturtensor der Gradienten im 3x3-Kern.
-// Hoch nur, wenn Kanten in beiden Achsen vorkommen (Isotropie) UND die Gradienten achsparallel liegen (Sxy klein) - so sitzen Ecken und Strichenden
-// gehinteter und ungehinteter Schrift; kleine Bäuche/Bögen (o, a, b) haben schräge Gradienten (Sxy groß) und bleiben beim Krümmungsfluss.
-float srEckeMass(int2 r, float3 A, float3 d, float dd) {
-	[branch] if (KS_ECKG <= 0.0 || dd <= 0.0025) return 0.0;
-	float tv[25];
-	[unroll] for (int j = 0; j < 5; j++)
-		[unroll] for (int i = 0; i < 5; i++) tv[j * 5 + i] = saturate(dot(klarAt(r + regO + int2(i - 2, j - 2)) - A, d) / dd);
-	float sxx = 0, syy = 0, sxy = 0;
-	[unroll] for (int y = 1; y < 4; y++)
-		[unroll] for (int x = 1; x < 4; x++) {
-			float gx = 0.5 * (tv[y * 5 + x + 1] - tv[y * 5 + x - 1]), gy = 0.5 * (tv[(y + 1) * 5 + x] - tv[(y - 1) * 5 + x]);
-			sxx += gx * gx; syy += gy * gy; sxy += gx * gy;
-		}
-	float spur = sxx + syy;
-	if (spur < 0.05) return 0.0;
-	float iso = 4.0 * (sxx * syy - sxy * sxy) / (spur * spur);
-	float achs = abs(sxy) / spur;
-	return smoothstep(KS_EQ0, KS_EQ1, iso) * (1.0 - smoothstep(KS_EA0, KS_EA1, achs));
-}
 #ifndef KS_ECKBIN
 #define KS_ECKBIN 1       // Dirigent Runde 16: 1-Bit-Schrift - an echten Ecken (Strichende, Balkenende, Winkel) kein Krümmungsfluss (0 = alt: alle Ecken rund)
 #endif
@@ -2895,6 +2927,101 @@ float srEckeBin(int2 r, float3 A, float3 d, float dd) {
 	bool e = srEckpunktEcht(r, A, d, dd) || srEckpunktEcht(r + int2(1, 0), A, d, dd) || srEckpunktEcht(r + int2(0, 1), A, d, dd) || srEckpunktEcht(r + int2(1, 1), A, d, dd);
 	return e ? 1.0 : 0.0;
 }
+int2 ferner(int k) { return k == 0 ? int2(5, 0) : k == 1 ? int2(-5, 0) : k == 2 ? int2(0, 5) : k == 3 ? int2(0, -5) : k == 4 ? int2(4, 4) : k == 5 ? int2(-4, 4) : k == 6 ? int2(4, -4) : int2(-4, -4); }
+int2 weiter(int k) { return k == 0 ? int2(8, 3) : k == 1 ? int2(-3, 8) : k == 2 ? int2(-8, -3) : k == 3 ? int2(3, -8) : k == 4 ? int2(-7, 6) : k == 5 ? int2(7, -6) : k == 6 ? int2(6, 9) : int2(-6, -9); }
+#ifndef KS_DU_POL
+#define KS_DU_POL 1
+#endif
+#ifndef KS_DU_W1
+#define KS_DU_W1 0.9      // Dünne Striche: ab dieser Strichdicke (Quellpixel) keine Wirkung - normale Schrift bleibt, wie sie ist
+#endif
+#ifndef KS_DU_MITTE
+#define KS_DU_MITTE 100.0 // Gewicht des eigenen Pixels gegen die acht Nachbarn (klein: neben dicken Querbalken - F, H, 4 - gilt der dünne Stamm als dick und reißt dort ab)
+#endif
+#ifndef KS_DU_H0
+#define KS_DU_H0 0.15     // ringsum weniger Tinte als das: kein Strich, sondern ein schwacher Farbton (graue Spur neben blauem Knopf)
+#endif
+#ifndef KS_DU_G0
+#define KS_DU_G0 0.15
+#define KS_DU_G1 0.45
+#endif
+#ifndef KS_DU_FL
+#define KS_DU_FL 0.5       // dasselbe an der Flanke eines Strichs: dort sollen die Nachbarn entscheiden
+#endif
+#ifndef KS_DU_R0
+#define KS_DU_R0 0.6
+#define KS_DU_R1 0.9
+#endif
+#ifndef KS_DU_K0
+#define KS_DU_K0 0.68     // bis hier volle Wirkung, ab KS_DU_K1 keine: Striche normaler Schrift liegen ab 0,8 Quellpixel, dünner Schrift bei 0,4 bis 0,8 (gemessen an echten Bildschirmbildern)
+#define KS_DU_K1 0.85
+#endif
+#ifndef KS_DU_SP
+#define KS_DU_SP 0.5       // erst ab hier zählt ein Pixel als schmale Lücke; darunter ist es meist die schwache Stelle eines dünnen Strichs (u, x)
+#endif
+#ifndef KS_DU_W0
+#define KS_DU_W0 0.35     // dünner als das zählt wie KS_DU_W0
+#endif
+// Dünne Striche (22.12.2026, Johannes: "dünner Text, stark vergrößert, Linien verschwinden teilweise"): ein Strich schmaler als ein Quellpixel hat nirgends volle Tinte.
+// Das Schieben zu Tinte/Papier mit der festen Mitte 0,5 hält ihn stellenweise für Papier - schräge Striche (4, 7, x) reißen ab, dünne Bögen schnüren sich ein.
+// Die Mitte (und am Ende die Schwelle) liegt dort bei der Hälfte der ÖRTLICHEN Dicke. Dicke aus den Summen über drei Pixel waagrecht (qx) und senkrecht (qy):
+// für eine gerade Linie jeder Richtung gilt 1/dicke² = 1/qx² + 1/qy².
+// Schmale Lücke (Befund und Idee: Dirigent Runde 127): ein Pixel mit deutlich weniger Tinte als BEIDE Nachbarn; nur dort wirkt die Lücken-Regel (rn/m).
+// Rückgabe (ein Kanal): 0 = nichts; Betrag bis 0,5 = Verschiebung für dünne Striche; Betrag 1..2 = 1 + Lückenmaß. Vorzeichen + : Papier ist B, - : Papier ist A.
+float2 srDuennSpalt(int2 r, float3 A, float3 d, float dd) {
+	[branch] if (dd <= 0.0025) return 0.0;
+	// Der größte Teil eines Bildes ist leer: ringsum gleiche Farbe = weder Strich noch Lücke. Spart dort 28 von 33 Ladezugriffen (Tempo).
+	const float3 m0 = klarAt(r + regO).rgb;
+	const float3 u0 = max(max(abs(klarAt(r + regO + int2(1, 0)).rgb - m0), abs(klarAt(r + regO - int2(1, 0)).rgb - m0)), max(abs(klarAt(r + regO + int2(0, 1)).rgb - m0), abs(klarAt(r + regO - int2(0, 1)).rgb - m0)));
+	[branch] if (max(u0.x, max(u0.y, u0.z)) < 0.012) return 0.0;
+	float k[25], sm = 0;
+	[unroll] for (int j = 0; j < 5; j++)
+		[unroll] for (int i = 0; i < 5; i++) k[j * 5 + i] = saturate(dot(klarAt(r + regO + int2(i - 2, j - 2)) - A, d) / dd);
+	[unroll] for (int n = 0; n < 8; n++) sm += saturate(dot(klarAt(r + regO + ferner(n)) - A, d) / dd);
+	if (KS_DU_POL > 0) {   // weitere acht Punkte: in dichter Schrift (ll, a neben l) lagen vier und mehr der ersten acht auf Tinte, die Seite kippte (weiße Punkte im Strich)
+		[unroll] for (int w = 0; w < 8; w++) sm += saturate(dot(klarAt(r + regO + weiter(w)) - A, d) / dd);
+		sm *= 0.5;
+	}
+	const float pol = 2.0 * smoothstep(0.35, 0.65, sm * 0.125) - 1.0;
+	[branch] if (lueckeP.x > 0.1 && lueckeP.x < 0.5) return float2(sign(pol) * (1.0 + abs(pol)), 0.0);   // Gegenprobe: Lücken-Regel überall (0.2.31 bis 0.2.35)
+	[unroll] for (int m = 0; m < 25; m++) k[m] = pol > 0.0 ? 1.0 - k[m] : k[m];   // jetzt Tinte 0..1
+	const float spalt = smoothstep(0.05, 0.25, max(min(k[11], k[13]), min(k[7], k[17])) - k[12]);
+	if (spalt > KS_DU_SP) return float2(pol * (1.0 + spalt), 0.0);
+	// Eigene Dicke: der Strich darf ein oder zwei Pixel breit liegen (Paar aus dem Pixel und seinem kräftigeren Nachbarn), außerhalb des Paars muss es heller sein - so weit ist es ein Strich.
+	// Quer zählt die Summe der eigenen Zeile, längs die größte Summe der drei Spalten (und umgekehrt für waagrechte Striche). So gilt ein dünner Stamm neben einem dicken Querbalken
+	// (F, H) als dünn und reißt dort nicht ab, die blasse Flanke eines kräftigen Strichs aber als kräftig - sonst würde normale Schrift fetter.
+	float sx[3], sy[3];   // Summen über drei Pixel: Zeilen y-1..y+1 und Spalten x-1..x+1
+	[unroll] for (int q = 0; q < 3; q++) { sx[q] = k[q * 5 + 6] + k[q * 5 + 7] + k[q * 5 + 8]; sy[q] = k[6 + q] + k[11 + q] + k[16 + q]; }
+	const float2 pw = k[13] >= k[11] ? float2(k[12] + k[13], k[11] + k[14]) : float2(k[12] + k[11], k[13] + k[10]);
+	const float2 ps = k[17] >= k[7] ? float2(k[12] + k[17], k[7] + k[22]) : float2(k[12] + k[7], k[17] + k[2]);
+	const float rw = (pw.x - pw.y) / max(pw.x, 0.05), rs = (ps.x - ps.y) / max(ps.x, 0.05);
+	const float2 qe = rw >= rs ? float2(sx[1], max(sy[1], max(sy[0], sy[2]))) : float2(max(sx[1], max(sx[0], sx[2])), sy[1]);
+	const float eigen = k[12] * lerp(KS_DU_FL, KS_DU_MITTE, smoothstep(KS_DU_R0, KS_DU_R1, max(rw, rs)));
+	float summe = eigen * qe.x * qe.y / sqrt(dot(qe, qe) + 1e-6), gew = 0, hoch = k[12];
+	[unroll] for (int y = 1; y < 4; y++)
+		[unroll] for (int x = 1; x < 4; x++) {
+			if (x == 2 && y == 2) continue;
+			const float qx = k[y * 5 + x - 1] + k[y * 5 + x] + k[y * 5 + x + 1], qy = k[y * 5 - 5 + x] + k[y * 5 + x] + k[y * 5 + 5 + x];
+			const float g = k[y * 5 + x];
+			summe += g * qx * qy / sqrt(qx * qx + qy * qy + 1e-6); gew += g; hoch = max(hoch, g);
+		}
+	const float dicke = summe / max(gew + eigen, 1e-3);
+	const float du = pol * 0.5 * (1.0 - clamp(dicke / KS_DU_W1, KS_DU_W0, 1.0)) * (1.0 - smoothstep(KS_DU_K0, KS_DU_K1, dicke)) * smoothstep(0.15, 0.4, gew + k[12]) * smoothstep(KS_DU_H0, KS_DU_H0 + 0.1, hoch);   // fast leere Stelle (Rauschen, Papier): nichts
+	// Die Mitte des Schiebens wandert nur, wo sich der Strich auf zwei Pixel verteilt. Liegt er gerade und genau auf einem Pixel, kippte sonst das ganze Pixel auf einmal zum Papier (weiße Punkte, Lücken)
+	const float nb = rw >= rs ? max(k[11], k[13]) : max(k[7], k[17]);
+	const float laengs = (rw >= rs ? max(k[7], k[17]) : max(k[11], k[13])) / max(k[12], 0.05);   // gerade weiter (auch am Strichende): 1, schräger Strich oder Bogen: klein
+	return float2(du, du * max(smoothstep(KS_DU_G0, KS_DU_G1, min(nb, k[12]) / max(max(nb, k[12]), 0.05)), 1.0 - smoothstep(0.5, 0.8, laengs)));
+}
+bool ctNah(int2 r) {
+	[branch] if (fmod(lueckeP.x, 0.25) > 0.03) return false;   // + 0,0625: ohne Teilpixel (Gegenprobe, Blau-Grün-Rot-Bildschirm)
+	return max(klar.Load(int3(r, 0)).a, max(klar.Load(int3(max(r.x - 1, 0), r.y, 0)).a, klar.Load(int3(min(r.x + 1, regG.x - 1), r.y, 0)).a)) > 0.5;
+}
+#ifndef KS_TP
+#define KS_TP 1
+#endif
+#ifndef KS_DU_TP
+#define KS_DU_TP 1.0      // Anteil der Regel "dünne Striche" an ClearType-Stellen (dort trifft schon das Raster die Lage)
+#endif
 float4 psSrT(VsAus e) : SV_Target {
 	int2 r = int2(e.pos.xy);
 	float3 A = farbeA.Load(int3(r, 0)).rgb, d = farbeB.Load(int3(r, 0)).rgb - A;
@@ -2902,7 +3029,10 @@ float4 psSrT(VsAus e) : SV_Target {
 	float t = dd > 0.0025 ? saturate(dot(klarAt(r + regO) - A, d) / dd) : 0.5;
 	float wb = textBinGewicht(masse.Load(int3(r, 0)).g, gerade.Load(int3(r, 0)).r);
 	float eb = wb > 0.001 ? srEckeBin(r, A, d, dd) : 0.0;
-	return float4(t, wb, srEckeMass(r, A, d, dd), eb);   // r: Deckung t, g: Gewicht "zweitönige Schrift", b: Eckenmaß, a: echte Ecke der 1-Bit-Schrift (Runde 16)
+	float2 du = 0.0;
+	[branch] if (wb < 0.5) du = srDuennSpalt(r, A, d, dd);
+	[branch] if (KS_TP > 0 && KS_DU_TP < 1.0 && abs(du.x) > 0.0001 && abs(du.x) < 0.75 && ctNah(r)) du *= KS_DU_TP;
+	return float4(t, wb, du.x, wb > 0.001 ? eb : du.y);   // r: Deckung t, g: Gewicht "zweitönige Schrift", b: dünner Strich / schmale Lücke, a: echte Ecke der 1-Bit-Schrift (Runde 16); geglättete Schrift (g = 0): Verschiebung der Mitte beim Schieben
 }
 
 float4 psSrInit(VsAus e) : SV_Target {
@@ -2915,25 +3045,58 @@ float4 psSrInit(VsAus e) : SV_Target {
 	return float4(saturate(v), 0, 0, 1);
 }
 
+// Teilpixel (23.12.2026): ClearType-Schrift trägt waagrecht die dreifache Auflösung - R, G und B sind die Tintenanteile dreier Drittel des Pixels, von Windows mit
+// 1-2-3-2-1 (/9) verwischt. Bisher wurden sie zu EINEM Wert je Pixel gemittelt, dünne Stämme und Schrägen verloren dabei ihre Lage. Das Raster hat genau drei Spalten je
+// Quellpixel: an ClearType-Stellen muss es, ebenso verwischt, die drei Farbwerte einzeln treffen. Überall sonst bleibt die Rechnung unverändert.
+#ifndef KS_TP_D
+#define KS_TP_D 0.25      // so viel Farbabstand A-B braucht ein Kanal, sonst gilt für ihn der gemeinsame Wert
+#endif
 float4 psSrFehler(VsAus e) : SV_Target {
 	int2 r = int2(e.pos.xy);
 	float m = 0;
+	[branch] if (KS_TP > 0 && srT.Load(int3(r, 0)).g < 0.001 && ctNah(r)) {
+		float s[7];
+		[unroll] for (int c = 0; c < 7; c++) {
+			const int sx = clamp(r.x * KS_S + c - 2, 0, regG.x * KS_S - 1);
+			s[c] = (srG.Load(int3(sx, r.y * KS_S, 0)).r + srG.Load(int3(sx, r.y * KS_S + 1, 0)).r + srG.Load(int3(sx, r.y * KS_S + 2, 0)).r) * (1.0 / 27.0);
+		}
+		const float3 ist = float3(s[0] + 2.0 * s[1] + 3.0 * s[2] + 2.0 * s[3] + s[4], s[1] + 2.0 * s[2] + 3.0 * s[3] + 2.0 * s[4] + s[5], s[2] + 2.0 * s[3] + 3.0 * s[4] + 2.0 * s[5] + s[6]);
+		const float3 A = farbeA.Load(int3(r, 0)).rgb, d = farbeB.Load(int3(r, 0)).rgb - A;
+		const float t = srT.Load(int3(r, 0)).r;
+		const float3 roh = saturate((laden(r + regO) - A) / (abs(d) > 0.01 ? d : 1.0));
+		return float4((abs(d) > KS_TP_D ? roh : float3(t, t, t)) - ist, 1);
+	}
 	[unroll] for (int j = 0; j < KS_S; j++)
 		[unroll] for (int i = 0; i < KS_S; i++) m += srG.Load(int3(r * KS_S + int2(i, j), 0)).r;
 	float2 tg = srT.Load(int3(r, 0)).rg;
 	float sl = KS_SLACK * tg.y;   // zweitönige (1-Bit-)Quellen: die Quellmasse darf um sl abweichen (Kanten dürfen Ecken abschneiden, Treppen begradigen)
 	float mm = m / float(KS_S * KS_S);
-	return float4(mm < tg.x - sl ? tg.x - sl - mm : (mm > tg.x + sl ? tg.x + sl - mm : 0.0), 0, 0, 1);
+	const float f = mm < tg.x - sl ? tg.x - sl - mm : (mm > tg.x + sl ? tg.x + sl - mm : 0.0);
+	return float4(f, f, f, 1);
 }
 
 float4 psSrUpdate(VsAus e) : SV_Target {
+#if KS_TP
+	// Der Fehler geht auf demselben Weg zurück (1-2-3-2-1 über die Teilpixel); bei drei gleichen Werten ist das genau die bisherige bilineare Verteilung
+	const int px = int(e.pos.x) / KS_S, sp = int(e.pos.x) - px * KS_S;
+	const float vy = e.pos.y / (float(regG.y) * KS_S);
+	const float3 em = srE.SampleLevel(weich, float2((float(px) + 0.5) / float(regG.x), vy), 0).rgb;
+	const float3 el = srE.SampleLevel(weich, float2((float(px) - 0.5) / float(regG.x), vy), 0).rgb, er = srE.SampleLevel(weich, float2((float(px) + 1.5) / float(regG.x), vy), 0).rgb;
+	const float e1 = (sp == 0 ? el.g + 2.0 * el.b + 3.0 * em.r + 2.0 * em.g + em.b : sp == 1 ? el.b + 2.0 * em.r + 3.0 * em.g + 2.0 * em.b + er.r : em.r + 2.0 * em.g + 3.0 * em.b + 2.0 * er.r + er.g) * (1.0 / 9.0);
+#else
 	float e1 = srE.SampleLevel(weich, e.pos.xy / (float2(regG) * KS_S), 0).r;
+#endif
 	float wt = srT.Load(int3(int2(e.pos.xy) / KS_S, 0)).g;
 	float lam = lerp(srPar.y * srPar2.x, srPar2.z, wt);   // Graustufen-Pixel: nur in ihren Durchgängen; zweitönige Schrift: eigene Schrittweite
 	return float4(saturate(srG.Load(int3(int2(e.pos.xy), 0)).r + lam * e1), 0, 0, 1);
 }
 
-float srSchieben(float v, float push) { return v + push * (1.0 / (1.0 + exp(-(v - 0.5) / srPar.w)) - v); }
+float srSchieben(float v, float push, float mitte) { return v + push * (1.0 / (1.0 + exp(-(v - mitte) / srPar.w)) - v); }
+// Vorstufe am Quellpixel r (Gebietskoordinaten): x = Verschiebung für dünne Striche, y = Lücke; beide mit Vorzeichen (+: Papier ist B)
+float2 srLies(int2 r) {
+	const float b = srT.Load(int3(clamp(r, int2(0, 0), regG - 1), 0)).b;
+	return abs(b) > 0.75 ? float2(0, b - sign(b)) : float2(b * lueckeP.z, 0);
+}
 
 #ifndef KS_GGL
 #define KS_GGL 0.3        // Anteil der Glättung entlang der Kante auch bei Graustufen-Schrift. Dirigent A3a (29.11.): 0 wäre am Prüfstand ohne Hinting
@@ -2945,6 +3108,62 @@ float srSchieben(float v, float push) { return v + push * (1.0 / (1.0 + exp(-(v 
 #ifndef KS_ANEPS
 #define KS_ANEPS 0.002
 #endif
+// Mittellinie dünner Striche (23.12.2026): die Rückrechnung findet an schrägen Strichen, deren Tinte von Pixel zu Pixel wechselt, stellenweise keine Lösung mit Tinte - der
+// Strich reißt. Im weichgezeichneten Original ist er aber als durchgehender Grat zu sehen. Grat = Stelle, an der das Gefälle quer zur stärksten Krümmung null ist
+// (Liniensuche nach Steger); so nah daran, wie der Strich mindestens breit sein soll, bleibt Tinte. Nur in der Umgebung dünner Striche und nur im letzten Durchgang.
+#ifndef KS_GR
+#define KS_GR 1.0         // 0 = aus
+#endif
+#ifndef KS_GR_Q0
+#define KS_GR_Q0 0.4     // Senke längs (Krümmung längs / quer), bis zu der es ein durchgehender Strich ist ...
+#define KS_GR_Q1 0.7      // ... und ab der es eine Lücke zwischen zwei Buchstaben ist
+#endif
+#ifndef KS_GR_E0
+#define KS_GR_E0 0.3      // Gefälle längs (Quellpixel, siehe srGrat), bis zu dem es eine Linie ist ...
+#define KS_GR_E1 0.55     // ... und ab dem nicht mehr
+#endif
+#ifndef KS_GR_D0
+#define KS_GR_D0 0.02     // Verschiebung der Regel "dünne Striche", ab der die Mittellinie zu wirken beginnt ...
+#define KS_GR_D1 0.06     // ... und voll wirkt
+#endif
+#ifndef KS_GR_S
+#define KS_GR_S 0.55      // Weichzeichner (Quellpixel)
+#endif
+#ifndef KS_GR_B
+#define KS_GR_B 0.25      // halbe Mindestbreite des Strichs (Quellpixel)
+#endif
+#ifndef KS_GR_L
+#define KS_GR_L 0.10      // so stark muss der Grat mindestens sein (voll ab dem Anderthalbfachen)
+#endif
+float srGrat(float2 u, bool papierB) {   // Rückgabe: Tinte 0..1
+	const int2 m = int2(floor(u + 0.5));
+	float t[25], w[25], sw = 0, mi = 0;
+	[unroll] for (int j = 0; j < 5; j++)
+		[unroll] for (int i = 0; i < 5; i++) {
+			const float2 a = float2(m + int2(i - 2, j - 2)) - u; const int n = j * 5 + i;
+			const float x = srT.Load(int3(clamp(m + int2(i - 2, j - 2), int2(0, 0), regG - 1), 0)).r;
+			t[n] = papierB ? 1.0 - x : x; w[n] = exp(-dot(a, a) / (2.0 * KS_GR_S * KS_GR_S)); sw += w[n]; mi += w[n] * t[n];
+		}
+	mi /= sw;
+	const float q = 1.0 / (KS_GR_S * KS_GR_S);
+	float2 g = 0; float xx = 0, yy = 0, xy = 0;
+	[unroll] for (int k = 0; k < 25; k++) {
+		const float2 a = float2(m + int2(k % 5 - 2, k / 5 - 2)) - u; const float f = w[k] * (t[k] - mi) / sw * q;
+		g += a * f; xx += (a.x * a.x * q - 1.0) * f; yy += (a.y * a.y * q - 1.0) * f; xy += a.x * a.y * q * f;
+	}
+	const float h = 0.5 * (xx - yy), wu = sqrt(h * h + xy * xy + 1e-9), l = 0.5 * (xx + yy) - wu;   // stärkste Krümmung nach unten
+	const float staerke = -l * KS_GR_S * KS_GR_S;
+	[branch] if (staerke < KS_GR_L) return 0.0;
+	float2 n = h > 0.0 ? float2(xy, -(h + wu)) : float2(wu - h, -xy);   // Eigenrichtung zu l (quer zum Strich)
+	n /= max(length(n), 1e-5);
+	const float ab = abs(dot(g, n)) / -l;
+	// Um einen Punkt (i, Satzende) und vor einem Strichende zeigt jeder Strahl nach außen quer dieselbe Krümmung wie eine Linie - dort fällt die Tinte aber LÄNGS stark ab
+	// (Gefälle / Krümmung = Abstand zur Mitte des Punkts). Ohne diese Bedingung wurden i-Punkte zu Sternchen und Strichenden bekamen Spitzen.
+	const float la = abs(g.x * n.y - g.y * n.x) / -l;
+	// Lücke zwischen zwei Buchstaben auf einer Höhe (F7, xz): quer gekrümmt wie eine Linie, aber LÄNGS eine Senke - nicht überbrücken
+	const float senke = (0.5 * (xx + yy) + wu) / -l;
+	return (1.0 - smoothstep(KS_GR_Q0, KS_GR_Q1, senke)) * (1.0 - smoothstep(KS_GR_E0, KS_GR_E1, la)) * saturate((KS_GR_B - ab) * KS_S + 0.5) * smoothstep(KS_GR_L, 1.5 * KS_GR_L, staerke);
+}
 // Ein Durchgang "Schieben + Glätten" je Teilpixel.
 //  Graustufen-Schrift (wt = 0): Werte Richtung 0/1 schieben (Sigmoid) und leicht verwischen (4 Nachbarn), nur in den Durchgängen, in denen srPar2.x = 1.
 //  Zweitönige Schrift (wt = 1): Schieben, dann Krümmungsfluss: je Teilpixel die zweite Ableitung ENTLANG der Kante (Linie gleichen Werts), so werden
@@ -2953,26 +3172,41 @@ float4 psSrGlaetten(VsAus e) : SV_Target {
 	int2 p = int2(e.pos.xy), mx = regG * KS_S - 1;
 	float3 tgw = srT.Load(int3(p / KS_S, 0)).gba;
 	float wt = tgw.x;
-	float c0 = srG.Load(int3(p, 0)).r, gr = c0, bin = c0;
-	float keinFluss = wt * tgw.z;   // Dirigent Runde 16: echte Ecke der 1-Bit-Schrift (psSrT .a) - dort kein Krümmungsfluss (Ecke bleibt eckig), Schieben bleibt
-	[branch] if (wt < 0.999 && srPar2.x > 0.5) {
-		float c = srSchieben(c0, srPar.x);
-		float n = srSchieben(srG.Load(int3(clamp(p + int2(0, -1), int2(0, 0), mx), 0)).r, srPar.x) + srSchieben(srG.Load(int3(clamp(p + int2(0, 1), int2(0, 0), mx), 0)).r, srPar.x)
-			+ srSchieben(srG.Load(int3(clamp(p + int2(-1, 0), int2(0, 0), mx), 0)).r, srPar.x) + srSchieben(srG.Load(int3(clamp(p + int2(1, 0), int2(0, 0), mx), 0)).r, srPar.x);
-		gr = saturate((1.0 - 4.0 * srPar.z) * c + srPar.z * n);
-	}
-	float wm = max(wt, KS_GGL * (1.0 - KS_ECKG * tgw.y));   // Dirigent A3c: an echten Quellecken weniger Krümmungsfluss (Graustufen-Schrift)
-	[branch] if (wm > 0.001) {
+	const float mitte = 0.5 + (wt > 0.001 ? 0.0 : tgw.z * lueckeP.w);   // dünner Strich: Mitte des Schiebens zur Tinte hin (srDuennSpalt)
+	// Die 3x3 Teilpixel werden einmal geladen und für beide Zweige benutzt. Ringsum gleicher Wert (leere Fläche, Inneres eines Buchstabens): nur schieben, nichts zu glätten (Tempo).
+	float g9[9];
+	[unroll] for (int j = 0; j < 3; j++)
+		[unroll] for (int i = 0; i < 3; i++) g9[j * 3 + i] = srG.Load(int3(clamp(p + int2(i - 1, j - 1), int2(0, 0), mx), 0)).r;
+	const float c0 = g9[4], wm = max(wt, KS_GGL);
+	float gr = c0, bin = c0;
+	const float keinFluss = wt * tgw.z;   // Dirigent Runde 16: echte Ecke der 1-Bit-Schrift (psSrT .a) - dort kein Krümmungsfluss (Ecke bleibt eckig), Schieben bleibt
+	const bool grau = wt < 0.999 && srPar2.x > 0.5;
+	const float gMin = min(min(min(g9[0], g9[1]), min(g9[2], g9[3])), min(min(g9[5], g9[6]), min(g9[7], g9[8]))), gMax = max(max(max(g9[0], g9[1]), max(g9[2], g9[3])), max(max(g9[5], g9[6]), max(g9[7], g9[8])));
+	[branch] if (max(gMax, c0) - min(gMin, c0) < 0.0005) {
+		if (grau) gr = srSchieben(c0, srPar.x, mitte);
+		bin = srSchieben(c0, srPar2.w, mitte);
+	} else {
 		float s[9];
-		[unroll] for (int j = 0; j < 3; j++)
-			[unroll] for (int i = 0; i < 3; i++) s[j * 3 + i] = srSchieben(srG.Load(int3(clamp(p + int2(i - 1, j - 1), int2(0, 0), mx), 0)).r, srPar2.w);
+		[unroll] for (int k = 0; k < 9; k++) s[k] = 1.0 / (1.0 + exp(-(g9[k] - mitte) / srPar.w)) - g9[k];   // Schub zu Tinte/Papier, je Zweig mit eigener Stärke
+		if (grau) gr = saturate((1.0 - 4.0 * srPar.z) * (c0 + srPar.x * s[4]) + srPar.z * (g9[1] + g9[7] + g9[3] + g9[5] + srPar.x * (s[1] + s[7] + s[3] + s[5])));
+		[unroll] for (int m = 0; m < 9; m++) s[m] = g9[m] + srPar2.w * s[m];
 		float cc = s[4], ux = 0.5 * (s[5] - s[3]), uy = 0.5 * (s[7] - s[1]);
 		float uxx = s[5] + s[3] - 2.0 * cc, uyy = s[7] + s[1] - 2.0 * cc, uxy = 0.25 * (s[8] - s[6] - s[2] + s[0]);
 		float tt = (uxx * uy * uy - 2.0 * uxy * ux * uy + uyy * ux * ux) / (ux * ux + uy * uy + KS_ANEPS);
 		float ttm = lerp(KS_TTMAX, 1e9, wt);   // Dirigent A3c: Krümmungsfluss bei Graustufen-Schrift begrenzen - echte Ecken (hohe Krümmung) werden nicht mehr abgerundet, kleine Zacken schon
 		bin = saturate(cc + srPar2.y * (1.0 - keinFluss) * clamp(tt, -ttm, ttm));   // an echten 1-Bit-Ecken nur Schieben, kein Fluss
 	}
-	return float4(lerp(gr, bin, wm), 0, 0, 1);
+	float v = lerp(gr, bin, wm);
+	// Letzter Durchgang (nur dort ist lueckeP.z > 0): dünne Striche etwas kräftiger. Statt die Schwelle der Endstufe zu senken, wird hier das Raster um denselben Betrag
+	// verschoben - 9 Teilpixel je Quellpixel statt Zoom² Ausgabe-Pixel, die Endstufe kostet nichts zusätzlich.
+	[branch] if (lueckeP.z > 0.0) {
+		const float2 u = (float2(p) + 0.5) / KS_S - 0.5; const int2 r0 = int2(floor(u)); const float2 g = u - float2(r0);
+		const float sh = lerp(lerp(srLies(r0).x, srLies(r0 + int2(1, 0)).x, g.x), lerp(srLies(r0 + int2(0, 1)).x, srLies(r0 + int2(1, 1)).x, g.x), g.y);
+		v = saturate(v - sh);   // begrenzt: Werte unter 0 ergaben einzelne weiße Punkte mitten im Strich
+		const float gw = KS_GR * smoothstep(KS_GR_D0, KS_GR_D1, abs(sh));   // nur wirklich dünne Striche: normale Schrift bekäme sonst 3 % mehr Tinte
+		[branch] if (gw > 0.001) v = sh > 0.0 ? min(v, 1.0 - gw * srGrat(u, true)) : max(v, gw * srGrat(u, false));
+	}
+	return float4(v, 0, 0, 1);
 }
 
 // Wert und Gefälle des Rasters an der Stelle p (Quell-Koordinaten, stetig; Rückgabe: Wert, d/dx, d/dy je Quellpixel), bikubisch (Catmull-Rom)
@@ -3016,6 +3250,12 @@ float v2Deckung(float2 f, int2 i0, float3 t[16], float3 A, float3 d) {
 	return flaecheAnteil(phi, gx, gy);
 }
 
+#ifndef KS_LK_Z0
+#define KS_LK_Z0 9.0      // Schmale Lücken (18.12.2026): ab diesem Zoom beginnt die Verschiebung der Schwelle (darunter keine Wirkung), voll bei KS_LK_Z1
+#endif
+#ifndef KS_LK_Z1
+#define KS_LK_Z1 16.0
+#endif
 float3 kantenscharf(float2 f, int2 i0) {
 	float3 t[16];
 	[unroll] for (int y = 0; y < 4; y++)
@@ -3077,7 +3317,14 @@ float3 kantenscharf(float2 f, int2 i0) {
 		float ctb = lerp(lerp(klar.Load(int3(regRel(i0), 0)).a, klar.Load(int3(regRel(i0 + int2(1, 0)), 0)).a, f.x), lerp(klar.Load(int3(regRel(i0 + int2(0, 1)), 0)).a, klar.Load(int3(regRel(i0 + int2(1, 1)), 0)).a, f.x), f.y);
 		float pmw = 0; { float iv = 1.0 / (dot(d, d) + 1e-6); [unroll] for (int k = 0; k < 16; k++) pmw += dot(t[k] - A, d) * iv; pmw = saturate(pmw * (1.0 / 16.0)); }   // Anteil Seite B in der Umgebung: überwiegend B = Papier -> Tinte ist A
 		float ctPol = KS_CTPOL > 0 ? smoothstep(0.35, 0.65, pmw) : 1.0;
-		float qs = flaecheAnteil(fe.x - (KS_THR - KS_CTTHR * ctPol * saturate(ctb * 2.0)), fe.y / zoom, fe.z / zoom);   // ClearType-Schrift: Schwelle etwas dünner (Windows macht sie fetter als die Fläche)
+		// Schmale Lücken (Rückmeldung 0.2.30, "rn" sieht bei 16-fach aus wie "m"): die Schrift liegt bei hohem Zoom etwas zu fett (ClearType ~6 % mehr Tinte als die
+		// wahre Fläche, Grau ~3 %), und schmale Lücken unter einem halben Quellpixel laufen zu. Ab KS_LK_Z0 wandert die Schwelle zum Papier hin: Papier ist B -> niedriger.
+		// Welche Seite Papier ist, sagt die weitere Umgebung (acht Punkte 4 bis 5 Pixel weit: überwiegend B = Papier); die 16 Pixel der Umgebung allein irren bei dichter Schrift.
+		float lkS = lueckeP.x < 0.5 ? lueckeP.y * smoothstep(KS_LK_Z0, KS_LK_Z1, zoom) : 0.0;
+		[branch] if (lkS > 0.0001) {   // schmale Lücke (Vorstufe, srT.b): Schwelle zum Papier. Dünne Striche stecken schon im Raster (letzter Durchgang psSrGlaetten).
+			lkS *= lerp(lerp(srLies(i0 - regO).y, srLies(i0 - regO + int2(1, 0)).y, f.x), lerp(srLies(i0 - regO + int2(0, 1)).y, srLies(i0 - regO + int2(1, 1)).y, f.x), f.y);
+		}
+		float qs = flaecheAnteil(fe.x - (KS_THR - (fmod(lueckeP.x, 0.25) > 0.03 ? KS_CTTHR : KS_CTTHR_TP) * ctPol * saturate(ctb * 2.0) - lkS), fe.y / zoom, fe.z / zoom);   // ClearType-Schrift: Schwelle etwas dünner (Windows macht sie fetter als die Fläche)
 		[branch] if (wV2 < 0.001) q = qs;
 		else q = lerp(qs, v2Deckung(f, i0, t, A, d), wV2);
 	}
@@ -3504,6 +3751,25 @@ float4 psFoto(VsAus e) : SV_Target {
 		}
 	}
 	float ruhig = float(n1 + n2) / 25.0;
+#if SM_SCHATTEN
+	// 18.12.2026 (Rückmeldung 7/6: "openlearnspace mit Schatten", smart invertiert pixelig): Text mit weichem Schatten (CSS text-shadow, Blur) hat neben der Hauptfarbe
+	// (Grund) keine zweite Farbe, sondern einen Verlauf Grund -> Schatten/Schrift. Diese Stellen liegen alle auf EINER Strecke im Farbraum (Hauptfarbe -> fernste Stelle),
+	// ein Foto streut dagegen in alle Richtungen. Stellen auf der Strecke zählen darum wie ruhige, solange die Hauptfarbe (Grund) mindestens SM_SCH_N1 der 25 Stellen deckt.
+	// Ohne die Regel wurden die Zeilen eines solchen Textes Foto, das Löcherfüllen machte daraus ein ganzes Foto-Rechteck (halbe Seite nicht invertiert, im Blockraster gestreift).
+	[branch] if (SM_SCH_AN && n1 >= SM_SCH_N1 && ruhig < SM_R1) {
+		int ip = i1; float dp = 0;
+		[unroll] for (int ks = 0; ks < 25; ks++) { const float3 vs = t[ks] - m1; const float ds = dot(vs, vs); if (ds > dp) { dp = ds; ip = ks; } }
+		const float3 ax = t[ip] - m1; const float al = dot(ax, ax);
+		[branch] if (al > 4.0 * eps2) {
+			float nz = 0;
+			[unroll] for (int kz = 0; kz < 25; kz++) {
+				const float3 vz = t[kz] - m1; const float sz = dot(vz, ax) / al; const float3 rz = vz - sz * ax;
+				nz += (dot(vz, vz) >= eps2 && sz > -0.1 && sz < 1.1 && dot(rz, rz) < SM_SCH_TOL * eps2) ? 1.0 : 0.0;
+			}
+			[branch] if (nz <= float(SM_SCH_NZ)) ruhig = max(ruhig, float(n1) / 25.0 + nz / 25.0 * SM_SCH_GEWICHT);
+		}
+	}
+#endif
 	float foto = 1.0 - smoothstep(SM_R0, SM_R1, ruhig);
 	// Runde 52 (F-Smart): glatte, gemalte Bilder und sehr saubere Fotos liegen mit ihren 25 Stellen oft innerhalb der Toleranz (also "ruhig"), sind aber
 	// körnig (keine Stelle genau gleich der Hauptfarbe, Abweichung von einer Ebene 2-8 Stufen) UND bunt. Oberflächen sind entweder genau eben (Flächen, Text: viele
@@ -3775,12 +4041,25 @@ float4 psEinfrier(VsAus e) : SV_Target {
 // Neubau Kern: Änderungs-Rechtecke prüfen. Windows meldet Änderungen auch verdeckter Fenster und des ausgeblendeten Zeigers (gemessen: ständig
 // 689x43 Pixel eines verdeckten Programms) - das neue Erfassungsbild (t18) wird mit der Kopie (t0) verglichen; gleiche Pixel fallen weg (discard),
 // eine Occlusion-Abfrage zählt die geänderten. Kein Ziel nötig (es wird nichts geschrieben).
+// 22.12.2026: bis vgToleranz je Farbe gilt ein Pixel als gleich (b5 nicht gebunden = 0 = genau) - durchscheinende Fenster (Startmenü) lassen Windows bei jedem
+// Bild den ganzen Bildschirm neu mischen, die Pixel wandern dabei um 1-2 von 255 Stufen.
 Texture2D vgNeu : register(t18);
+cbuffer VergleichWerte : register(b5) { float vgToleranz; float3 vgFrei; };
 float4 psVergleich(VsAus e) : SV_Target {
 	const int2 q = int2(e.pos.xy);
 	const float3 a = vgNeu.Load(int3(q, 0)).rgb, b = quelle.Load(int3(q, 0)).rgb;
-	if (a.r == b.r && a.g == b.g && a.b == b.b) discard;
+	if (all(abs(a - b) <= vgToleranz)) discard;
 	return float4(0, 0, 0, 0);
+}
+
+// Gedrehter Bildschirm: das ungedrehte Erfassungsbild (t18) so drehen, wie man es sieht (Umkehrung von drehRechteck)
+cbuffer DrehWerte : register(b6) { int dreh; int3 drehFrei; };
+float4 psDrehen(VsAus e) : SV_Target {
+	const int2 q = int2(e.pos.xy); uint tb, th; vgNeu.GetDimensions(tb, th); int2 s = q;
+	if (dreh == 2) s = int2(q.y, int(th) - 1 - q.x);
+	else if (dreh == 3) s = int2(int(tb) - 1 - q.x, int(th) - 1 - q.y);
+	else if (dreh == 4) s = int2(int(tb) - 1 - q.y, q.x);
+	return float4(vgNeu.Load(int3(s, 0)).rgb, 1);
 }
 
 float4 psRahmenB(VsAus e) : SV_Target {
@@ -3804,6 +4083,9 @@ float4 psRahmenB(VsAus e) : SV_Target {
 )HLSL";
 
 #ifndef SM_FUELL_MIN
+#define SM_FOTO_MIN_PX 100    // 18.12.2026: kleinste Breite/Höhe eines Fotos der eigenen Erkennung in logischen Pixeln (bei 96 DPI 100, bei 192 DPI 200); kleinere Bereiche, flache Bereiche und dünne Rohmasken werden ganz invertiert
+#define SM_FLACH_BIN 12       // flach: Farbwürfel von 12 Stufen, mit Nachbarwürfeln (bis ca. 36 Stufen Spanne) ...
+#define SM_FLACH_ANTEIL 60    // ... enthalten mindestens so viel Prozent der Blockfarben im Rechteck
 #define SM_FUELL_MIN 7        // Löcherfüllen: kleinste Breite/Höhe eines Foto-Bereichs in Blöcken (7 x 4 = 28 Quellpixel)
 #endif
 #ifndef SM_FUELL_MAXDICHTE
@@ -3875,6 +4157,8 @@ struct Konstanten {
 	// Vektorzeiger (Reihenfolge wie im Shader, immer am Ende; zeigerform.inc)
 	float zfForm, zfMass, zfZeit, zfPad1;
 	float zfHotX, zfHotY, zfHx, zfHy;
+	// Schmale Lücken bei hohem Zoom (Reihenfolge wie im Shader, immer am Ende)
+	float lueckeAus, lueckeSchwelle, duennStaerke, duennMitte;
 };
 
 LRESULT CALLBACK fensterProzedur(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -4590,6 +4874,9 @@ struct UebersetzErgebnis { HRESULT hr = E_FAIL; std::vector<uint8_t> code; std::
 
 // Eine Übersetzung (threadsicher): Speicher, dann Platte, dann D3DCompile (und ablegen).
 UebersetzErgebnis shaderUebersetzen(const UebersetzEingabe& ein, const UebersetzAuftrag& a, bool ohneLesen = false) {
+	// Messreihen am Teilpixel-Raster: FREIELUPE_KS_NUR_SR=1 gibt die Versuchswerte aus FREIELUPE_KS nur den psSr...-Shadern (sekundenschnell); die übrigen bleiben, wie sie sind
+	static const bool nurSr = GetEnvironmentVariableW(L"FREIELUPE_KS_NUR_SR", nullptr, 0) > 0;
+	if (nurSr && !ein.makroText.empty() && a.eintritt.compare(0, 4, "psSr") != 0) { UebersetzEingabe o = ein; o.makros.clear(); o.makroText.clear(); return shaderUebersetzen(o, a, ohneLesen); }
 	LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
 	UebersetzErgebnis r;
 	const ShaderSchluessel sk = shaderSchluessel(ein.quellHash1, ein.quellHash2, a.eintritt, a.ziel, ein.flags, ein.makroText, a.variante);
@@ -4887,16 +5174,17 @@ public:
 		bool gezeichneteUebAn = false; float gezeichneterUeb[4] = { 0, 0, 0, 0 };
 		bool linseNeu = false; RECT linseZiel{};   // Fenster der Linse/Zeile muss vor dem nächsten Zeichnen hierhin (Desktop-Koordinaten)
 		uint64_t uebersprungeneRunden = 0; (void)uebersprungeneRunden; // nur für die Fehlersuche im Debugger
-float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Gleiten: wo und wann der letzte neue Fokus begann
+MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Gleiten: wo und wann der letzte neue Fokus begann
 		auto jetztMs = [&] { LARGE_INTEGER q; QueryPerformanceCounter(&q); return 1000.0 * double(q.QuadPart) / double(frequenz.QuadPart); };
 		double zlokBewegtMs = jetztMs(); float gezeichneteZlokSicht = 1.0f;   // Zeiger-Lokator: wann sich die Maus zuletzt bewegt hat / wie sichtbar er im letzten Bild war
 		gSchleifeAktiv = true;
 		while (!gStopp.load()) {
 			gHerzschlag++;
+			if (gTestAusnahme.exchange(false)) throw std::bad_alloc();
 			if (const int schlaf = gTestSchlafMs.exchange(0)) Sleep(DWORD(schlaf)); // nur Tests: künstlicher Hänger
 			// Neubau Kern (Takt): nach einem Present auf das Wartbare der Kette warten (frei, sobald der Bildschirm das Bild genommen hat; höchstens 1 Bild in der
 			// Schlange). Danach werden Erfassung und Maus frisch gelesen - das nächste Bild zeigt den neuesten Stand. Ohne Present (Leerlauf) weckt AcquireNextFrame.
-			if (mGeradePresent) { mGeradePresent = false; if (mWartbar) WaitForSingleObjectEx(mWartbar, 50, FALSE); }
+			if (mGeradePresent) { mGeradePresent = false; if (mWartbar) WaitForSingleObjectEx(mWartbar, 50, FALSE); lochSchliessen(true); } else lochSchliessen(false);
 			// Zoom-1-Ruhe verlassen: das erste Bild mit frisch erfasstem Inhalt ist genommen - jetzt das Fenster wieder deckend (vorher durchsichtig, nie ein altes Bild)
 			if (mAlphaBereit) { mAlphaBereit = false; mAlphaNachPresent = false; if (mFenster && !gHaengt.load()) SetLayeredWindowAttributes(mFenster, 0, 255, LWA_ALPHA); }
 			if (gWaechterErholt.exchange(false)) { mAppBarAktiv = false; mLeisteAppBar = false; mAngewandtArt = -1; } // Wächter hatte die AppBars (Streifen, Leiste) abgemeldet: Ansicht neu anwenden
@@ -4963,24 +5251,26 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 				}
 				// Bewegung im Gang (letztes Bild vor weniger als 250 ms): 1 ms mit dem feinen Zeitgeber warten und nicht blockierend holen - AcquireNextFrame(2) wartete
 				// wegen der groben Systemuhr bis 15,6 ms (gemessen: jedes 10. Bild einen Bildwechsel zu spät).
-				const bool bewegung = !offen && !mTestNieWarten && GetTickCount64() - letzteZeichnungMs < 250;
+				const bool bewegung = !offen && !mTestNieWarten && (GetTickCount64() - letzteZeichnungMs < 250 || !mVgOffen.empty());   // (offenes Urteil der Änderungsprüfung: schnell nachsehen)
 				if (bewegung && mFeinWarten) feinWarten(1000);
 				if (mRuhe) { // ruhen: nur auf Setzer-Aufrufe achten (höchstens ~16 ms Verzug, z. B. Zoom höher, Fokus-Rahmen)
 					const uint32_t s0 = gSchmutz.load();
 					for (int i = 0; i < 4 && gSchmutz.load() == s0 && !gStopp.load(); i++) { if (mFeinWarten) feinWarten(4000); else Sleep(4); }
 				}
 				hr = (mOhneErfassung || mRuhe) ? S_OK : bildHolen((offen || mTestNieWarten) ? 0 : (bewegung && mFeinWarten) ? 0 : bewegung ? 2 : ((mVorratOffen && mKachelModus == 2) ? 8 : 16), neuesBild);
+				if (SUCCEEDED(hr) && (mPresentFehler || gTestGeraetWeg.load())) hr = mPresentFehler ? HRESULT(mPresentFehler) : DXGI_ERROR_DEVICE_REMOVED;
 				if (FAILED(hr)) {
 					merkeFehler(hr);
 					Sleep(200);
-					if (!bildschirmUnveraendert()) {
+					if (geraetWeg() || !bildschirmUnveraendert()) {
+						// (23.12.2026: auch nach einem Ausfall des Grafiktreibers - vorher blieb für immer das letzte Bild über dem Bildschirm stehen)
 						// Bildschirm abgesteckt, Auflösung oder Anordnung geändert (oder anderer Adapter): die alte Erfassung/der alte Ausgang passen nicht mehr -
 						// alles neu auf dem Bildschirm, in dem jetzt die Maus liegt (Windows braucht nach dem Umstecken einen Moment, daher mehrere Versuche).
 						HRESULT h2 = E_FAIL; const std::vector<uint8_t> formDaten = mFormDaten; const DXGI_OUTDUPL_POINTER_SHAPE_INFO formInfo = mFormInfo;
 						// Nie aufgeben (Sperre, Remotedesktop getrennt, Bildschirm aus): weiter versuchen wie beim alten Rückkehr-Weg, erst schnell, dann jede Sekunde.
 						for (int versuch = 0; FAILED(h2) && !gStopp.load(); versuch++) {
 							if (versuch) Sleep(versuch < 6 ? 300 : 1000);
-							abbauen(); h2 = aufbauen(nullptr);
+							abbauen(); mPresentFehler = 0; gTestGeraetWeg = false; h2 = aufbauen(nullptr);
 							if (FAILED(h2)) merkeFehler(h2);
 						}
 						if (FAILED(h2)) { abbauen(); return S_OK; }   // nur bei gStopp
@@ -5058,10 +5348,16 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 			const POINT spur2 = folgeFokus ? POINT{ gFokusX.load(), gFokusY.load() } : mausD;
 			const bool nurDraussen = nurAussen(spur2);   // Nur-Bildschirm: Maus/Fokus auf dem nicht vergrößerten Bildschirm - die Lupe bleibt stehen
 			const bool pausiert = !ersterLauf && (punktInAusnahme(mAlleAusnahmen.data(), nAus, spur2) || nurDraussen);
+			bool mausUnterwegs = false;
+			if (!verfolgungLaeuft(pausiert, eingefroren)) mausGlatt.gueltig = false;
 			if (verfolgungLaeuft(pausiert, eingefroren)) {
 				float zielX, zielY;
 				float px = folgeFokus ? float(gFokusX.load() - mBildschirm.left) : float(maus.x);
 				float py = folgeFokus ? float(gFokusY.load() - mBildschirm.top) : float(maus.y);
+				if (!folgeFokus && !schwebend && !uebersicht && !nurDraussen && z >= 3.0f && !gTestMausStufig && gGleitenMs.load() > 0) {
+					if (ersterLauf) mausGlatt.gueltig = false;
+					mausUnterwegs = mausGlatt.schritt(px, py, jetztMs()); px = mausGlatt.x; py = mausGlatt.y;
+				} else mausGlatt.gueltig = false;
 				if (nurDraussen) { px = float(mBreite) / 2; py = float(mHoehe) / 2; }   // erstes Bild mit der Maus auf dem anderen Bildschirm: Mitte des eigenen
 				if (schwebend) { // Linse/Zeile: Fenster um den Punkt, Quell-Ausschnitt "an Ort und Stelle"; kein Gleiten (das Fenster springt mit)
 					const RECT l = linsenRect(mAngewandtArt, mAngewandtAnteil, mBreite, mHoehe, px, py);
@@ -5079,7 +5375,7 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 						const double dauer = gGleitenMs.load(), t = gleiten ? jetztMs() - gleitStartMs : 0;
 						ox = sichtPosition(gleiten, gleitStartX, zielX, t, dauer);
 						oy = sichtPosition(gleiten, gleitStartY, zielY, t, dauer);
-						gleitenLaeuft = gleiten && t < dauer; // das Bild mit t >= dauer (genau am Ziel) kommt über ansichtBewegt
+						gleitenLaeuft = (gleiten && t < dauer) || mausUnterwegs; // das Bild mit t >= dauer (genau am Ziel) kommt über ansichtBewegt
 						ersterLauf = false;
 					}
 				}
@@ -5122,7 +5418,7 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 			// Nur-Bildschirm: die Maus auf dem anderen Bildschirm ändert das Bild nicht (der eigene Zeiger ist dort aus) - nur der Wechsel hinaus und herein zählt.
 			lage.mausBewegt = nurDraussen ? !gezeichnetNurAussen : (gezeichnetNurAussen || mausD.x != gezeichneteMaus.x || mausD.y != gezeichneteMaus.y || zi.flags != gezeichneteZeigerFlags);
 			lage.ansichtBewegt = rox != gezeichnetOx || roy != gezeichnetOy || rz != gezeichnetZ || uebBewegt || linseNeu;
-			lage.gleitenAktiv = gleitenLaeuft;
+			lage.gleitenAktiv = gleitenLaeuft || mMausDx != (mausGlatt.gueltig ? mausGlatt.x - float(maus.x) : 0.0f) || mMausDy != (mausGlatt.gueltig ? mausGlatt.y - float(maus.y) : 0.0f);   // (auch das letzte Bild, genau auf der Maus)
 			lage.einstellungGeaendert = schmutzJetzt != gezeichneterSchmutz || gFokusZaehler.load() != gezeichneterFokus;
 			lage.bildAnforderung = bildAnforderungOffen();
 			lage.wiederholungFaellig = jetztTick - letzteZeichnungMs >= 1000;
@@ -5149,6 +5445,8 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 				mUebL = uebRahmen.l; mUebO = uebRahmen.o; mUebR = uebRahmen.r; mUebU = uebRahmen.u;
 				gezeichneteUebAn = uebAn; memcpy(gezeichneterUeb, uebNeu, sizeof uebNeu);
 				mKachelModus = wegJetzt;
+				mInhaltGezeichnet = mInhaltNr;
+				mMausDx = mausGlatt.gueltig ? mausGlatt.x - float(maus.x) : 0.0f; mMausDy = mausGlatt.gueltig ? mausGlatt.y - float(maus.y) : 0.0f;
 				zeichnen(rox, roy, rz, maus);
 				if (mAlphaNachPresent && !mKopieNeu) mAlphaBereit = true;   // Zoom-1-Ruhe verlassen: Bild aus frischer Erfassung gezeichnet
 				pruefeBildSpeichern();
@@ -5418,9 +5716,17 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 	int lupeDatei(const std::wstring& ein, const std::wstring& aus, float ox, float oy, float z, int filter, int glaettung, int entf, int aB, int aH, int schutzAus) {
 		int B = 0, H = 0; std::vector<uint32_t> quelle;
 		if (!bmpLesen(ein, B, H, quelle)) return -2;
-		mBreite = B; mHoehe = H; mAusB = aB; mAusH = aH; mTestSynchron = true; mTestSchutzAus = (schutzAus & 1) ? 1.0f : 0.0f; mTestTonAus = (schutzAus & 2) ? 1.0f : 0.0f; mTestSmartLinieAus = (schutzAus & 4) ? 1.0f : 0.0f; mTestEckeAlt = (schutzAus & 8) ? 1.0f : 0.0f; mTestFotoFlaecheAus = (schutzAus & 16) ? 1.0f : 0.0f; mTestSmartVerbAus = (schutzAus & 32) ? 1.0f : 0.0f; mTestZweiAlt = (schutzAus & 64) != 0; mTestZweiV1 = (schutzAus & 1024) != 0; mTestWissenAus = (schutzAus & 2048) != 0; mTestLinieAus = (schutzAus & 4096) != 0; mTestWeichAus = (schutzAus & 8192) != 0; testWissenLesen(); mZweiMass = (schutzAus & 128) ? 0.5f : 1.0f; mTestVerlaufAus = (schutzAus & 256) != 0; mTestKornAus = (schutzAus & 16384) != 0; mTestKornTeilAus = (schutzAus & 32768) != 0; mTestSpitzenAlt = (schutzAus & 512) ? 1.0f : 0.0f; mTestKleinAlt = (schutzAus & 65536) != 0; mTestKernAlt = (schutzAus & 131072) != 0; mTestLaufAlt = (schutzAus & 262144) != 0;
+		{ // Test: FREIELUPE_FOTO_RECHTECKE="l,t,r,b;l,t,r,b" wie lm_setzeFotoRechtecke
+			wchar_t puf[1024]; const DWORD n = GetEnvironmentVariableW(L"FREIELUPE_FOTO_RECHTECKE", puf, 1024);
+			std::vector<int32_t> v; if (n > 0 && n < 1024) { wchar_t* p = puf; while (*p) { v.push_back(int32_t(wcstol(p, &p, 10))); while (*p && (*p == L',' || *p == L';' || *p == L' ')) p++; } }
+			lm_setzeFotoRechtecke(v.data(), int(v.size() / 4));
+		}
+		mBreite = B; mHoehe = H; mAusB = aB; mAusH = aH; mTestSynchron = true; mTestSchutzAus = (schutzAus & 1) ? 1.0f : 0.0f; mTestTonAus = (schutzAus & 2) ? 1.0f : 0.0f; mTestSmartLinieAus = (schutzAus & 4) ? 1.0f : 0.0f; mTestEckeAlt = (schutzAus & 8) ? 1.0f : 0.0f; mTestFotoFlaecheAus = (schutzAus & 16) ? 1.0f : 0.0f; mTestSmartVerbAus = (schutzAus & 32) ? 1.0f : 0.0f; mTestZweiAlt = (schutzAus & 64) != 0; mTestZweiV1 = (schutzAus & 1024) != 0; mTestWissenAus = (schutzAus & 2048) != 0; mTestLinieAus = (schutzAus & 4096) != 0; mTestWeichAus = (schutzAus & 8192) != 0; testWissenLesen(); mZweiMass = (schutzAus & 128) ? 0.5f : 1.0f; mTestVerlaufAus = (schutzAus & 256) != 0; mTestKornAus = (schutzAus & 16384) != 0; mTestKornTeilAus = (schutzAus & 32768) != 0; mTestSpitzenAlt = (schutzAus & 512) ? 1.0f : 0.0f; mTestKleinAlt = (schutzAus & 65536) != 0; mTestKernAlt = (schutzAus & 131072) != 0; mTestLaufAlt = (schutzAus & 262144) != 0; mTestLueckeAus = (schutzAus & 524288) != 0; mTestSchattenAlt = (schutzAus & 1048576) != 0; mTestRegionAlt = (schutzAus & 8388608) != 0; mTestFarbSaumAlt = (schutzAus & 2097152) != 0; mTestDuennAus = mTestDuennAus || (schutzAus & 16777216) != 0; mTestLueckeUeberall = mTestLueckeUeberall || (schutzAus & 33554432) != 0;
+		{ wchar_t lk[64]; if (GetEnvironmentVariableW(L"FREIELUPE_LUECKE", lk, 64) > 0) mLueckeSchwelle = float(_wtof(lk)); }
+		{ wchar_t du[64]; if (GetEnvironmentVariableW(L"FREIELUPE_DUENN", du, 64) > 0) { wchar_t* e = du; mDuennStaerke = float(wcstod(du, &e)); if (*e) mDuennMitte = float(_wtof(e + 1)); } }
+		const bool aufGrafik = GetEnvironmentVariableW(L"FREIELUPE_DATEI_HW", nullptr, 0) > 0;   // Messreihen: auf der Grafikkarte rechnen (viel schneller)
 		D3D_FEATURE_LEVEL stufen[] = { D3D_FEATURE_LEVEL_11_0 };
-		HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, stufen, 1, D3D11_SDK_VERSION, &mGeraet, nullptr, &mKontext);
+		HRESULT hr = D3D11CreateDevice(nullptr, aufGrafik ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, stufen, 1, D3D11_SDK_VERSION, &mGeraet, nullptr, &mKontext);
 		if (FAILED(hr)) return int(hr);
 		if (FAILED(hr = shaderAufbauen())) { fprintf(stderr, "%s\n", mShaderFehler.c_str()); abbauen(); return int(hr); }   // Übersetzungsfehler zeigen (Fehlersuche)
 		D3D11_TEXTURE2D_DESC td{}; td.Width = aB; td.Height = aH; td.MipLevels = 1; td.ArraySize = 1;
@@ -5434,6 +5740,11 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 		if (FAILED(hr)) { freigeben(lager); freigeben(ziel); abbauen(); return int(hr); }
 		const int altE = gEntfaerben.load(); gEntfaerben = entf ? 1 : 0;
 		std::vector<uint32_t> bild(size_t(aB) * aH);
+		if (schutzAus & 4194304) {   // Kachelweg des echten Betriebs nachstellen (18.12.2026): so lange zeichnen, bis alle Kacheln fertig sind
+			mKachelModus = 2;
+			for (int i = 0; i < 400; i++) { rendern(ox, oy, z, POINT{ -100000, -100000 }, filter, glaettung, 0, false); if (i > 2 && !mKachelnOffen) break; }
+			mKachelModus = 0;
+		} else
 		rendern(ox, oy, z, POINT{ -100000, -100000 }, filter, glaettung, 0, false);
 		if (filter == 4) fprintf(stderr, "Foto-Rechtecke: %s\n", mFuellInfo.c_str());   // Fehlersuche smart (Blöcke: x,y Breite x Höhe Dichte)
 		mKontext->CopyResource(lager, ziel);
@@ -6189,6 +6500,38 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 			lm_setzeFokusRahmenAussehen(0xFF00FF, 4); // Standard
 		}
 
+		{ // 23.12.2026: gedrehter Bildschirm - Bild (psDrehen) und Rechtecke (drehRechteck) müssen zusammenpassen: ein Fleck im Erfassungsbild liegt danach genau im gedrehten Rechteck
+			const int altB = mBreite, altH = mHoehe, altD = mDrehung; bool gut = true; std::string was;
+			for (int d : { 2, 3, 4 }) {
+				const int B2 = d == 3 ? 64 : 40, H2 = d == 3 ? 40 : 64; mBreite = B2; mHoehe = H2; mDrehung = d;   // Erfassungsbild immer 64 x 40
+				std::vector<uint32_t> q(64 * 40, 0xFFFFFFFF); const RECT f{ 5, 7, 16, 12 };
+				for (int y = f.top; y < f.bottom; y++) for (int x = f.left; x < f.right; x++) q[size_t(y) * 64 + x] = 0xFF102030;
+				D3D11_TEXTURE2D_DESC td{}; td.Width = 64; td.Height = 40; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+				D3D11_SUBRESOURCE_DATA sd{ q.data(), 64 * 4, 0 }; ID3D11Texture2D *t = nullptr, *st = nullptr, *g = nullptr;
+				if (SUCCEEDED(mGeraet->CreateTexture2D(&td, &sd, &t))) g = bildDrehen(t);
+				td.Width = B2; td.Height = H2; td.Usage = D3D11_USAGE_STAGING; td.BindFlags = 0; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+				D3D11_MAPPED_SUBRESOURCE m{}; const RECT e = drehRechteck(d, f, B2, H2); int falsch = -1;
+				if (g && SUCCEEDED(mGeraet->CreateTexture2D(&td, nullptr, &st))) {
+					mKontext->CopyResource(st, g);
+					if (SUCCEEDED(mKontext->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
+						falsch = 0;
+						for (int y = 0; y < H2; y++) for (int x = 0; x < B2; x++) falsch += (((const uint32_t*)((const uint8_t*)m.pData + size_t(y) * m.RowPitch))[x] == 0xFF102030) != (x >= e.left && x < e.right && y >= e.top && y < e.bottom) ? 1 : 0;
+						mKontext->Unmap(st, 0);
+					}
+				}
+				freigeben(st); freigeben(t); gut &= falsch == 0; was += " " + std::to_string((d - 1) * 90) + " Grad: " + std::to_string(falsch);
+			}
+			mBreite = altB; mHoehe = altH; mDrehung = altD; drehenFreigeben();
+			pruefe(gut, "Gedrehter Bildschirm: Bild und Änderungs-Rechtecke werden gleich gedreht (falsche Pixel" + was + ")");
+		}
+		{ // 23.12.2026: Maus zwischen den ganzen Punkten - langsame Fahrt (ein Punkt je 3 Bilder) ohne Stufen, schnelle Fahrt höchstens ein Punkt Rückstand, am Ende genau auf der Maus
+			MausGlatt g; double t = 0; g.schritt(100, 50, t); float alt = g.x, sprung = 0, rueck = 0; int m = 100;
+			for (int i = 1; i <= 60; i++) { t += 16.7; if (i % 3 == 0) m++; g.schritt(float(m), 50, t); sprung = std::fmax(sprung, std::fabs(g.x - alt)); alt = g.x; }
+			for (int i = 0; i < 30; i++) { t += 16.7; m += 40; g.schritt(float(m), 50, t); rueck = std::fmax(rueck, float(m) - g.x); }
+			int bilder = 0; while (bilder < 100 && g.schritt(float(m), 50, t += 16.7)) bilder++;
+			char b[160]; snprintf(b, sizeof b, "größter Sprung %.2f Punkte, Rückstand %.2f, Ruhe nach %d Bildern", sprung, rueck, bilder);
+			pruefe(sprung < 0.5f && rueck <= 1.0f && bilder < 12 && g.x == float(m), std::string("Mausbewegung zwischen den Punkten: ") + b);
+		}
 		// 6d. Sanftes Gleiten: reine Rechnung Zeit -> Position.
 		{
 			const double D = 150;
@@ -6249,6 +6592,7 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 			steigt("lm_setzeGleiten", [] { lm_setzeGleiten(gGleitenMs.load()); });
 			steigt("lm_setzeMausVerfolgung", [] { lm_setzeMausVerfolgung(gMausModus.load(), gMausRand.load()); });
 			steigt("lm_setzeAusnahmen", [] { lm_setzeAusnahmen(nullptr, 0); });
+			steigt("lm_setzeFotoRechtecke", [] { lm_setzeFotoRechtecke(nullptr, 0); });
 			steigt("lm_setzeAnsicht", [] { lm_setzeAnsicht(gAnsichtArt.load(), gAnsichtAnteil.load()); });
 			steigt("lm_setzeFarbanpassung", [] { lm_setzeFarbanpassung(gFaHelligkeit.load(), gFaKontrast.load(), gFaSaettigung.load()); });
 			steigt("lm_setzeToenung", [] { lm_setzeToenung(gToenFarbe.load(), gToenStaerke.load()); });
@@ -7357,6 +7701,126 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 				// echten Aufnahme des Bedienfensters (dunkelste Stelle 139 nahe der Rundung, 152 weit weg; mit Regel überall 139) und am selben Knopf als BMP (144 / 151).
 			}
 
+			// --- 18.12.2026 (Rückmeldung 0.2.30 Punkt 5: bei 16-fach laufen schmale Lücken zwischen Buchstaben zu, "rn" sieht aus wie "m"): drei Stammpaare (Stamm 20 mit
+			//     Flanken 120, 2 Pixel breit) mit einem Lücken-Pixel 100 / 120 / 140 dazwischen (Papieranteil 0,33 / 0,43 / 0,52). Ab hohem Zoom rutscht die Schwelle des Rasters
+			//     zum Papier (KS_LK_*): die Lücke wird breiter (gezählt: Papier-Pixel in drei Zeilen quer durch die Lücke), nie schmaler. Bei Zoom 4 und 8 ändert sich nichts. ---
+			{
+				std::vector<uint32_t> lk(size_t(B) * H, 0xFFFFFFFF);
+				auto grau = [](int v) { return 0xFF000000u | (uint32_t(v) << 16) | (uint32_t(v) << 8) | uint32_t(v); };
+				const int GV[3] = { 100, 120, 140 };
+				for (int i = 0; i < 3; i++) {
+					const int x0 = 4 + i * 8;
+					for (int y = 4; y < 18; y++) { lk[size_t(y) * B + x0] = grau(120); lk[size_t(y) * B + x0 + 1] = grau(20); lk[size_t(y) * B + x0 + 2] = grau(GV[i]); lk[size_t(y) * B + x0 + 3] = grau(20); lk[size_t(y) * B + x0 + 4] = grau(120); }
+				}
+				neueQuelle(lk);
+				auto breiteLk = [&](const std::vector<uint32_t>& b, int i) {
+					int n = 0; const int x0 = 4 + i * 8;
+					for (int x = (x0 + 1) * 16; x < (x0 + 4) * 16; x++) for (int y : { 10 * 16 + 8, 11 * 16, 12 * 16 }) n += kanal(b[size_t(y) * B + x], 1) > 128 ? 1 : 0;
+					return n;
+				};
+				auto lkN = lauf(0, 0, 16, 0, 3, 0, keineMaus, L"kantenscharf-luecke16");
+				mTestLueckeAus = true; auto lkA = lauf(0, 0, 16, 0, 3, 0, keineMaus, L"kantenscharf-luecke16-ohne"); mTestLueckeAus = false;
+				int bn[3], ba[3]; for (int i = 0; i < 3; i++) { bn[i] = breiteLk(lkN, i); ba[i] = breiteLk(lkA, i); }
+				zeile("       Schmale Lücken (Zoom 16, Papier-Pixel in der Lücke, Mittel von drei Zeilen): " + std::to_string(bn[0]) + " / " + std::to_string(bn[1]) + " / " + std::to_string(bn[2]) + " | ohne Verschiebung " + std::to_string(ba[0]) + " / " + std::to_string(ba[1]) + " / " + std::to_string(ba[2]));
+				pruefe(bn[0] >= ba[0] + 3, "Kantenscharf Zoom 16: die schmale Lücke (Papieranteil 0,33) wird breiter als ohne die Schwellen-Verschiebung (" + std::to_string(bn[0]) + " gegen " + std::to_string(ba[0]) + ")");
+				pruefe(bn[1] >= ba[1] && bn[2] >= ba[2], "Kantenscharf Zoom 16: breitere Lücken werden dadurch nicht schmaler (" + std::to_string(bn[1]) + " / " + std::to_string(bn[2]) + " gegen " + std::to_string(ba[1]) + " / " + std::to_string(ba[2]) + ")");
+				bool gleich = true;
+				for (int z : { 4, 8 }) {
+					neueQuelle(lk); auto zN = lauf(0, 0, float(z), 0, 3, 0, keineMaus, nullptr);
+					mTestLueckeAus = true; neueQuelle(lk); auto zA = lauf(0, 0, float(z), 0, 3, 0, keineMaus, nullptr); mTestLueckeAus = false;
+					if (zN != zA) gleich = false;
+				}
+				pruefe(gleich, "Kantenscharf Zoom 4 und 8: die Verschiebung der Schwelle bei hohem Zoom ändert kein Pixel");
+				// Ein einzelner Stamm ohne Lücke daneben (Flanke 120, zwei Pixel 20, Flanke 120) darf durch die Lücken-Regel nicht dünner werden (Dirigent Runde 127)
+				std::vector<uint32_t> st(size_t(B) * H, 0xFFFFFFFF);
+				for (int y = 4; y < 18; y++) { st[size_t(y) * B + 10] = grau(120); st[size_t(y) * B + 11] = grau(20); st[size_t(y) * B + 12] = grau(20); st[size_t(y) * B + 13] = grau(120); }
+				auto tinteSt = [&](const std::vector<uint32_t>& b) { int n = 0; for (int x = 8 * 16; x < 16 * 16; x++) n += 255 - int(kanal(b[size_t(11 * 16) * B + x], 1)); return n / 25; };   // Summe der Tinte in Zehntel-Pixeln
+				neueQuelle(st); const int sN = tinteSt(lauf(0, 0, 16, 0, 3, 0, keineMaus, nullptr));
+				mTestLueckeAus = true; neueQuelle(st); const int sA = tinteSt(lauf(0, 0, 16, 0, 3, 0, keineMaus, nullptr)); mTestLueckeAus = false;
+				const bool ueAlt = mTestLueckeUeberall; mTestLueckeUeberall = true; neueQuelle(st); const int sU = tinteSt(lauf(0, 0, 16, 0, 3, 0, keineMaus, nullptr)); mTestLueckeUeberall = ueAlt;
+				pruefe(sN == sA, "Kantenscharf Zoom 16: ein einzelner Stamm wird durch die Lücken-Regel nicht dünner (" + std::to_string(sN) + " gegen " + std::to_string(sA) + " Zehntel-Pixel)");
+				pruefe(sU < sA, "Gegenprobe: mit der Lücken-Regel überall (0.2.31 bis 0.2.35) wird derselbe Stamm dünner (" + std::to_string(sU) + " gegen " + std::to_string(sA) + " Zehntel-Pixel)");
+			}
+
+			// --- Dünne Schrift (22.12.2026, Johannes: "dünner Text, stark vergrößert, Linien verschwinden teilweise"): Linien schmaler als ein Quellpixel, geglättet
+			//     gezeichnet (Flächenmittel 16 x 16), schräg und waagrecht zwischen drei kräftigen Stämmen wie in M, N, H (allein stehende Linien rissen nie: dort gibt es kein Schwarz
+			//     daneben, an dem sie gemessen werden). Gezählt werden die Stellen entlang der Mittellinie ohne Tinte. Gegenprobe: Stand 0.2.35. ---
+			{
+				struct Li { double x0, y0, x1, y1, b; };
+				auto linien = [&](double breite, std::vector<Li>& li) {
+					std::vector<uint32_t> b(size_t(B) * H, 0xFFFFFFFF);
+					li = { { 4.6, 5.2, 14.4, 16.4, breite }, { 15.6, 16.7, 26.4, 6.3, breite }, { 15.6, 17.6, 26.4, 17.6, breite }, { 4.6, 17.6, 14.4, 17.6, breite } };
+					auto alle = li; for (double x : { 4.0, 15.0, 27.0 }) alle.push_back({ x, 4.0, x, 18.0, 1.3 });
+					for (int y = 0; y < 27 && y < H; y++) for (int x = 0; x < 38 && x < B; x++) {
+						int treffer = 0;
+						for (int v = 0; v < 16; v++) for (int u = 0; u < 16; u++) {
+							const double px = x + (u + 0.5) / 16, py = y + (v + 0.5) / 16; bool drin = false;
+							for (auto& l : alle) { const double dx = l.x1 - l.x0, dy = l.y1 - l.y0, la = dx * dx + dy * dy, t = std::clamp(((px - l.x0) * dx + (py - l.y0) * dy) / la, 0.0, 1.0); const double ex = px - l.x0 - t * dx, ey = py - l.y0 - t * dy; drin |= ex * ex + ey * ey < l.b * l.b / 4; }
+							treffer += drin ? 1 : 0;
+						}
+						const uint32_t w = uint32_t(255 - treffer * 255 / 256); b[size_t(y) * B + x] = 0xFF000000u | (w << 16) | (w << 8) | w;
+					}
+					return b;
+				};
+				auto messen = [&](const std::vector<uint32_t>& b, const std::vector<Li>& li, int z, double& loch, int& tinte) {   // loch = Anteil der Mittellinie ohne Tinte
+					int weg = 0, n = 0;
+					for (auto& l : li) for (int i = 0; i <= 200; i++) {
+						const double t = 0.05 + 0.9 * i / 200; const int cx = int((l.x0 + t * (l.x1 - l.x0)) * z), cy = int((l.y0 + t * (l.y1 - l.y0)) * z), r = std::max(1, z / 8);
+						if (cx < r || cy < r || cx >= B - r || cy >= H - r) continue;
+						bool da = false; for (int v = -r; v <= r; v++) for (int u = -r; u <= r; u++) da |= kanal(b[size_t(cy + v) * B + cx + u], 1) < 128;
+						n++; weg += da ? 0 : 1;
+					}
+					loch = n ? double(weg) / n : 1.0; tinte = 0; for (uint32_t p : b) tinte += kanal(p, 1) < 128 ? 1 : 0;
+				};
+				auto prozent = [](double v) { char t[16]; snprintf(t, sizeof t, "%.1f %%", v * 100); return std::string(t); };
+				const bool duAlt = mTestDuennAus;
+				{ // 23.12.2026: dieselben Linien als ClearType-Schrift (Teilpixel einzeln, 1-2-3-2-1-Filter wie Windows): Mittellinie + Teilpixel halten sie zusammen
+					auto linienCt = [&](double breite, std::vector<Li>& li) {
+						std::vector<uint32_t> b = linien(breite, li);
+						auto alle = li; for (double x : { 4.0, 15.0, 27.0 }) alle.push_back({ x, 4.0, x, 18.0, 1.3 });
+						const int W3 = 38 * 3; std::vector<double> d(size_t(W3), 0.0);
+						for (int y = 0; y < 27 && y < H; y++) {
+							for (int c = 0; c < W3; c++) {
+								int treffer = 0;
+								for (int v = 0; v < 16; v++) for (int u = 0; u < 6; u++) {
+									const double px = (c + (u + 0.5) / 6) / 3.0, py = y + (v + 0.5) / 16; bool drin = false;
+									for (auto& l : alle) { const double dx = l.x1 - l.x0, dy = l.y1 - l.y0, la = dx * dx + dy * dy, t = std::clamp(((px - l.x0) * dx + (py - l.y0) * dy) / la, 0.0, 1.0), ex = px - l.x0 - t * dx, ey = py - l.y0 - t * dy; drin |= ex * ex + ey * ey <= l.b * l.b / 4; }
+									treffer += drin ? 1 : 0;
+								}
+								d[size_t(c)] = treffer / 96.0;
+							}
+							for (int x = 0; x < 38 && x < B; x++) {
+								uint32_t p = 0xFF000000u;
+								for (int k = 0; k < 3; k++) { double w = 0; static const double g[5] = { 1, 2, 3, 2, 1 }; for (int j = -2; j <= 2; j++) { const int c = x * 3 + k + j; if (c >= 0 && c < W3) w += g[j + 2] * d[size_t(c)] / 9.0; } p |= uint32_t(std::lround(255.0 * (1.0 - w))) << (16 - 8 * k); }
+								b[size_t(y) * B + x] = p;
+							}
+						}
+						return b;
+					};
+					const bool tpAlt = mTeilpixelAus;
+					for (int z : { 4, 8, 16 }) {
+						std::vector<Li> li; auto ct = linienCt(0.35, li); double lN, lA; int tN, tA;
+						mTestDuennAus = false; mTeilpixelAus = false; neueQuelle(ct); messen(lauf(0, 0, float(z), 0, 3, 0, keineMaus, z == 8 ? L"kantenscharf-duenn8-ct" : nullptr), li, z, lN, tN);
+						mTestDuennAus = true; mTeilpixelAus = true; neueQuelle(ct); messen(lauf(0, 0, float(z), 0, 3, 0, keineMaus, z == 8 ? L"kantenscharf-duenn8-ct-alt" : nullptr), li, z, lA, tA);
+						mTestDuennAus = duAlt; mTeilpixelAus = tpAlt;
+						pruefe(lN <= 0.12, "Kantenscharf Zoom " + std::to_string(z) + ": ClearType-Linien von 0,35 Quellpixel Dicke bleiben stehen (ohne Tinte " + prozent(lN) + ", Tinte " + std::to_string(tN) + ")");
+						pruefe(lA > lN + 0.1, "Gegenprobe Zoom " + std::to_string(z) + ": ohne Teilpixel und Mittellinie reißen dieselben ClearType-Linien ab (ohne Tinte " + prozent(lA) + ", Tinte " + std::to_string(tA) + ")");
+					}
+				}
+				for (int z : { 4, 8, 16 }) {
+					std::vector<Li> li; auto du = linien(0.35, li); double lN, lA; int tN, tA;
+					mTestDuennAus = false; neueQuelle(du); messen(lauf(0, 0, float(z), 0, 3, 0, keineMaus, z == 8 ? L"kantenscharf-duenn8" : nullptr), li, z, lN, tN);
+					mTestDuennAus = true; neueQuelle(du); messen(lauf(0, 0, float(z), 0, 3, 0, keineMaus, z == 8 ? L"kantenscharf-duenn8-alt" : nullptr), li, z, lA, tA);
+					pruefe(lN <= 0.15 && tN > tA * 1.1, "Kantenscharf Zoom " + std::to_string(z) + ": Linien von 0,35 Quellpixel Dicke bleiben fast überall stehen und sind kräftiger (ohne Tinte " + prozent(lN) + ", Tinte " + std::to_string(tN) + ")");
+					pruefe(lA > lN + 0.15, "Gegenprobe Zoom " + std::to_string(z) + ": nach der Regel bis 0.2.35 reißen dieselben Linien ab (ohne Tinte " + prozent(lA) + ", Tinte " + std::to_string(tA) + ")");
+					auto dick = linien(1.4, li); double egal; int dN, dA;
+					mTestDuennAus = false; neueQuelle(dick); messen(lauf(0, 0, float(z), 0, 3, 0, keineMaus, nullptr), li, z, egal, dN);
+					mTestDuennAus = true; neueQuelle(dick); messen(lauf(0, 0, float(z), 0, 3, 0, keineMaus, nullptr), li, z, egal, dA);
+					pruefe(std::abs(dN - dA) * 100 <= dA, "Kantenscharf Zoom " + std::to_string(z) + ": Striche normaler Dicke (1,4 Quellpixel) werden durch die Regel weder dicker noch dünner (Tinte " + std::to_string(dN) + " gegen " + std::to_string(dA) + ")");
+				}
+				mTestDuennAus = duAlt;
+			}
+
 			// --- Serifen bei 8-fach (Lupenvergleich 26.10.: Zacken an den Serifen von "I", "l", "1" in Consolas): 2 Pixel hohe Balken auf 240, das Endpixel links
 			//     mit 17 % Deckung (199), daneben 91 % (22), rechts 27 % (176) - genau wie in der Aufnahme. Gezählt werden Ausgabe-Zeilen im Balken, in denen von
 			//     außen nach innen auf dunkel wieder hell und dann dunkel folgt (Kerbe neben einer Ecke). ---
@@ -7472,6 +7936,129 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 				}
 				const size_t rAn = rot(anKs), rAus = rot(ausKs), rAnA = rot(anAus), rAusA = rot(ausAus);
 				pruefe(rAus > 300 && rAn * 10 >= rAus * 9 && rAnA * 10 >= rAusA * 9, "Säume entfernen: rote Schrift auf Weiß bleibt rot (kantenscharf " + std::to_string(rAn) + " rote Pixel gegen " + std::to_string(rAus) + " ohne Entfärben; ohne Glättung " + std::to_string(rAnA) + " gegen " + std::to_string(rAusA) + ")");
+				// Getönter Grund (18.12.2026, Rückmeldung 7 "Farbsäume beim Invertieren"): schwarzer ClearType-Text auf Creme und Hellblau. Der graue Weg scheitert dort (die mittlere
+				// Farbe des Fensters ist getönt), der farbige Weg galt erst ab kräftig farbiger Strecke. Gegenprobe: alte Schwellen (mTestFarbSaumAlt) und Entfärben aus.
+				if (echtesClearType) {
+					const COLORREF gruende[2] = { RGB(255, 240, 200), RGB(200, 200, 255) };
+					const char* gruName[2] = { "Creme", "Hellblau" };
+					for (int gi = 0; gi < 2; gi++) {
+						const int gHi = std::max({ int(GetRValue(gruende[gi])), int(GetGValue(gruende[gi])), int(GetBValue(gruende[gi])) }), gLo = std::min({ int(GetRValue(gruende[gi])), int(GetGValue(gruende[gi])), int(GetBValue(gruende[gi])) });
+						auto saumT = [&](const std::vector<uint32_t>& b) {
+							size_t n = 0, m = 0;
+							for (int yy = 0; yy < 400; yy++) for (int xx = 0; xx < B; xx++) {
+								const uint32_t p = b[size_t(yy) * B + xx]; const int hi = std::max({ kanal(p, 0), kanal(p, 1), kanal(p, 2) }), lo = std::min({ kanal(p, 0), kanal(p, 1), kanal(p, 2) });
+								if (hi < gHi * 0.85) { m++; if ((hi - lo) > (gHi - gLo) * double(hi) / double(gHi) + 30.0) n++; }
+							}
+							return m ? double(n) / double(m) : 0.0;
+						};
+						auto tb = gdiBild(gruende[gi], [&](HDC dc) { text(dc, RGB(0, 0, 0), 0, CLEARTYPE_QUALITY); });
+						neueQuelle(tb);
+						lm_setzeSchriftEntfaerben(1);
+						auto neuKs = lauf(0, 0, 8, 0, 3, 0, keineMaus, nullptr); auto neuBik = lauf(0, 0, 8, 0, 2, 0, keineMaus, nullptr);
+						mTestFarbSaumAlt = true; auto altKs = lauf(0, 0, 8, 0, 3, 0, keineMaus, nullptr); auto altBik = lauf(0, 0, 8, 0, 2, 0, keineMaus, nullptr); mTestFarbSaumAlt = false;
+						lm_setzeSchriftEntfaerben(0); auto ausKs = lauf(0, 0, 8, 0, 3, 0, keineMaus, nullptr); lm_setzeSchriftEntfaerben(1);
+						const double sNeu[2] = { saumT(neuKs), saumT(neuBik) }, sAlt[2] = { saumT(altKs), saumT(altBik) }, sAusT = saumT(ausKs);
+						zeile(std::string("       Farbsaum-Anteil Text auf ") + gruName[gi] + ": kantenscharf neu " + txt(sNeu[0] * 100, 1) + " % / alt " + txt(sAlt[0] * 100, 1) + " %, bikubisch neu " + txt(sNeu[1] * 100, 1) + " % / alt " + txt(sAlt[1] * 100, 1) + " %, ohne Entfärben " + txt(sAusT * 100, 1) + " %");
+						pruefe(sNeu[0] <= 0.08 && sNeu[1] <= 0.10, std::string("Säume entfernen auf getöntem Grund (") + gruName[gi] + "): schwarzer ClearType-Text kantenscharf " + txt(sNeu[0] * 100, 1) + " % und bikubisch " + txt(sNeu[1] * 100, 1) + " % farbig");
+						pruefe(sAusT >= 0.20 && sAlt[1] >= 1.4 * sNeu[1], std::string("Gegenprobe getönter Grund (") + gruName[gi] + "): ohne Entfärben " + txt(sAusT * 100, 1) + " % farbig, mit den alten Schwellen bikubisch " + txt(sAlt[1] * 100, 1) + " % (neu " + txt(sNeu[1] * 100, 1) + " %)");
+					}
+					neueQuelle(ct);
+				}
+				{ // Text mit weichem Schatten (18.12.2026, "openlearnspace mit Schatten"): kein Foto - die Zeilen blieben als Foto-Rechteck stehen, halbe Seite nicht invertiert, im Blockraster gestreift.
+				  // Szene: Buchstabenbalken (schwarz) auf Hellblau-Grau, darunter ein um (2,2) versetzter, zweimal weichgezeichneter Schatten (Stärke 0,8).
+					const int SR = 3;
+					auto tz = gdiBild(RGB(235, 238, 245), [&](HDC dc) {
+						for (int r = 0; r < 8; r++) {
+							schriftArt(dc, 16, L"Arial", CLEARTYPE_QUALITY, RGB(0, 0, 0), 20, 8 + r * 70, L"Freie Lupe Äpfel 0123 Willkommen bei der Lernplattform");
+							schriftArt(dc, 12, L"Segoe UI", CLEARTYPE_QUALITY, RGB(0, 0, 0), 20, 32 + r * 70, L"Lernen mit Schatten und Farbe, Texte zum Lesen und Üben");
+						}
+					});
+					std::vector<float> schat(size_t(B) * H, 0.0f), tmp(size_t(B) * H, 0.0f);
+					for (int yy = 2; yy < H; yy++) for (int xx = 2; xx < B; xx++) {
+						const uint32_t q = tz[size_t(yy - 2) * B + xx - 2]; const float lum = float(kanal(q, 0) + kanal(q, 1) + kanal(q, 2)) / 3.0f;
+						schat[size_t(yy) * B + xx] = std::max(0.0f, 1.0f - lum / 239.0f);
+					}
+					for (int durch = 0; durch < 2; durch++) {
+						for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < B; xx++) { float su = 0; for (int d = -SR; d <= SR; d++) su += schat[size_t(yy) * B + std::max(0, std::min(B - 1, xx + d))]; tmp[size_t(yy) * B + xx] = su / float(2 * SR + 1); }
+						for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < B; xx++) { float su = 0; for (int d = -SR; d <= SR; d++) su += tmp[size_t(std::max(0, std::min(H - 1, yy + d))) * B + xx]; schat[size_t(yy) * B + xx] = su / float(2 * SR + 1); }
+					}
+					std::vector<uint32_t> szene(size_t(B) * H);
+					for (size_t i = 0; i < szene.size(); i++) {
+						const float f = 1.0f - 0.8f * std::min(1.0f, schat[i] * 2.0f);
+						uint32_t pix = 0xFF000000;
+						for (int k = 0; k < 3; k++) pix |= uint32_t(std::lround(float(kanal(tz[i], k)) * f)) << (8 * k);
+						szene[i] = pix;
+					}
+					freigeben(mKopieSicht); freigeben(mKopie); quelleAnlegen(szene.data()); mFotoGueltig = false;
+					auto tI = lauf(0, 0, 1, 1, 0, 0, keineMaus, nullptr);
+					auto tS = lauf(0, 0, 1, 4, 0, 0, keineMaus, L"smart-text-schatten");
+					mTestSchattenAlt = mTestRegionAlt = true; mFotoGueltig = false;
+					auto tA = lauf(0, 0, 1, 4, 0, 0, keineMaus, L"smart-text-schatten-ohne-regel");
+					mTestSchattenAlt = mTestRegionAlt = false; mFotoGueltig = false;
+					auto gleichAnteil = [&](const std::vector<uint32_t>& b) {
+						size_t n = 0, g = 0;
+						for (int yy = 8; yy < H - 8; yy++) for (int xx = 8; xx < B - 8; xx++) { const size_t i = size_t(yy) * B + xx; bool ok = true; for (int k = 0; k < 3; k++) ok &= abs(kanal(b[i], k) - kanal(tI[i], k)) <= 3; n++; g += ok; }
+						return n ? double(g) / double(n) : 0.0;
+					};
+					const double aNeu = gleichAnteil(tS), aAlt = gleichAnteil(tA);
+					zeile("       Smart Text mit weichem Schatten: wie normal invertiert " + txt(aNeu * 100) + " % (ohne Schatten-Regel " + txt(aAlt * 100) + " %)");
+					pruefe(aNeu >= 0.85, "Smart: Text mit weichem Schatten wird wie normal invertiert, kein Foto-Rechteck (" + txt(aNeu * 100) + " % gleich)");
+					pruefe(aAlt < 0.9, "Gegenprobe Smart: ohne Schatten-Regel bleibt ein Teil der Zeilen als Foto stehen (nur " + txt(aAlt * 100) + " % gleich invertiert)");
+				}
+				{ // Flickenteppich (18.12.2026, Rückmeldung): dunkellila Grund mit weichem Rauschen (kein Foto, kein flacher Grund) mit großer weißer Schrift und eine
+				  // einfarbige blaue Kachel. Entschieden wird je Bereich als Ganzes: alles wird wie normal invertiert. Gegenprobe mTestRegionAlt: der ganze Grund gilt als Foto-Rechteck.
+					auto hsh = [](int ix, int iy) { return float((uint32_t(ix) * 73856093u ^ uint32_t(iy) * 19349663u) & 255u) / 255.0f; };
+					std::vector<uint32_t> szH(size_t(B) * H);
+					for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < B; xx++) {
+						const float gx = float(xx) / 48.0f, gy = float(yy) / 48.0f; const int ix = int(std::floor(gx)), iy = int(std::floor(gy));
+						const float fx = gx - float(ix), fy = gy - float(iy), sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+						const float v = (hsh(ix, iy) * (1 - sx) + hsh(ix + 1, iy) * sx) * (1 - sy) + (hsh(ix, iy + 1) * (1 - sx) + hsh(ix + 1, iy + 1) * sx) * sy;
+						const float fine = float((uint32_t(xx) * 374761393u + uint32_t(yy) * 668265263u) >> 13 & 3u) - 1.5f;
+						const float amp = (v - 0.5f) * 40.0f + fine; const int base[3] = { 0x4a, 0x1f, 0x3d }; uint32_t pix = 0xFF000000;
+						for (int k = 0; k < 3; k++) pix |= uint32_t(std::max(0, std::min(255, int(std::floor(float(base[k]) + amp + 0.5f))))) << (16 - 8 * k);
+						szH[size_t(yy) * B + xx] = pix;
+					}
+					for (const int zy : { 40, 150, 260 }) for (int k = 0; k < 20; k++) {
+						if (k % 6 == 5) continue; const int x0 = 40 + k * 34;
+						for (int yy = 0; yy < 56; yy++) for (int xx = 0; xx < 10; xx++) szH[size_t(zy + yy) * B + x0 + xx] = 0xFFFFFFFF;
+						for (int yy = 40; yy < 56; yy++) for (int xx = 0; xx < 24; xx++) szH[size_t(zy + yy) * B + x0 + xx] = 0xFFFFFFFF;
+					}
+					for (int yy = 400; yy < 520; yy++) for (int xx = 60; xx < 360; xx++) szH[size_t(yy) * B + xx] = (yy >= 430 && yy < 460 && xx >= 90 && xx < 200) ? 0xFFFFFFFF : 0xFF1E78E6;
+					for (int yy = 400; yy < 520; yy++) for (int xx = 380; xx < 700; xx++) szH[size_t(yy) * B + xx] = 0xFFE6E6E6;
+					freigeben(mKopieSicht); freigeben(mKopie); quelleAnlegen(szH.data()); mFotoGueltig = false;
+					auto hI = lauf(0, 0, 1, 1, 0, 0, keineMaus, nullptr);
+					auto hS = lauf(0, 0, 1, 4, 0, 0, keineMaus, L"smart-flickenteppich");
+					mTestRegionAlt = true; mFotoGueltig = false;
+					auto hA = lauf(0, 0, 1, 4, 0, 0, keineMaus, L"smart-flickenteppich-ohne-regel");
+					mTestRegionAlt = false; mFotoGueltig = false;
+					auto hGleich = [&](const std::vector<uint32_t>& b, int y0, int y1, int x0, int x1) {
+						size_t n = 0, g = 0;
+						for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) { const size_t i = size_t(yy) * B + xx; bool ok = true; for (int k = 0; k < 3; k++) ok &= abs(kanal(b[i], k) - kanal(hI[i], k)) <= 3; n++; g += ok; }
+						return double(g) / double(n);
+					};
+					const double hN = hGleich(hS, 0, H, 0, B), hAl = hGleich(hA, 0, H, 0, B), kN = hGleich(hS, 400, 520, 60, 360), kAl = hGleich(hA, 400, 520, 60, 360);
+					zeile("       Smart Flickenteppich (rauschender Grund + Schrift + blaue Kachel): wie normal invertiert " + txt(hN * 100) + " %, Kachel " + txt(kN * 100) + " % (ohne Bereichs-Regel " + txt(hAl * 100) + " % / " + txt(kAl * 100) + " %)");
+					pruefe(hN >= 0.98 && kN >= 0.99, "Smart: ein rauschender dunkler Grund mit großer Schrift und eine einfarbige Kachel werden als Ganzes wie normal invertiert, kein Flickenteppich (" + txt(hN * 100) + " %, Kachel " + txt(kN * 100) + " %)");
+					{ // von NVDA gemeldetes Bildrechteck über der flachen grauen Fläche (380..700 x 400..520): bleibt unverändert; ohne Rechteck / mit anzahl 0 wird sie invertiert
+						const int32_t fr[4] = { 390, 410, 690, 510 };
+						lm_setzeFotoRechtecke(fr, 1);
+						auto rS = lauf(0, 0, 1, 4, 0, 0, keineMaus, L"smart-nvda-rechteck");
+						lm_setzeFotoRechtecke(nullptr, 0);
+						auto rN = lauf(0, 0, 1, 4, 0, 0, keineMaus, L"smart-nvda-rechteck-null");
+						auto hN0 = lauf(0, 0, 1, 0, 0, 0, keineMaus, nullptr); mFotoGueltig = false;   // Maske der nächsten Szene neu
+						size_t n = 0, gO = 0, gI = 0, gI0 = 0;
+						for (int yy = 424; yy < 496; yy++) for (int xx = 404; xx < 676; xx++) {   // 12 Pixel Abstand zum Rand: dort entscheidet die pixelgenaue Kantenlogik
+
+							const size_t i = size_t(yy) * B + xx; bool o = true, v = true, v0 = true;
+							for (int k = 0; k < 3; k++) { o &= abs(kanal(rS[i], k) - kanal(hN0[i], k)) <= 3; v &= abs(kanal(rS[i], k) - kanal(hI[i], k)) <= 3; v0 &= abs(kanal(rN[i], k) - kanal(hI[i], k)) <= 3; }
+							n++; gO += o; gI += v; gI0 += v0;
+						}
+						zeile("       Smart NVDA-Bildrechteck über flacher Fläche: unverändert " + txt(100.0 * gO / n) + " %, ohne Rechteck invertiert " + txt(100.0 * gI0 / n) + " %");
+						pruefe(gO >= n * 0.97, "Smart: ein von NVDA gemeldetes Bildrechteck bleibt auch über einer flachen Fläche Foto, nicht invertiert (" + txt(100.0 * gO / n) + " %)");
+						pruefe(gI0 >= n * 0.99, "Gegenprobe Smart: ohne Rechteck (anzahl 0 löscht die Liste) wird dieselbe Fläche invertiert (" + txt(100.0 * gI0 / n) + " %)");
+					}
+					pruefe(hAl < 0.5, "Gegenprobe Smart: ohne die Bereichs-Regel bleibt der Grund als Foto-Rechteck stehen (nur " + txt(hAl * 100) + " % gleich invertiert)");
+				}
 				// Farbige Schrift: Gelb auf Schwarz wie im Windows-Kontrastmodus (Lupenvergleich 25.10.: dort blieben rot-grüne Säume)
 				// Zwei Gelbtöne: reines Gelb und das Gelb des Windows-Kontrastdesigns (255, 238, 50) - dort wechselt Blau leicht mit.
 				for (const COLORREF gf : { RGB(255, 255, 0), RGB(255, 238, 50) }) {
@@ -7676,6 +8263,7 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 			// --- Smarte Invertierung (Filter 4) ---
 			{
 				neutral();
+				mTestRegionAlt = true;   // 18.12.2026: Foto-Verlauf und Foto-Rand prüfen die Masken-Rohlogik (ein flacher Verlauf allein gilt jetzt nicht mehr als Foto, siehe Flickenteppich-Test)
 				auto anteil = [&](const std::vector<uint32_t>& a, const std::vector<uint32_t>& b, int x0, int y0, int x1, int y1, int tol) {
 					size_t n = 0, g = 0;
 					for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) {
@@ -7705,6 +8293,7 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 					}
 					pruefe(mischP <= 480 && invGanz > 1000 && origGanz > 1000, "Smart: Foto-Rand ohne breiten Mischstreifen - " + std::to_string(mischP) + " Mischpixel (höchstens 2 Pixel breit entlang 240 Zeilen) zwischen " + std::to_string(invGanz) + " invertierten und " + std::to_string(origGanz) + " unveränderten");
 				}
+				mTestRegionAlt = false;
 				{ // Synthetisches Bild: (i) Browserleiste (Mica-Grau mit Rauschen, bunte 16x16-Symbole, Schrift), (ii) weiße Seite mit schwarzem Text, (iii) Foto-Rechteck mit scharfen Kanten
 					const int FX0 = 440, FY0 = 213, FX1 = 741, FY1 = 497;   // Foto: Spalten FX0..FX1-1, Zeilen FY0..FY1-1 (ungerade Maße, nicht am Block-Raster ausgerichtet)
 					std::vector<uint32_t> szene(size_t(B) * H, 0xFFFFFFFF); uint32_t zf = 4242;
@@ -7804,14 +8393,14 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 					const std::string info = mFuellInfo;
 					mFotoGueltig = false;
 					auto kS2 = lauf(0, 0, 1, 4, 0, 0, keineMaus, nullptr);
-					mTestKleinAlt = true; mFotoGueltig = false;
+					mTestKleinAlt = mTestRegionAlt = true; mFotoGueltig = false;
 					auto kA = lauf(0, 0, 1, 4, 0, 0, keineMaus, L"smart-symbol-klein-alt");
-					mTestKleinAlt = false; mFotoGueltig = false;
+					mTestKleinAlt = mTestRegionAlt = false; mFotoGueltig = false;
 					const double symInv = anteil(kS, kI, SX0, SY0, SX1, SY1, 3), symAltInv = anteil(kA, kI, SX0, SY0, SX1, SY1, 3);
 					const double fotoOrig = anteil(kS, kN, PX0 + 3, PY0 + 3, PX1 - 3, PY1 - 3, 3), grundInv = anteil(kS, kI, 0, 0, B, 90, 3);
 					zeile("       Smart kleines Symbol: invertiert " + txt(symInv * 100) + " % (ohne die Regel " + txt(symAltInv * 100) + " %), kleines Foto unverändert " + txt(fotoOrig * 100) + " %, Füllung: " + info);
 					pruefe(symInv >= 0.99, "Smart: kleines helles körniges Symbol auf hellem Grund ist GANZ invertiert, nicht fleckig (" + txt(symInv * 100) + " % wie invertiert, verlangt 99 %)");
-					pruefe(fotoOrig >= 0.995, "Smart: kleines buntes Foto daneben bleibt ganz unverändert (" + txt(fotoOrig * 100) + " %)");
+					{ const double fotoInv = anteil(kS, kI, PX0 + 3, PY0 + 3, PX1 - 3, PY1 - 3, 3); pruefe(fotoInv >= 0.95, "Smart (Leitlinie 18.12.2026): ein Bild unter 100 x 100 Pixeln (hier 80 x 80) wird ganz normal invertiert, nicht fleckig (" + txt(fotoInv * 100) + " % invertiert, unverändert " + txt(fotoOrig * 100) + " %)"); }
 					pruefe(grundInv >= 0.99, "Smart: der helle Grund wird dunkel (" + txt(grundInv * 100) + " % wie invertiert)");
 					pruefe(kS == kS2, "Smart kleines Symbol: zweimal gerechnet dasselbe Bild (keine wechselnde Entscheidung)");
 					pruefe(symAltInv < 0.9, "Gegenprobe Smart: ohne die Regel \"kleines Objekt ganz\" (Stand 0.2.25) wird das Symbol nicht ganz invertiert (" + txt(symAltInv * 100) + " %)");
@@ -8029,7 +8618,8 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 					pruefe(schO < 0.5, "Gegenprobe Smart: ohne Verbindungs-Regel wird der Schatten invertiert (nur " + txt(schO * 100) + " % unverändert)");
 					freigeben(mKopieSicht); freigeben(mKopie); quelleAnlegen(quelle.data()); mFotoGueltig = false;
 				}
-				{ // Foto mit WEICHEM Hintergrund (Volltest 27.10.: Windows-Bild, hellblauer Verlauf um die Blüten wurde braun invertiert): weiße Seite, darin ein Foto
+				{
+					mTestRegionAlt = true;   // 18.12.2026: Maskenlogik (Verlaufs-Erkennung) mit der Bereichs-Regel aus: der Verlauf allein ist keine Foto-Fläche mehr // Foto mit WEICHEM Hintergrund (Volltest 27.10.: Windows-Bild, hellblauer Verlauf um die Blüten wurde braun invertiert): weiße Seite, darin ein Foto
 				  // 400 x 300 mit sanftem Verlauf (ca. 3 Stufen je 32 Pixel, Rauschen +-1) und in der Mitte einem unruhigen Fleck (Rauschen +-30).
 					std::vector<uint32_t> szene(size_t(B) * H, 0xFFFFFFFF); uint32_t zf = 4711;
 					auto zr = [&] { zf = zf * 1664525u + 1013904223u; return int((zf >> 16) & 0xFFFF); };
@@ -8065,6 +8655,7 @@ float gleitStartX = 0, gleitStartY = 0; double gleitStartMs = 0; // Sanftes Glei
 					zeile("       Smart Foto mit weichem Hintergrund: Verlauf unverändert " + txt(vV * 100) + " % (ohne Verlaufs-Erkennung " + txt(vVo * 100) + " %), Seite daneben invertiert " + txt(sV * 100) + " % (ohne " + txt(sVo * 100) + " %); gefüllt " + mFuellInfo);
 					pruefe(vV >= 0.98 && sV >= 0.99, "Smart: weicher Hintergrund eines Fotos bleibt Foto (" + txt(vV * 100) + " %), die weiße Seite daneben wird weiter invertiert (" + txt(sV * 100) + " %)");
 					pruefe(vVo < 0.5, "Gegenprobe Smart: ohne Verlaufs-Erkennung wird der weiche Hintergrund invertiert (nur " + txt(vVo * 100) + " % unverändert)");
+					mTestRegionAlt = false;
 					freigeben(mKopieSicht); freigeben(mKopie); quelleAnlegen(quelle.data()); mFotoGueltig = false;
 				}
 				{ // Runde 52/53 (F-Smart): GEMALTES Bild (glatte bunte Flächen + Korn +-4 Stufen, wie gemalte Bilder/saubere Fotos) muss Foto bleiben;
@@ -10273,6 +10864,7 @@ private:
 	HWND mFenster = nullptr;
 	RECT mBildschirm{};
 	int mAdapterNr = 0, mAusgangNr = 0; bool mWechselFehlgeschlagen = false;
+	uint32_t mFotoRStand = 0;   // gesehener Stand von gFotoRZaehler
 	int mBsDpi = 96;   // DPI des Bildschirms, auf dem die Lupe arbeitet
 	RECT mEchtBildschirm{}; int mScheinNr = -1;   // echter Ausgang (Größe des Erfassungsbilds); mScheinNr >= 0: Test-Schein-Bildschirm (mBildschirm ist ein Teil davon)
 	std::vector<uint8_t> mFormDaten; DXGI_OUTDUPL_POINTER_SHAPE_INFO mFormInfo{}; // zuletzt gesetzte Zeigerform (Rohdaten)
@@ -10330,6 +10922,9 @@ private:
 	float mTestSchutzAus = 0;             // nur Selbsttest: Kantenscharf ohne Foto-Schutz (Gegenprobe)
 	float mTestTonAus = 0;                // nur Selbsttest/Fehlersuche: kantenscharf ohne ortsnahe Tonfarben (Gegenprobe)
 	float mTestSmartLinieAus = 0;         // nur Selbsttest/Fehlersuche: smarte Invertierung ohne Rahmenlinien-Regel (Gegenprobe)
+	bool mTestFarbSaumAlt = false;        // nur Selbsttest/Fehlersuche: Säume entfernen mit den alten Schwellen der farbigen Strecke (--lupe-datei Bit 2097152, 18.12.2026)
+	bool mTestRegionAlt = GetEnvironmentVariableW(L"FREIELUPE_VOR_18DEZ", nullptr, 0) > 0;   // 18.12.2026: Gegenprobe - smart invertiert entscheidet je Block statt je Bereich (--lupe-datei Bit 8388608)
+	bool mTestSchattenAlt = false;        // nur Selbsttest/Fehlersuche: smarte Invertierung ohne die Schatten-Regel in psFoto (--lupe-datei Bit 1048576, 18.12.2026)
 	float mTestSmartVerbAus = 0;          // nur Selbsttest/Fehlersuche: smarte Invertierung ohne Verbindungs-Regel am Fotorand (Gegenprobe Schatten hinter der Rahmenlinie)
 	bool mTestZLokAlt = false;            // nur Selbsttest: Zeiger-Lokator mit dem alten schmalen dunklen Saum (Gegenprobe)
 	float mTestSpitzenAlt = 0;            // nur Selbsttest/Fehlersuche: Säume entfernen mit alter Gleichheits-Regel (Gegenprobe Spitzen/Enden von Strichen)
@@ -10342,6 +10937,13 @@ private:
 	bool mTestZweiV1 = false;             // nur Selbsttest/Fehlersuche: "zweifarbig" ohne die Regeln vom 28.10. (Ring-22-Bedingung der Fläche, Ecken-Regel; Gegenprobe große fette Überschriften)
 	bool mTestLaufAlt = GetEnvironmentVariableW(L"FREIELUPE_VOR_14DEZ", nullptr, 0) > 0;   // 14.12.2026: Gegenprobe/Messung - Tonfarben dünner Linien wie vor der Regel (--lupe-datei Bit 262144)
 	bool mTestKernAlt = false;            // nur Selbsttest/Fehlersuche: kantenscharf ohne die Tintenkern-Regel vom 11.12.2026 (--lupe-datei Bit 131072)
+	bool mTestLueckeUeberall = GetEnvironmentVariableW(L"FREIELUPE_VOR_DUENN", nullptr, 0) > 0;   // Gegenprobe: Lücken-Regel überall (0.2.31-0.2.35, --lupe-datei Bit 33554432)
+	bool mTestLueckeAus = false;          // nur Selbsttest/Fehlersuche: kantenscharf ohne die Schwellen-Verschiebung bei hohem Zoom (--lupe-datei Bit 524288)
+	bool mTestDuennAus = GetEnvironmentVariableW(L"FREIELUPE_VOR_DUENN", nullptr, 0) > 0;   // Gegenprobe: dünne Striche wie bis 0.2.35 (--lupe-datei Bit 16777216)
+	// ClearType-Teilpixel einzeln auswerten (Shader ctNah/psSrFehler): nicht, wenn Windows auf Blau-Grün-Rot gestellt ist (dann stünde die Tinte verkehrt herum)
+	bool mTeilpixelAus = [] { UINT o = 1; return GetEnvironmentVariableW(L"FREIELUPE_OHNE_TEILPIXEL", nullptr, 0) > 0 || (SystemParametersInfoW(0x2012 /* SPI_GETFONTSMOOTHINGORIENTATION */, 0, &o, 0) && o == 0); }();
+	float mDuennStaerke = 0.5f, mDuennMitte = 1.0f;   // dünne Striche (Shader srDuennSpalt); Messhaken --lupe-datei: FREIELUPE_DUENN="0.5,1.0"
+	float mLueckeSchwelle = 0.05f;        // Schwelle des Rasters bei hohem Zoom zum Papier hin (KS_LK_*, siehe Shader); Messhaken --lupe-datei: FREIELUPE_LUECKE="0.08"
 	bool mTestWeichAus = false;           // nur Selbsttest/Fehlersuche: "zweifarbig" ohne die Regel "weicher Verlauf = Grund" vom 29.10. (--lupe-datei Bit 8192)
 	bool mTestLinieAus = false;           // nur Selbsttest/Fehlersuche: "zweifarbig" ohne die Linien-/Kanten-Regel vom 29.10. (Gegenprobe; --lupe-datei Bit 4096)
 	bool mTestWissenAus = false;          // nur Selbsttest/Fehlersuche: "zweifarbig" ohne das Textwissen aus NVDA (Gegenprobe; --lupe-datei Bit 2048)
@@ -10427,7 +11029,7 @@ private:
 		td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
 		td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET; td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
 		HRESULT hr = mGeraet->CreateTexture2D(&td, nullptr, &mKopie);
-		mKopieNeu = true;
+		mKopieNeu = true; mKopieInhalt = anfang != nullptr;
 		if (SUCCEEDED(hr)) hr = mGeraet->CreateShaderResourceView(mKopie, nullptr, &mKopieSicht);
 		if (SUCCEEDED(hr) && anfang) { mKontext->UpdateSubresource(mKopie, 0, nullptr, anfang, UINT(mBreite * 4), 0); mKontext->GenerateMips(mKopieSicht); mMipsAlt = false; }
 		klarUngueltig();
@@ -10589,6 +11191,8 @@ private:
 
 	// Gibt es unseren Ausgang noch, mit demselben Rechteck? (Sonst wurde ein Bildschirm abgesteckt/umgestellt: Neuaufbau nötig, nicht nur neue Erfassung.)
 	// Leere Liste (gesperrt, Remotedesktop getrennt, kurz während des Umsteckens) gilt als unverändert: dann nur die Erfassung neu versuchen.
+	HRESULT mPresentFehler = 0;   // Present meldete: Grafikkarte weg (DEVICE_REMOVED/RESET/HUNG)
+	bool geraetWeg() const { return gTestGeraetWeg.load() || mPresentFehler != 0 || (mGeraet && FAILED(mGeraet->GetDeviceRemovedReason())); }
 	bool bildschirmUnveraendert() const {
 		const std::vector<BildschirmInfo> liste = bildschirmeAufzaehlen();
 		if (liste.empty()) return true;
@@ -11196,11 +11800,22 @@ private:
 	}
 
 	// Löcher ins Fenster (Region), Liste für die Verfolgung und für den Shader neu aufbauen.
+	// 22.12.2026 (Startmenü-Umweg): war das ganze Fenster ein Loch, zeigt es darunter nur Dunkelgrau. Geht das Loch wieder zu, wird erst ein Bild aus einer Erfassung NACH
+	// dem Umschalten gezeichnet und dann das Fenster geschlossen - sonst blitzt es dunkel (oder doppelt vergrößert) auf. Höchstens 80 ms.
+	bool mLochZuWartet = false, mGanzLoch = false; double mLochZuMs = 0; uint32_t mLochZuInhalt = 0, mInhaltNr = 0, mInhaltGezeichnet = 0;
+	void lochSchliessen(bool gezeigt) {   // gezeigt: das letzte gezeichnete Bild steht auf dem Bildschirm
+		if (!mLochZuWartet || !((gezeigt && int32_t(mInhaltGezeichnet - mLochZuInhalt) > 0) || zeitMs() - mLochZuMs > 80.0)) return;
+		mLochZuWartet = false; mAusnahmenNeu = true;
+	}
 	void ausnahmenAktualisieren() {
 		std::vector<RECT> nutzer;
 		{ std::lock_guard<std::mutex> g(gAusnahmeSperre); nutzer = gAusnahmen; mAusnahmeGesehen = gAusnahmeZaehler.load(); }
 		mAusnahmenNeu = false;
-		if (mFenster) {
+		bool ganz = false; for (const RECT& a : nutzer) ganz = ganz || (a.left <= mStreifen.left && a.top <= mStreifen.top && a.right >= mStreifen.right && a.bottom >= mStreifen.bottom);
+		if (mGanzLoch && !ganz && !mLochZuWartet) { mLochZuWartet = true; mLochZuMs = zeitMs(); mLochZuInhalt = mInhaltNr; }
+		if (ganz) mLochZuWartet = false;
+		mGanzLoch = ganz;
+		if (mFenster && !mLochZuWartet) {
 			if (nutzer.empty()) SetWindowRgn(mFenster, nullptr, TRUE);
 			else {
 				HRGN r = regionMitLoechern(mStreifen, nutzer.data(), int(nutzer.size()));
@@ -11279,7 +11894,7 @@ private:
 	// Shader-IDs (Reihenfolge ohne Bedeutung)
 	enum ShaderId { S_VS_VOLL, S_VS_ZEIGER, S_PS_ZEIGER, S_VS_RAHMEN, S_PS_RAHMEN, S_PS_LUPE_MINI, S_PS_LUPE_SCHLANK, S_PS_LUPE, S_PS_KLAR, S_PS_EXT, S_PS_MASSE, S_PS_MODELL,
 		S_SR_T, S_SR_INIT, S_SR_FEHLER, S_SR_UPDATE, S_SR_GLAETTEN, S_PS_MARKE, S_PS_FINDER, S_PS_FOTO, S_PS_RAHMENB, S_PS_FOTO2, S_PS_ZLOK, S_PS_WORT, S_PS_EINF,
-		S_PS_VERGLEICH, S_PS_SPEZ = 64 };   // S_PS_SPEZ + spezCode (0..31): feste Fassungen von psLupe (Neubau Kern, siehe spezCode)
+		S_PS_VERGLEICH, S_PS_DREHEN, S_PS_SPEZ = 64 };   // S_PS_SPEZ + spezCode (0..31): feste Fassungen von psLupe (Neubau Kern, siehe spezCode)
 	std::shared_ptr<ShaderLauf> mHg;      // Übersetzungen, die im Hintergrund noch laufen (schwere Shader); nullptr = alles da
 	std::vector<char> mHgAbgeholt; int mHgGesehen = 0;
 	ID3D11PixelShader* mPsSpez[32] = {};  // Neubau Kern: feste Fassungen von psLupe je spezCode (nullptr = noch nicht da: Über-Shader mPsLupe)
@@ -11314,6 +11929,7 @@ private:
 		case S_PS_ZLOK: ps(mPsZLok); break;       case S_PS_WORT: ps(mPsWort); break;
 		case S_PS_EINF: ps(mPsEinf); break;
 		case S_PS_VERGLEICH: ps(mPsVergleich); break;
+		case S_PS_DREHEN: ps(mPsDrehen); break;
 		default: if (id >= S_PS_SPEZ && id < S_PS_SPEZ + 32) ps(mPsSpez[id - S_PS_SPEZ]); else o->Release(); break;
 		}
 	}
@@ -11397,7 +12013,7 @@ public:
 		dazu(S_VS_RAHMEN, "vsRahmen", "vs_5_0"); dazu(S_PS_RAHMEN, "psRahmen", "ps_5_0");
 		ersteN = int(liste.size());
 		// Gruppe 2 (im Hintergrund, falls schnell): kantenscharf mit Vorstufen, Schrift-Raster, Foto-Vorstufe
-		{ dazu(S_PS_MARKE, "psMarke", "ps_5_0"); dazu(S_PS_FINDER, "psFinder", "ps_5_0"); dazu(S_PS_RAHMENB, "psRahmenB", "ps_5_0"); dazu(S_PS_ZLOK, "psZLok", "ps_5_0"); dazu(S_PS_WORT, "psWort", "ps_5_0"); dazu(S_PS_EINF, "psEinfrier", "ps_5_0"); dazu(S_PS_VERGLEICH, "psVergleich", "ps_5_0"); }
+		{ dazu(S_PS_MARKE, "psMarke", "ps_5_0"); dazu(S_PS_FINDER, "psFinder", "ps_5_0"); dazu(S_PS_RAHMENB, "psRahmenB", "ps_5_0"); dazu(S_PS_ZLOK, "psZLok", "ps_5_0"); dazu(S_PS_WORT, "psWort", "ps_5_0"); dazu(S_PS_EINF, "psEinfrier", "ps_5_0"); dazu(S_PS_VERGLEICH, "psVergleich", "ps_5_0"); dazu(S_PS_DREHEN, "psDrehen", "ps_5_0"); }
 		// Neubau Kern: feste Fassungen von psLupe (Kachel-Shader, billiger Direkt-Shader). Zuerst die billigen der einfachen Filter, dann kantenscharf normal/invertiert.
 		// Zweifarbig und smart mit kantenscharf (selten) nehmen den Über-Shader - jede kantenscharf-Fassung kostet beim ersten Start ohne Paket Minuten Übersetzung.
 		// spezCode(2, 4, 1) (11.12.2026): billiges Bild der smarten Invertierung mit Säume entfernen (siehe kachelweg-Aufruf)
@@ -11407,12 +12023,14 @@ public:
 		dazu(S_PS_MODELL, "psModell", "ps_5_0"); dazu(S_PS_MASSE, "psMasse", "ps_5_0"); dazu(S_PS_EXT, "psExt", "ps_5_0"); dazu(S_PS_KLAR, "psKlar", "ps_5_0");
 		dazu(S_SR_T, "psSrT", "ps_5_0"); dazu(S_SR_INIT, "psSrInit", "ps_5_0"); dazu(S_SR_FEHLER, "psSrFehler", "ps_5_0");
 		dazu(S_SR_UPDATE, "psSrUpdate", "ps_5_0"); dazu(S_SR_GLAETTEN, "psSrGlaetten", "ps_5_0"); dazu(S_PS_FOTO, "psFoto", "ps_5_0"); dazu(S_PS_FOTO2, "psFotoNach", "ps_5_0");
+		if (GetEnvironmentVariableW(L"FREIELUPE_NUR_KS", nullptr, 0) > 0)   // Messreihen an kantenscharf (--lupe-datei ... 3): nur diese eine Fassung übersetzen statt aller
+			std::erase_if(liste, [](const UebersetzAuftrag& a) { return a.id == S_PS_LUPE || a.id == S_PS_LUPE_SCHLANK || (a.id >= S_PS_SPEZ && a.id < S_PS_SPEZ + 32 && a.id != S_PS_SPEZ + spezCode(3, 0, 0)); });
 		if (einfach) { // Feature-Level unter 11_0 (alte Grafikkarte): nur die einfache Fassung in Shader-Modell 4.0, alles auf einmal; kein kantenscharf, keine smarte Invertierung
 			liste.clear(); schnell = false;
 			dazu(S_PS_LUPE_MINI, "psLupe", "ps_4_0", 3);
 			dazu(S_VS_VOLL, "vsVoll", "vs_4_0"); dazu(S_VS_ZEIGER, "vsZeiger", "vs_4_0"); dazu(S_PS_ZEIGER, "psZeiger", "ps_4_0");
 			dazu(S_VS_RAHMEN, "vsRahmen", "vs_4_0"); dazu(S_PS_RAHMEN, "psRahmen", "ps_4_0");
-			dazu(S_PS_MARKE, "psMarke", "ps_4_0"); dazu(S_PS_FINDER, "psFinder", "ps_4_0"); dazu(S_PS_RAHMENB, "psRahmenB", "ps_4_0"); dazu(S_PS_ZLOK, "psZLok", "ps_4_0"); dazu(S_PS_WORT, "psWort", "ps_4_0"); dazu(S_PS_EINF, "psEinfrier", "ps_4_0"); dazu(S_PS_VERGLEICH, "psVergleich", "ps_4_0");
+			dazu(S_PS_MARKE, "psMarke", "ps_4_0"); dazu(S_PS_FINDER, "psFinder", "ps_4_0"); dazu(S_PS_RAHMENB, "psRahmenB", "ps_4_0"); dazu(S_PS_ZLOK, "psZLok", "ps_4_0"); dazu(S_PS_WORT, "psWort", "ps_4_0"); dazu(S_PS_EINF, "psEinfrier", "ps_4_0"); dazu(S_PS_VERGLEICH, "psVergleich", "ps_4_0"); dazu(S_PS_DREHEN, "psDrehen", "ps_4_0");
 		}
 		return liste;
 	}
@@ -11467,8 +12085,39 @@ private:
 		HRESULT hr = mAusgang->DuplicateOutput(mGeraet, &mDuplikat);
 		mKopieNeu = true;   // neue Erfassung: das erste Bild ganz kopieren
 		if (FAILED(hr)) return hr;
+		{ DXGI_OUTDUPL_DESC dd{}; mDuplikat->GetDesc(&dd); mDrehung = int(dd.Rotation) >= 2 ? int(dd.Rotation) : 0; }
 		if (!mKopie && FAILED(hr = quelleAnlegen(nullptr))) return hr;
 		return S_OK;
+	}
+
+	// Gedrehter Bildschirm: Erfassungsbild ganz in die Lage drehen, in der man es sieht (ein billiger Durchgang; sonst nie benutzt). nullptr = ging nicht.
+	int mDrehung = 0; ID3D11PixelShader* mPsDrehen = nullptr; ID3D11Texture2D* mDrehTex = nullptr; ID3D11RenderTargetView* mDrehZiel = nullptr; ID3D11Buffer* mDrehKonst = nullptr;
+	int mDrehB = 0, mDrehH = 0, mDrehArt = 0;
+	void drehenFreigeben() { freigeben(mDrehKonst); freigeben(mDrehZiel); freigeben(mDrehTex); mDrehB = mDrehH = mDrehArt = 0; }
+	ID3D11Texture2D* bildDrehen(ID3D11Texture2D* tex) {
+		if (!mPsDrehen || !mVsVoll) return nullptr;
+		if (mDrehB != mBreite || mDrehH != mHoehe || mDrehArt != mDrehung) {
+			drehenFreigeben();
+			D3D11_TEXTURE2D_DESC td{}; td.Width = mBreite; td.Height = mHoehe; td.MipLevels = 1; td.ArraySize = 1; td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+			td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+			const int w[4] = { mDrehung, 0, 0, 0 };
+			D3D11_BUFFER_DESC bd{}; bd.ByteWidth = sizeof w; bd.Usage = D3D11_USAGE_IMMUTABLE; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+			D3D11_SUBRESOURCE_DATA sd{ w, 0, 0 };
+			if (FAILED(mGeraet->CreateTexture2D(&td, nullptr, &mDrehTex)) || FAILED(mGeraet->CreateRenderTargetView(mDrehTex, nullptr, &mDrehZiel)) || FAILED(mGeraet->CreateBuffer(&bd, &sd, &mDrehKonst))) { drehenFreigeben(); return nullptr; }
+			mDrehB = mBreite; mDrehH = mHoehe; mDrehArt = mDrehung;
+		}
+		ID3D11ShaderResourceView* sv = nullptr;
+		if (FAILED(mGeraet->CreateShaderResourceView(tex, nullptr, &sv)) || !sv) return nullptr;
+		D3D11_VIEWPORT vp{ 0, 0, float(mBreite), float(mHoehe), 0, 1 };
+		mKontext->OMSetRenderTargets(1, &mDrehZiel, nullptr); mKontext->RSSetViewports(1, &vp); mKontext->RSSetState(nullptr);
+		mKontext->IASetInputLayout(nullptr); mKontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+		mKontext->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
+		mKontext->VSSetShader(mVsVoll, nullptr, 0); mKontext->PSSetShader(mPsDrehen, nullptr, 0);
+		mKontext->PSSetConstantBuffers(6, 1, &mDrehKonst); mKontext->PSSetShaderResources(18, 1, &sv);
+		mKontext->Draw(3, 0);
+		{ ID3D11ShaderResourceView* kein = nullptr; mKontext->PSSetShaderResources(18, 1, &kein); ID3D11RenderTargetView* keins = nullptr; mKontext->OMSetRenderTargets(1, &keins, nullptr); }
+		freigeben(sv);
+		return mDrehTex;
 	}
 
 	// Holt ein neues Bild, falls es eins gibt. Kein neues Bild ist kein Fehler.
@@ -11477,31 +12126,23 @@ private:
 	HRESULT bildHolen(UINT wartenMs, bool& neu) {
 		neu = false;
 		if (!mDuplikat) return DXGI_ERROR_ACCESS_LOST;
+		const bool nachgeholt = vgNachholen();   // 20.12.2026: verspätete Urteile der Änderungsprüfung (geändert -> jetzt ungültig machen)
 		DXGI_OUTDUPL_FRAME_INFO info{}; IDXGIResource* res = nullptr;
 		HRESULT hr = mDuplikat->AcquireNextFrame(wartenMs, &info, &res); // sonst gibt Present (VSync) den Takt vor
-		if (hr == DXGI_ERROR_WAIT_TIMEOUT) return S_OK;
-		if (FAILED(hr)) { freigeben(mDuplikat); return hr; }
-		neu = info.AccumulatedFrames > 0 || info.LastPresentTime.QuadPart != 0 || info.LastMouseUpdateTime.QuadPart != 0 || info.PointerShapeBufferSize > 0;
+		if (hr == DXGI_ERROR_WAIT_TIMEOUT) { neu = nachgeholt; return S_OK; }
+		if (FAILED(hr)) { freigeben(mDuplikat); neu = nachgeholt; return hr; }
+		neu = nachgeholt || info.AccumulatedFrames > 0 || info.LastPresentTime.QuadPart != 0 || info.LastMouseUpdateTime.QuadPart != 0 || info.PointerShapeBufferSize > 0;
 		if (info.LastPresentTime.QuadPart != 0) {
 			ID3D11Texture2D* tex = nullptr;
 			if (SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), (void**)&tex))) {
 				mTn.vorNeuemBild(mGeraet, mKontext, mKopie);   // Schrift neu: Abbild zum gelesenen Stand sichern, bevor die Kopie überschrieben wird
 				std::vector<RECT> aenderung; bool alles = false;
 				aenderungenHolen(info, aenderung, alles);   // Änderungs-Rechtecke der Erfassung (vor ReleaseFrame)
-				// 29.11.2026 (Flackern): liefert Windows zu einem Bild keine Rechtecke, galt bisher der ganze Bildschirm als geändert - jede Kachel wurde für einige
-				// Bilder weich. Jetzt prüft die Grafikkarte den ganzen Bildschirm in Stücken (aenderungPruefen teilt ihn in 256 x 256) und nur geänderte Stücke zählen.
-				// Neue Erfassung (mKopieNeu) und Schein-Bildschirm bleiben "alles"; kommt die Antwort nicht rechtzeitig, bleiben alle Stücke (= wie vorher).
-				if (alles && !mKopieNeu && mScheinNr < 0 && mKopie && !mTestOhneVergleich && !mVor29Nov) { aenderung.assign(1, RECT{ 0, 0, mBreite, mHoehe }); alles = false; mTaktJetzt.erfassungGanz++; }
-				if (!alles) aenderungPruefen(tex, aenderung);   // Neubau Kern: Rechtecke ohne geänderte Pixel fallen weg (verdeckte Fenster, ausgeblendeter Zeiger)
-				erfassungKopieren(tex, mKopie, alles ? nullptr : &aenderung);   // Neubau Kern: nur die geänderten Stellen kopieren
-				mMipsAlt = true;   // Verkleinerungsstufen erst, wenn "zweifarbig" sie braucht (sonst kostete jedes Bild die ganze 4K-Kette)
-				if (alles) mUngezeichnetAlles = true; else mUngezeichnet.insert(mUngezeichnet.end(), aenderung.begin(), aenderung.end());
-				if (mUngezeichnet.size() > 512) { mUngezeichnet.clear(); mUngezeichnetAlles = true; }
-				klarSchmutz(aenderung, alles);               // kantenscharf: Vorstufe nur dort neu rechnen
-				kachelnSchmutz(aenderung, alles);            // Kachelspeicher: berührte Kacheln ungültig
-				if (alles) mTaktJetzt.erfassungGanz++;
-				else { long long fl = 0; for (const RECT& r : aenderung) fl += (long long)std::max<LONG>(0, r.right - r.left) * std::max<LONG>(0, r.bottom - r.top); mTaktJetzt.reserve2 += int(std::min<long long>(fl / 1024, 1000000)); }   // Takt-Protokoll: geänderte Fläche (Tausend Quellpixel)
-				textNeuBildNeu(aenderung, alles);            // Text neu: veraltete Läufe
+				if (mDrehung) {
+					for (RECT& r : aenderung) r = drehRechteck(mDrehung, r, mBreite, mHoehe);
+					if (ID3D11Texture2D* g = bildDrehen(tex)) erfassungAnwenden(g, aenderung, alles);
+				} else erfassungAnwenden(tex, aenderung, alles);
+				mInhaltNr++;
 				tex->Release();
 				std::lock_guard<std::mutex> g(gMesswerteSperre); gMesswerte.neueInhalte++;
 			}
@@ -11510,6 +12151,64 @@ private:
 		freigeben(res);
 		mDuplikat->ReleaseFrame();
 		return S_OK;
+	}
+
+	// Ein neues Erfassungsbild übernehmen: Rechtecke prüfen, in die Kopie, Vorstufen/Kacheln/Text neu ungültig machen (aus bildHolen; der Selbsttest ruft es direkt).
+	void erfassungAnwenden(ID3D11Texture2D* tex, std::vector<RECT>& aenderung, bool alles) {
+		// 29.11.2026 (Flackern): liefert Windows zu einem Bild keine Rechtecke, galt bisher der ganze Bildschirm als geändert - jede Kachel wurde für einige
+		// Bilder weich. Jetzt prüft die Grafikkarte den ganzen Bildschirm in Stücken (aenderungPruefen teilt ihn in 256 x 256) und nur geänderte Stücke zählen.
+		// Schein-Bildschirm bleibt "alles"; kommt die Antwort nicht rechtzeitig, wird das Urteil nachgeholt (20.12.2026, vorher: alle Stücke geändert).
+		// 20.12.2026: auch eine NEUE Erfassung (nach Sperre, UAC, Moduswechsel, Zugriff verloren) wird mit der alten Kopie verglichen, wenn diese ein echtes Bild
+		// hält - vorher wurde dann jedes Mal der ganze Speicher weich (Windows meldet zum ersten Bild den ganzen Bildschirm).
+		const bool neueErfassung = mKopieNeu && mKopieInhalt && !mTestErfassungAlt;
+		if (alles && (!mKopieNeu || neueErfassung) && mScheinNr < 0 && mKopie && !mTestOhneVergleich && !mVor29Nov) { aenderung.assign(1, RECT{ 0, 0, mBreite, mHoehe }); alles = false; mTaktJetzt.erfassungGanz++; }
+		if (neueErfassung && !alles && mScheinNr < 0) mTaktJetzt.ungueltigGrund |= 64;
+		if (neueErfassung && !alles && !mTestVgAlt && mScheinNr < 0) aenderung.assign(1, RECT{ 0, 0, mBreite, mHoehe });   // 22.12.2026: neue Erfassung immer ganz vergleichen
+		{ long long fl = 0; for (const RECT& r : aenderung) fl += (long long)std::max<LONG>(0, r.right - r.left) * std::max<LONG>(0, r.bottom - r.top);   // Takt-Protokoll: was Windows meldet, vor der Prüfung
+		  mTaktJetzt.meldRechtecke += int(aenderung.size()); mTaktJetzt.meldKpx += int(std::min<long long>((alles ? (long long)mBreite * mHoehe : fl) / 1024, 1000000));
+		  if (alles || fl * 10 >= (long long)mBreite * mHoehe * 9) mTaktJetzt.meldGanz++; }
+		std::vector<RECT> unsicher;
+		if (!mTestVgAlt && !mTestVgSofort) {   // 22.12.2026: nur wirklich Geändertes in die Kopie; Unsicheres wartet im Kandidaten (kachelspeicher.inc)
+			if (!alles && aenderungPruefen(tex, aenderung, &unsicher)) { vgKopieren(tex, mKopie, aenderung); mKopieNeu = false; }
+			else {
+				for (const VgOffen& o : mVgOffen) aenderung.push_back(o.r);   // nicht prüfbar: offene Stellen gelten als geändert (die Kopie übernimmt sie jetzt)
+				vgOffenLeeren();
+				erfassungKopieren(tex, mKopie, alles ? nullptr : &aenderung);
+			}
+			mMipsAlt = true;
+			aenderungUngueltig(aenderung, alles);
+			return;
+		}
+		if (!alles) aenderungPruefen(tex, aenderung, &unsicher);   // Neubau Kern: Rechtecke ohne geänderte Pixel fallen weg (verdeckte Fenster, ausgeblendeter Zeiger)
+		if (unsicher.empty()) erfassungKopieren(tex, mKopie, alles ? nullptr : &aenderung);   // Neubau Kern: nur die geänderten Stellen kopieren
+		else { std::vector<RECT> kopieren = aenderung; kopieren.insert(kopieren.end(), unsicher.begin(), unsicher.end()); erfassungKopieren(tex, mKopie, &kopieren); }   // unsichere Stellen schon übernehmen
+		mMipsAlt = true;   // Verkleinerungsstufen erst, wenn "zweifarbig" sie braucht (sonst kostete jedes Bild die ganze 4K-Kette)
+		aenderungUngueltig(aenderung, alles);
+	}
+	// Geänderte Stellen: noch nicht gezeichnet, Vorstufen, Kacheln und Text neu ungültig
+	void aenderungUngueltig(const std::vector<RECT>& aenderung, bool alles, bool still = false) {
+		if (alles) mUngezeichnetAlles = true; else mUngezeichnet.insert(mUngezeichnet.end(), aenderung.begin(), aenderung.end());
+		if (mUngezeichnet.size() > 512) { mUngezeichnet.clear(); mUngezeichnetAlles = true; }
+		klarSchmutz(aenderung, alles);               // kantenscharf: Vorstufe nur dort neu rechnen
+		if (still) kachelnStill(aenderung); else
+		kachelnSchmutz(aenderung, alles);            // Kachelspeicher: berührte Kacheln ungültig
+		if (alles) mTaktJetzt.erfassungGanz++;
+		else { long long fl = 0; for (const RECT& r : aenderung) fl += (long long)std::max<LONG>(0, r.right - r.left) * std::max<LONG>(0, r.bottom - r.top); mTaktJetzt.reserve2 += int(std::min<long long>(fl / 1024, 1000000)); }   // Takt-Protokoll: geänderte Fläche (Tausend Quellpixel)
+		textNeuBildNeu(aenderung, alles);            // Text neu: veraltete Läufe
+	}
+	// Nachgeholte Urteile: was sich doch geändert hat, wird jetzt ungültig. Rückgabe: es gab etwas (neu zeichnen).
+	bool vgNachholen() {
+		if (mVgOffen.empty()) return false;
+		std::vector<RECT> geaendert, still;
+		vgOffenAbholen(geaendert, still);
+		if (geaendert.empty() && still.empty()) return false;
+		if (!mTestVgAlt && mVgKand) {   // die wartenden Pixel jetzt übernehmen
+			mTn.vorNeuemBild(mGeraet, mKontext, mKopie);
+			vgKopieren(mVgKand, mKopie, geaendert); vgKopieren(mVgKand, mKopie, still); mMipsAlt = true;
+		}
+		if (!geaendert.empty()) aenderungUngueltig(geaendert, false);
+		if (!still.empty()) aenderungUngueltig(still, false, true);
+		return true;
 	}
 
 	// Erfassungsbild (so groß wie der echte Ausgang) in die Kopie des Bildschirms; bei einem Test-Schein-Bildschirm nur dessen Teil, sonst alles wie immer.
@@ -11528,7 +12227,7 @@ private:
 				return;
 			}
 		}
-		mKopieNeu = false;
+		mKopieNeu = false; mKopieInhalt = true;
 		D3D11_BOX box;
 		if (mScheinNr >= 0 && scheinBox(mEchtBildschirm, mBildschirm, box)) mKontext->CopySubresourceRegion(ziel, 0, 0, 0, 0, quelle, 0, &box);
 		else mKontext->CopySubresourceRegion(ziel, 0, 0, 0, 0, quelle, 0, nullptr);
@@ -11654,11 +12353,26 @@ private:
 		return true;
 	}
 	void gpuAbfragenFreigeben() { for (int i = 0; i < 4; i++) { freigeben(mQD[i]); freigeben(mQ0[i]); freigeben(mQ1[i]); freigeben(mQK0[i]); freigeben(mQKM[i]); freigeben(mQK1[i]); mQKAnzahl[i] = 0; mQBelegt[i] = false; } }
+	// 22.12.2026: Intel (Laptop, ThinkPad) liefert zu "disjoint"-Bildern keine Frequenz (0) - gpuMs blieb -1 und das Zeitbudget der Kacheln rechnete mit festen
+	// Schätzwerten statt mit Messungen. Ersatz: die zuletzt gemeldete Frequenz, sonst aus zwei Zeitstempeln mit mindestens 1 s Abstand gegen die Uhr des Prozessors.
+	double mGtFrequenz = 0, mGtBasisMs = 0, mQEndeMs[4] = {}; UINT64 mGtBasis = 0; bool mGtGemeldet = false;
+	void grafiktakt(int k, D3D11_QUERY_DATA_TIMESTAMP_DISJOINT& dj) {
+		if (dj.Frequency > 0) { mGtFrequenz = double(dj.Frequency); mGtGemeldet = true; return; }
+		if (!mGtGemeldet) {
+			UINT64 b = 0;
+			if (mKontext->GetData(mQ1[k], &b, 8, 0) == S_OK && b > 0) {
+				if (mGtBasis == 0 || b <= mGtBasis || mQEndeMs[k] - mGtBasisMs > 30000.0) { mGtBasis = b; mGtBasisMs = mQEndeMs[k]; }
+				else if (mQEndeMs[k] - mGtBasisMs >= 1000.0) { const double fr = double(b - mGtBasis) * 1000.0 / (mQEndeMs[k] - mGtBasisMs); if (fr > 1.0e5 && fr < 1.0e11) mGtFrequenz = fr; }
+			}
+		}
+		if (mGtFrequenz > 0) dj.Frequency = UINT64(mGtFrequenz);
+	}
 	void gpuAbholen() {
 		for (int k = 0; k < 4; k++) {
 			if (!mQBelegt[k]) continue;
 			D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj{};
 			if (mKontext->GetData(mQD[k], &dj, sizeof dj, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) continue;
+			grafiktakt(k, dj);
 			kachelZeitAbholen(k, dj);   // Kachelweg: Kosten je Kachel (auch bei "disjoint", siehe dort)
 			UINT64 a = 0, b = 0;
 			if (!dj.Disjoint && mKontext->GetData(mQ0[k], &a, 8, 0) == S_OK && mKontext->GetData(mQ1[k], &b, 8, 0) == S_OK && b >= a) {
@@ -11685,13 +12399,15 @@ private:
 		mKontext->Begin(mQD[i]); mKontext->End(mQ0[i]);
 		return true;
 	}
-	void gpuEnde() { const int i = mQNr % 4; mKontext->End(mQ1[i]); mKontext->End(mQD[i]); mQBelegt[i] = true; mQEinmalig[i] = mQsEinmalig; mQTakt[i] = mTaktNr; mQNr++; }
+	void gpuEnde() { const int i = mQNr % 4; mKontext->End(mQ1[i]); mKontext->End(mQD[i]); mQBelegt[i] = true; mQEndeMs[i] = zeitMs(); mQEinmalig[i] = mQsEinmalig; mQTakt[i] = mTaktNr; mQNr++; }
 	// Takt-Protokoll: Nummer des laufenden Bildes und die Zahlen des Kachelspeichers für dieses Bild
 	uint64_t mQTakt[4] = {}; uint64_t mTaktNr = 0; LmTaktBild mTaktJetzt{};
 	void taktEintragen(double cpuMs, const LARGE_INTEGER& nachPresent, const LARGE_INTEGER& f) {
 		if (gTaktAn.load()) {
 			LmTaktBild b = mTaktJetzt; b.presentMs = 1000.0 * double(nachPresent.QuadPart) / double(f.QuadPart); b.cpuMs = cpuMs; b.gpuMs = -1;
 			// DXGI-Statistik nur jedes 30. Bild (in jedem Bild halbierte sie am Laptop die Bildrate): wie viele Bilder der Bildschirm wirklich gezeigt hat
+			static const bool sichtProt = GetEnvironmentVariableW(L"FREIELUPE_SICHT_PROTOKOLL", nullptr, 0) > 0;   // Messung Mausfahrt: Ansicht und gemalter Zeiger (waagrecht, Ausgabe-Pixel) statt der DXGI-Zahlen
+			if (sichtProt) { b.dxgiPresentCount = uint32_t(std::lround(mLetzteK.ursprungX * mLetzteK.zoom)); b.dxgiRefreshCount = uint32_t(std::lround(std::fmax(0.0f, mSichtZeigerX))); } else
 			if (mKette && (mTaktNr % 30) == 0) { DXGI_FRAME_STATISTICS st{}; if (SUCCEEDED(mKette->GetFrameStatistics(&st))) { b.dxgiPresentCount = st.PresentCount; b.dxgiRefreshCount = st.PresentRefreshCount; } }
 			std::lock_guard<std::mutex> g(gTaktSperre);
 			if (gTakt.empty()) gTaktBasis = mTaktNr;
@@ -11790,6 +12506,7 @@ private:
 		return false;
 	}
 
+	float mSichtZeigerX = 0; float mMausDx = 0, mMausDy = 0;   // gemalter Zeiger gegen die echte Maus (Bruchteil eines Bildschirmpunkts, siehe MausGlatt); 0 außerhalb des Zeichenfadens
 	void zeichnen(float ox, float oy, float z, POINT maus) {
 		LARGE_INTEGER f, t0, t1; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
 		CURSORINFO ci{ sizeof(ci) }; GetCursorInfo(&ci);
@@ -11809,7 +12526,7 @@ private:
 		if (mGpuMisst) { gpuEnde(); mGpuMisst = false; }
 		QueryPerformanceCounter(&t1);
 		mLetzteZeichenMs = 1000.0 * double(t1.QuadPart - t0.QuadPart) / double(f.QuadPart);
-		mKette->Present(1, 0);
+		if (const HRESULT ph = mKette->Present(1, 0); ph == DXGI_ERROR_DEVICE_REMOVED || ph == DXGI_ERROR_DEVICE_RESET || ph == DXGI_ERROR_DEVICE_HUNG) mPresentFehler = ph;
 		mGeradePresent = true;
 		{ LARGE_INTEGER q1; QueryPerformanceCounter(&q1); qsNachBild(mLetzteZeichenMs, q1, f); kachelBudgetNachBild(q1, f); taktEintragen(mLetzteZeichenMs, q1, f); }
 		if (zd) { // Present-Wartezeit und Abstand zum vorigen Present (ein Abstand über 25 ms = mindestens ein Bildwechsel des 60-Hz-Bildschirms ausgelassen)
@@ -11961,7 +12678,7 @@ private:
 			mKlarScheren.clear();   // neue Raster-Texturen: alles rechnen
 			D3D11_TEXTURE2D_DESC td{}; td.MipLevels = 1; td.ArraySize = 1; td.SampleDesc.Count = 1; td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
 			for (int i = 0; i < 4; i++) {
-				td.Format = i == 0 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R16_FLOAT;   // T: Deckung + Anteil "ungeglättet" + Eckenmaß
+				td.Format = i <= 1 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R16_FLOAT;   // T: Deckung + Anteil "ungeglättet" + Eckenmaß
 				td.Width = UINT(i >= 2 ? mKlarB * SR_S : mKlarB); td.Height = UINT(i >= 2 ? mKlarH * SR_S : mKlarH);
 				if (FAILED(mGeraet->CreateTexture2D(&td, nullptr, &mSrTex[i])) || FAILED(mGeraet->CreateShaderResourceView(mSrTex[i], nullptr, &mSrSicht[i])) ||
 					FAILED(mGeraet->CreateRenderTargetView(mSrTex[i], nullptr, &mSrZiel[i]))) { srFreigeben(); return; }
@@ -11990,8 +12707,9 @@ private:
 			if (k > 0 && k < 256) { std::wstring t(b); size_t i = 0, pos = 0; while (pos <= t.size() && i < v.size()) { size_t e = t.find(L',', pos); if (e == std::wstring::npos) e = t.size(); if (e > pos) v[i] = _wtof(t.substr(pos, e - pos).c_str()); i++; pos = e + 1; } }
 			return v;
 		}();
-		auto konst = [&](double push, double lam, double blur, double eps, double grauAktiv, double binGlatt, double binLam, double binPush) {
-			Konstanten kk = mLetzteK; kk.srPush = float(push); kk.srLam = float(lam); kk.srBlur = float(blur); kk.srEps = float(eps);
+		auto konst = [&](double push, double lam, double blur, double eps, double grauAktiv, double binGlatt, double binLam, double binPush, bool letzter) {
+			Konstanten kk = mLetzteK; if (!letzter) kk.duennStaerke = 0.0f;   // die Verschiebung für dünne Striche kommt erst im letzten Durchgang ins Raster
+			kk.srPush = float(push); kk.srLam = float(lam); kk.srBlur = float(blur); kk.srEps = float(eps);
 			kk.srGrau = float(grauAktiv); kk.srBinGlatt = float(binGlatt); kk.srBinLam = float(binLam); kk.srBinPush = float(binPush);
 			D3D11_MAPPED_SUBRESOURCE ms; if (SUCCEEDED(mKontext->Map(mKonstanten, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) { memcpy(ms.pData, &kk, sizeof(kk)); mKontext->Unmap(mKonstanten, 0); }
 		};
@@ -12002,8 +12720,8 @@ private:
 		for (int it = 0; it < gesamt; it++) {
 			const bool ende = it >= gesamt - nEnde, grau = it < n || ende;
 			const double t = n > 1 ? double(it) / double(n - 1) : 1.0, tb = gesamt > 1 ? double(it) / double(gesamt - 1) : 1.0;
-			konst(ende ? par[7] : par[1] + (par[2] - par[1]) * t, ende ? par[8] : par[3], par[4], par[5], grau ? 1.0 : 0.0, par[10], par[11], par[12] + (par[13] - par[12]) * tb);
-			durchgang(mPsSrFehler, 1, rb, rh, false, 0, 2, -1);
+			konst(ende ? par[7] : par[1] + (par[2] - par[1]) * t, ende ? par[8] : par[3], par[4], par[5], grau ? 1.0 : 0.0, par[10], par[11], par[12] + (par[13] - par[12]) * tb, it == gesamt - 1);
+			durchgang(mPsSrFehler, 1, rb, rh, true, 0, 2, -1);
 			durchgang(mPsSrUpdate, 3, gb, gh, false, 0, 2, 1);
 			durchgang(mPsSrGlaetten, 2, gb, gh, false, 0, 3, -1);
 		}
@@ -12035,14 +12753,15 @@ private:
 			k.ausn[i * 4 + 2] = float(ausnahmenJetzt[i].right); k.ausn[i * 4 + 3] = float(ausnahmenJetzt[i].bottom);
 		}
 		k.zoom = z; k.filter = filter; k.glaettung = glaettung;
-		k.entfaerben = (mQsEntfAus || weg == 1) ? 0 : gEntfaerben.load(); k.schutzAus = mTestSchutzAus; k.ksTonAus = mTestTonAus; k.smartLinieAus = mTestSmartLinieAus + 2.0f * mTestSmartVerbAus; k.eckeAlt = mTestEckeAlt; k.fotoFlaecheAus = mTestFotoFlaecheAus + 2.0f * mTestSpitzenAlt + (mTestKernAlt ? 0.25f : 0.0f) + (mTestLaufAlt ? 0.0625f : 0.0f);
+		k.entfaerben = (mQsEntfAus || weg == 1) ? 0 : gEntfaerben.load(); k.schutzAus = mTestSchutzAus; k.ksTonAus = mTestTonAus; k.smartLinieAus = mTestSmartLinieAus + 2.0f * mTestSmartVerbAus + 4.0f * (mTestSchattenAlt ? 1.0f : 0.0f); k.eckeAlt = mTestEckeAlt; k.fotoFlaecheAus = mTestFotoFlaecheAus + 2.0f * mTestSpitzenAlt + (mTestKernAlt ? 0.25f : 0.0f) + (mTestLaufAlt ? 0.0625f : 0.0f) + (mTestFarbSaumAlt ? 0.015625f : 0.0f);
 		if (glaettung == 3 && weg != 2) {
 			if (mTestGebietWieKachel) { const int g0x = int(std::lround(double(ox) * z)), g0y = int(std::lround(double(oy) * z)); gebietPlanenKachel(kDiv(g0x, KT), kDiv(g0x + mAusB - 1, KT), kDiv(g0y, KT), kDiv(g0y + mAusH - 1, KT), z); }   // nur Selbsttest
 			else gebietPlanen(ox, oy, z);
 		}
 		k.regOx = mRegX; k.regOy = mRegY; k.regGx = std::max(mKlarB, 1); k.regGy = std::max(mKlarH, 1);
-		k.zx = (maus.x - ox) * z - mZeigerPunkt.x * massstab * mZeigerHandleSkala;
-		k.zy = (maus.y - oy) * z - mZeigerPunkt.y * massstab * mZeigerHandleSkala;
+		mSichtZeigerX = (maus.x + mMausDx - ox) * z;
+		k.zx = (maus.x + mMausDx - ox) * z - mZeigerPunkt.x * massstab * mZeigerHandleSkala;
+		k.zy = (maus.y + mMausDy - oy) * z - mZeigerPunkt.y * massstab * mZeigerHandleSkala;
 		k.zb = mZeigerB * massstab * mZeigerHandleSkala; k.zh = mZeigerH * massstab * mZeigerHandleSkala;
 		zfKonstanten(k, maus, ox, oy, z, massstab);   // Vektorzeiger: eigenes Zeigerrechteck und Form (zeigerform.inc), sonst unverändert
 		const uint32_t ts = gZweiSchrift.load(), tg = gZweiGrund.load();
@@ -12067,6 +12786,7 @@ private:
 			}
 		}
 		k.textWissenAn = wissenAn ? 1.0f : 0.0f; k.zweiLinieAus = mTestLinieAus ? 1.0f : 0.0f; k.zweiWeichAus = mTestWeichAus ? 1.0f : 0.0f;
+		k.lueckeAus = (mTestLueckeAus ? 1.0f : mTestLueckeUeberall ? 0.25f : 0.0f) + (mTeilpixelAus ? 0.0625f : 0.0f); k.lueckeSchwelle = mLueckeSchwelle; k.duennStaerke = mTestDuennAus ? 0.0f : mDuennStaerke; k.duennMitte = mTestDuennAus ? 0.0f : mDuennMitte;
 		etappeAFuellen(k, ox, oy, z, maus);
 		etappeBFuellen(k);
 		D3D11_MAPPED_SUBRESOURCE ms;
@@ -12179,11 +12899,11 @@ private:
 			k.zlArt = float(art); k.zlGroesse = float(gZlGroesse.load()); k.zlPad = mTestZLokAlt ? 1.0f : 0.0f;
 			k.zlDeckkraft = float(gZlDeckkraft.load()) / 100.0f * mZlokSicht;
 			k.zlR = ((fc >> 16) & 0xFF) / 255.0f; k.zlG = ((fc >> 8) & 0xFF) / 255.0f; k.zlB = (fc & 0xFF) / 255.0f;
-			k.zlMx = (maus.x - ox) * z; k.zlMy = (maus.y - oy) * z;
+			k.zlMx = (maus.x + mMausDx - ox) * z; k.zlMy = (maus.y + mMausDy - oy) * z;
 			k.zlPad3 = mTestSynchron ? 1.0f : zlSkala(z, gZeigerGroesse.load(), mBsDpi);   // Größenfaktor (zlokM.z im Shader)
 		}
 		k.finderP = mFinderP;
-		k.finderMx = (maus.x - ox) * z; k.finderMy = (maus.y - oy) * z;
+		k.finderMx = (maus.x + mMausDx - ox) * z; k.finderMy = (maus.y + mMausDy - oy) * z;
 		k.finderRaussen = 0.4f * float(std::min(mAusB, mAusH)); k.finderRinnen = 20.0f; k.finderPad1 = mTestSmartAlt; k.finderPad2 = mTestFinderAlt;
 	}
 
@@ -12497,17 +13217,42 @@ private:
 			klein[i] = 1;
 			char t[120]; snprintf(t, sizeof t, "{klein %d,%d %zux%zu %.0f%% h%.0f b%.0f} ", br.xa, br.ya, rb, rh, 100.0 * double(br.anzahl) / double(rb * rh), hell, bunt); mFuellInfo += t;
 		}
+		// 18.12.2026 (Rückmeldung: Flickenteppich bei smart invertiert, rechteckige Blöcke und Streifen mal invertiert, mal nicht): entschieden wird je
+		// zusammenhängendem Bereich als GANZES. Foto nur, wenn der Bereich mindestens SM_FOTO_MIN Blöcke (48 Pixel) breit und hoch ist, dicht genug und NICHT flach
+		// (flach = fast alle Blockfarben im Rechteck liegen nahe beieinander: einfarbige Fläche, leichter Verlauf, Grund mit Schrift). Alles andere wird ganz
+		// invertiert (Füllmaske a = 85 "kein Foto" über das ganze Rechteck) statt blockweise der Rohmaske zu folgen. Gegenprobe: mTestRegionAlt (Bit 8388608 / FREIELUPE_VOR_18DEZ).
+		auto flach = [&](const Bereich& br) {
+			static int bins[22 * 22 * 22]; std::fill(bins, bins + 22 * 22 * 22, 0); size_t alle = 0;
+			for (int y = br.ya; y <= br.ye; y++) for (int x = br.xa; x <= br.xe; x++) {
+				const uint8_t* c = m0 + size_t(y) * p0 + size_t(x) * 4;
+				bins[(c[0] / SM_FLACH_BIN) * 484 + (c[1] / SM_FLACH_BIN) * 22 + c[2] / SM_FLACH_BIN]++; alle++;
+			}
+			int beste = 0;
+			for (int r = 0; r < 22; r++) for (int g = 0; g < 22; g++) for (int b = 0; b < 22; b++) {
+				int su = 0;
+				for (int dr = std::max(0, r - 1); dr <= std::min(21, r + 1); dr++) for (int dg = std::max(0, g - 1); dg <= std::min(21, g + 1); dg++) for (int db = std::max(0, b - 1); db <= std::min(21, b + 1); db++) su += bins[dr * 484 + dg * 22 + db];
+				beste = std::max(beste, su);
+			}
+			return alle && size_t(beste) * 100 >= alle * SM_FLACH_ANTEIL;
+		};
+		const int fotoMinBl = std::max(SM_FUELL_MIN, (SM_FOTO_MIN_PX * mBsDpi / 96 + 3) / 4);   // 100 logische Pixel, mit der DPI skaliert, in Blöcken
+		std::vector<size_t> keinFoto;
 		for (size_t i = 0; i < bereiche.size(); i++) {
 			const Bereich& br = bereiche[i];
 			const size_t rb = size_t(br.xe - br.xa + 1), rh = size_t(br.ye - br.ya + 1);
 			if (klein[i]) continue;
-			if (!(rb >= SM_FUELL_MIN && rh >= SM_FUELL_MIN && br.anzahl * 100 <= rb * rh * SM_FUELL_MAXDICHTE && br.anzahl * 100 >= rb * rh * SM_FUELL_DICHTE)) continue;
+			if (!(rb >= SM_FUELL_MIN && rh >= SM_FUELL_MIN && br.anzahl * 100 <= rb * rh * SM_FUELL_MAXDICHTE && br.anzahl * 100 >= rb * rh * SM_FUELL_DICHTE)) { if (!mTestRegionAlt) keinFoto.push_back(i); continue; }
+			if (!mTestRegionAlt && (rb < size_t(fotoMinBl) || rh < size_t(fotoMinBl) || flach(br))) { keinFoto.push_back(i); continue; }
 			for (int y = br.ya; y <= br.ye; y++) for (int x = br.xa; x <= br.xe; x++) {
 				uint8_t* f = &F[(size_t(y) * bw + x) * 4];
 				f[0] = f[1] = f[2] = 0; f[3] = 170;
 			}
 			mFuellRechtecke++;
 			char t[120]; snprintf(t, sizeof t, "[%d,%d %zux%zu %.0f%%] ", br.xa, br.ya, rb, rh, 100.0 * double(br.anzahl) / double(rb * rh)); mFuellInfo += t;
+		}
+		for (size_t i : keinFoto) {   // kein Foto: das ganze Rechteck, wo kein gefülltes Foto liegt (Fotos haben Vorrang)
+			const Bereich& br = bereiche[i];
+			for (int y = br.ya; y <= br.ye; y++) for (int x = br.xa; x <= br.xe; x++) { uint8_t* f = &F[(size_t(y) * bw + x) * 4]; if (f[3] == 0) f[3] = 85; }
 		}
 		for (size_t i = 0; i < bereiche.size(); i++) {   // kleine Objekte: Umriss + 1 Block (Randblöcke, deren Messfenster das Objekt noch sah) "kein Foto" - gefüllte Fotos haben Vorrang
 			if (!klein[i]) continue;
@@ -12543,6 +13288,14 @@ private:
 			LARGE_INTEGER f, c0, c1; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c0);
 			std::vector<uint8_t> neu;
 			fuellRechnen((const uint8_t*)a.pData, a.RowPitch, (const uint8_t*)b.pData, b.RowPitch, mFotoB, mFotoH, neu);
+			{ // von NVDA gemeldete Bildrechtecke: sicher Foto (a = 170 wie ein gefülltes Foto), ohne Mindestgröße
+				std::vector<RECT> fr; { std::lock_guard<std::mutex> g(gFotoRSperre); fr = gFotoR; }
+				for (const RECT& r : fr) {
+					const int x0 = std::max(0, (int(r.left) - int(mBildschirm.left)) / 4), y0 = std::max(0, (int(r.top) - int(mBildschirm.top)) / 4);
+					const int x1 = std::min(mFotoB - 1, (int(r.right) - int(mBildschirm.left) - 1) / 4), y1 = std::min(mFotoH - 1, (int(r.bottom) - int(mBildschirm.top) - 1) / 4);
+					for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) neu[(size_t(y) * mFotoB + x) * 4 + 3] = 170;
+				}
+			}
 			mKontext->Unmap(pl.m2, 0); mKontext->Unmap(pl.m0, 0);
 			const bool war0 = mFuellF.empty();
 			bool alleNull = true; for (size_t i = 3; i < neu.size(); i += 4) if (neu[i]) { alleNull = false; break; }
@@ -12578,6 +13331,7 @@ private:
 			}
 			mFotoB = bw; mFotoH = bh; mFotoGueltig = false;
 		}
+		if (gFotoRZaehler.load() != mFotoRStand) { mFotoRStand = gFotoRZaehler.load(); mFotoGueltig = false; mFuellStandQ = ~0ull; mFotoVersion++; }   // neue NVDA-Bildrechtecke: Maske neu, Kachel-Altbild ungültig
 		uint64_t inhalte; { std::lock_guard<std::mutex> g(gMesswerteSperre); inhalte = gMesswerte.neueInhalte; }
 		// 16.12.2026: Die Füllmaske gehört zu GENAU einem Bildschirminhalt. Asynchron (bis 0.2.28) lag nach Scrollen oder Fensterwechsel 100 ms und länger das
 		// Foto-Rechteck des alten Bilds über dem neuen: Text nicht invertiert, Fotos fleckig invertiert, dann sprang es um. Darum wird bei neuem Inhalt auf die
@@ -12902,7 +13656,7 @@ private:
 		mHg.reset(); mHgAbgeholt.clear(); mKsBereit = false; mLupeStufe = 0;
 		gpuAbfragenFreigeben();
 		freigeben(mPsRahmenB); freigeben(mPsMarke); freigeben(mPsFinder); freigeben(mPsFoto); freigeben(mPsFoto2); freigeben(mPsZLok); freigeben(mPsWort); freigeben(mPsEinf); einfrierFreigeben(); fotoFreigeben();
-		freigeben(mZeigerSicht); freigeben(mZeiger); freigeben(mKopieSicht); freigeben(mKopie); freigeben(mZlGrundSicht); freigeben(mZlGrund); mZlGrundB = mZlGrundH = 0;
+		drehenFreigeben(); freigeben(mPsDrehen); freigeben(mZeigerSicht); freigeben(mZeiger); freigeben(mKopieSicht); freigeben(mKopie); freigeben(mZlGrundSicht); freigeben(mZlGrund); mZlGrundB = mZlGrundH = 0;
 		if (mWartbar) { CloseHandle(mWartbar); mWartbar = nullptr; } mGeradePresent = false;
 		freigeben(mZiel); freigeben(mKette); freigeben(mDuplikat); freigeben(mAusgang);
 		if (mKontext) mKontext->ClearState();
@@ -12942,7 +13696,9 @@ LM_API int lm_start(float zoom) {
 		Maschine m;
 		gLaeuft = true;
 		ergebnis = 0;
-		HRESULT hr = m.laufen();
+		HRESULT hr;
+		// 23.12.2026: eine Ausnahme (z. B. Speicher voll) beendete sonst den ganzen NVDA-Prozess. Jetzt endet nur die Lupe, das Add-on startet sie neu.
+		try { hr = m.laufen(); } catch (const std::bad_alloc&) { hr = E_OUTOFMEMORY; } catch (...) { hr = E_UNEXPECTED; }
 		if (FAILED(hr)) { std::lock_guard<std::mutex> g(gMesswerteSperre); gMesswerte.fehler = (int32_t)hr; }
 		gSchleifeAktiv = false;
 		systemZeiger(true);
@@ -13088,6 +13844,15 @@ LM_API int lm_holeFokusRahmenArt(void) {
 }
 LM_API void lm_setzeGleiten(int millisekunden) { gGleitenMs = std::max(0, std::min(2000, millisekunden)); gSchmutz++; }
 LM_API void lm_setzeMausVerfolgung(int modus, float rand) { gMausModus = (modus >= 0 && modus <= 2) ? modus : 0; gMausRand = std::fmax(0.05f, std::fmin(0.45f, rand)); gSchmutz++; }
+LM_API void lm_setzeFotoRechtecke(const int32_t* rechtecke, int anzahl) {
+	std::vector<RECT> neu;
+	if (rechtecke && anzahl > 0) for (int i = 0; i < std::min(anzahl, 64); i++) {
+		RECT r{ rechtecke[i * 4], rechtecke[i * 4 + 1], rechtecke[i * 4 + 2], rechtecke[i * 4 + 3] };
+		if (r.right > r.left && r.bottom > r.top) neu.push_back(r);
+	}
+	{ std::lock_guard<std::mutex> g(gFotoRSperre); gFotoR = std::move(neu); }
+	gFotoRZaehler++; gSchmutz++;
+}
 LM_API void lm_setzeAusnahmen(const int32_t* rechtecke, int anzahl) {
 	std::vector<RECT> neu = ausnahmenUebernehmen(rechtecke, anzahl > 0 ? anzahl : 0);
 	{ std::lock_guard<std::mutex> g(gAusnahmeSperre); gAusnahmen = std::move(neu); }
@@ -13163,6 +13928,7 @@ LM_API void lm_setzeSchreibmarkenAussehen(int art, uint32_t farbe, float dicke) 
 LM_API void lm_uebersicht(int an) { gUebersicht = an != 0; gSchmutz++; }
 LM_API void lm_einfrieren(int an) { gEingefroren = an != 0; gSchmutz++; }
 LM_API void lm_testHaenger(int ms) { gTestSchlafMs = std::max(0, std::min(60000, ms)); gSchmutz++; } // nur für Tests
+LM_API void lm_testAusfall(int art) { if (art == 1) gTestGeraetWeg = true; else if (art == 2) gTestAusnahme = true; gSchmutz++; } // nur für Tests: 1 wie ein Neustart des Grafiktreibers, 2 Ausnahme im Zeichenfaden
 LM_API int lm_holeHaengerAnzahl(void) { return gHaengerAnzahl.load(); }
 LM_API int lm_haengt(void) { return gHaengt.load() ? 1 : 0; }
 LM_API void lm_testRadModifikatoren(int m) { gRadTestModifikatoren = m; } // nur für Tests

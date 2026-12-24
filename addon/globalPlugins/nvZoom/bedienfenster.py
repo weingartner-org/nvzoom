@@ -58,6 +58,7 @@ def handbuchOeffnen() -> None:
 
 _REITER = (("lupe", N_("Lupe")), ("lesen", N_("Lesen")), ("zeiger", N_("Zeiger")), ("farben", N_("Farben")), ("programme", N_("Bildschirm teilen")),
 	("werkzeuge", N_("Werkzeuge")))  # Namen deutsch, Anzeige mit _(); "programme" zeigt statt der Kacheln die Liste der Programme (ProgrammSeite)
+_PFEILTASTEN = (wx.WXK_LEFT, wx.WXK_RIGHT, wx.WXK_UP, wx.WXK_DOWN)
 _KACHELN = 6  # höchstens sechs Kacheln je Reiter (Gitter 2 x 3)
 _AKTUALISIEREN_MS = 600
 
@@ -70,7 +71,8 @@ def _fensterTitel() -> str:
 		version = str(addonHandler.getCodeAddon().manifest["version"] or "").strip()
 	except Exception:
 		version = ""
-	return f"NVZoom {version}" if version else "NVZoom"
+	name = f"NVZoom {version}" if version else "NVZoom"
+	return _("{name} (Tasten: NVDA+Z, dann die Taste der Kachel)").format(name=name)   # der Tastenhinweis stand bis 0.2.36 in der Fußzeile
 
 
 def zoomGesprochen(anzeige: str) -> str:
@@ -335,6 +337,10 @@ class Knopf(_Flaeche):
 	def ausgewaehlt(self) -> bool:
 		return bool(self._ausgewaehltFn and self._ausgewaehltFn())
 
+	def AcceptsFocusFromKeyboard(self) -> bool:
+		# Reiter wie in Windows: Tab hält nur am gewählten, die Pfeiltasten wechseln (23.12.2026, vorher 13-mal Tab bis zur ersten Kachel)
+		return self.AcceptsFocus() and (self.art != "reiter" or self.ausgewaehlt())
+
 	def zugangsTaste(self) -> str:
 		return bm.vollTaste(_(self.taste)) if self.taste else ""
 
@@ -418,7 +424,7 @@ class AnAus(_Flaeche):
 
 
 class Anzeige(_Flaeche):
-	"""Nicht fokussierbarer Text (Zoomwert, Logo, Fußzeile)."""
+	"""Nicht fokussierbarer Text (Zoomwert)."""
 
 	fokussierbar = False
 	rolle = wx.ROLE_SYSTEM_STATICTEXT if hasattr(wx, "ROLE_SYSTEM_STATICTEXT") else 0
@@ -428,11 +434,7 @@ class Anzeige(_Flaeche):
 		super().__init__(parent, fenster, groesse)
 
 	def zugangsName(self) -> str:
-		if self.art == "zoom":
-			return self.fenster.zoomText()
-		if self.art == "logo":
-			return "NVZoom"
-		return _("Lupen-Schicht: NVDA+Z, dann Taste. {meldung}").format(meldung=self.fenster.meldung)
+		return self.fenster.zoomText()
 
 	def zeichne(self, gc, b, h) -> None:
 		t = self.fenster.thema
@@ -441,37 +443,12 @@ class Anzeige(_Flaeche):
 			text = self.fenster.zoomText()
 			tb, th = gc.GetTextExtent(text)
 			gc.DrawText(text, (b - tb) / 2, (h - th) / 2)
-		elif self.art == "logo":
-			g = self.FromDIP(24)
-			zeichneSymbol(gc, "lupe", 0, (h - g) / 2, g, t.akzent, self.px(2.6))
-			gc.SetFont(_schrift(14), _farbe(t.akzent))
-			nb, nh = gc.GetTextExtent("NV")
-			x = g + self.FromDIP(8)
-			gc.DrawText("NV", x, (h - nh) / 2)
-			gc.SetFont(_schrift(14), _farbe(t.text))
-			gc.DrawText("Zoom", x + nb, (h - nh) / 2)
-		else:  # Fußzeile
-			x = self.FromDIP(12)
-			gc.SetFont(_schrift(11), _farbe(t.text))
-			for taste in ("NVDA", "Z"):
-				tb, th = gc.GetTextExtent(taste)
-				pad = self.FromDIP(6)
-				gc.SetPen(gc.CreatePen(wx.GraphicsPenInfo(_farbe(t.text)).Width(self.FromDIP(2))))
-				gc.SetBrush(wx.TRANSPARENT_BRUSH)
-				gc.DrawRoundedRectangle(x, (h - th) / 2 - self.FromDIP(2), tb + 2 * pad, th + self.FromDIP(4), self.FromDIP(5))
-				gc.DrawText(taste, x + pad, (h - th) / 2)
-				x += tb + 2 * pad + self.FromDIP(6)
-			gc.DrawText(_("+ Taste"), x, (h - gc.GetTextExtent("+")[1]) / 2)
-			gc.SetFont(_schrift(11), _farbe(t.akzent if t.akzent != t.text else "#FFFFFF"))
-			text = _kuerze(gc, self.fenster.meldung, b / 2)
-			tb, th = gc.GetTextExtent(text)
-			gc.DrawText(text, b - tb - self.FromDIP(12), (h - th) / 2)
 
 
 class Kachel(_Flaeche):
 	def __init__(self, parent, fenster) -> None:
 		self.d: Def | None = None
-		super().__init__(parent, fenster, (218, 82))  # 218 breit: drei Kacheln füllen die Breite der Kopfzeile; 82 hoch: zwei Zeilen (Symbol, Name, Taste / Wert)
+		super().__init__(parent, fenster, (218, 84))  # 218 breit: drei Kacheln füllen die Breite der Kopfzeile; 84 hoch (füllt die Höhe des Zoom-Blocks): zwei Zeilen (Symbol, Name, Taste / Wert)
 
 	def setzeDef(self, d: "Def | None") -> None:
 		self.d = d
@@ -1077,6 +1054,7 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 			Def("zeigerFarbe", "tropfen", N_("Zeigerfarbe"), "⇧P", "wahl",
 				werte=lambda: list(logik.zeigerFarbeNamen()), index=lambda: logik.zeigerFarbeIndex(str(e()["zeigerFarbe"])),
 				setze=lambda i: setzeUndMelde("zeigerFarbe", logik.ZEIGER_FARBEN[i][0], p._setzeZeigerFarbe, _(logik.ZEIGER_FARBEN[i][0])),
+				kurz=lambda: _(logik.ZEIGER_FARBEN[logik.zeigerFarbeIndex(str(e()["zeigerFarbe"]))][0]).split(" ", 1)[-1],  # "Standard Weiß/Schwarz" war abgeschnitten
 				weiter=lambda: p.script_zeigerFarbeWeiter(None)),
 			Def("finder", "finder", N_("Zeiger finden"), "L, M", "wahl",
 				werte=lambda: [N_("Ringe zeigen"), N_("Maus in die Ansicht")], index=lambda: fhMerke[0], setze=fhTun, weiter=lambda: fhTun(fhMerke[0]),
@@ -1091,11 +1069,6 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 				weiter=lambda: p.script_zeigerLokatorWeiter(None), zusatz=lambda: _("markiert dauerhaft, wo der Mauszeiger ist")),
 			# Befund A (09.11.): "Fokus folgen" mischte Rahmen und Maus ("Aus" klang nach "Lupe folgt nicht mehr"); der Rahmen war so nicht erkennbar abzuschalten.
 			# Jetzt ein eigener Schalter nur für den Rahmen (Standard aus: viele Programme zeichnen schon selbst einen). Maus mitführen: Taste K, Einstellungen.
-			Def("rahmenDicke", "fokus", N_("Rahmendicke"), "", "wahl",
-				werte=lambda: list(logik.rahmenDickeNamen()), index=lambda: logik.rahmenDickeWahl(e()["rahmenDicke"]),
-				setze=lambda i: p._setzeRahmenDickeWert(i),
-				weiter=lambda: p._rahmenDickeSchritt(1),
-				zusatz=lambda: _("Dicke der Rahmen um Fokus, Wort und Einfrieransicht in Pixeln; ein Klick macht den Rahmen eine Stufe dicker")),
 			Def("fokusRahmen", "fokus", N_("Fokus-Rahmen"), "F", "schalter", an=lambda: bool(e()["fokusRahmen"]), texte=(N_("An"), N_("Aus")),
 				weiter=lambda: p.script_fokusRahmenUmschalten(None),
 				zusatz=lambda: _("zusätzlicher Rahmen um das Element mit dem Tastaturfokus")),
@@ -1108,6 +1081,12 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 			farbverbesserung("saettigung", N_("Sättigung")),
 			farbverbesserung("helligkeit", N_("Helligkeit")),
 			farbverbesserung("kontrast", N_("Kontrast")),
+			# 23.12.2026: stand als siebte Kachel im Reiter Zeiger, dort ist nur Platz für sechs - "Fokus-Rahmen" war dadurch seit 0.2.5 unsichtbar
+			Def("rahmenDicke", "fokus", N_("Rahmendicke"), "", "wahl",
+				werte=lambda: list(logik.rahmenDickeNamen()), index=lambda: logik.rahmenDickeWahl(e()["rahmenDicke"]),
+				setze=lambda i: p._setzeRahmenDickeWert(i),
+				weiter=lambda: p._rahmenDickeSchritt(1),
+				zusatz=lambda: _("Dicke der Rahmen um Fokus, Wort und Einfrieransicht in Pixeln; ein Klick macht den Rahmen eine Stufe dicker")),
 		],
 		"werkzeuge": [
 			Def("einfrieren", "einfrieren", N_("Einfrieren"), N_("Strg+N"), "schalter", an=lambda: p._eingefroren, weiter=lambda: p.script_einfrierenUmschalten(None)),
@@ -1119,9 +1098,9 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 				werte=lambda: [N_("Alle Tasten"), N_("Handbuch")], index=lambda: hilfeMerke[0], setze=hilfeTun, weiter=lambda: hilfeTun(hilfeMerke[0])),
 			Def("einstellungen", "einstellungen", N_("Einstellungen"), "", "aktion", fest=N_("Öffnen"), weiter=einstellungenOeffnen),
 			# 0.2.11: war ein Knopf im Teilen-Reiter, gehört aber nicht zum Teilen; gilt für das Programm, in dem man zuletzt war (Taste ⇧U)
-			Def("eigene", "einstellungen", N_("Eigene Einstellungen"), N_("Umschalt+U"), "schalter", an=p._eigeneFuerLetztesAn, texte=(N_("An"), N_("Aus")),
-				weiter=lambda: p._eigeneFuerLetztesUmschalten(fenster),
-				zusatz=lambda: _("merkt die jetzigen Einstellungen für das Programm, in dem du zuletzt warst, oder vergisst sie wieder")),
+			Def("eigene", "einstellungen", N_("Eigene Einstellungen"), "⇧U", "schalter", an=p._eigeneFuerLetztesAn, texte=(N_("An"), N_("Aus")),
+				weiter=lambda: p._eigeneFuerLetztesUmschalten(fenster), kurz=p._eigeneFuerLetztesText, kurzSprechen=True,
+				zusatz=lambda: _("An: dieses Programm merkt sich Zoom, Farben und Schrift für sich. Aus: es gilt dasselbe wie überall")),
 		],
 		"programme": [],  # keine Kacheln: ProgrammSeite
 	}
@@ -1167,7 +1146,7 @@ class _ProgrammListe(wx.VListBox):
 		"""Neue Zeilen; die Auswahl bleibt beim selben Programm. Ändert sich der Text der gewählten Zeile, erfährt NVDA es (Namensänderung)."""
 		alt = self.gewaehlt()
 		altText = self.texte[self.GetSelection()] if alt is not None else ""
-		texte = [logik.programmZeileText(z) for z in zeilen]
+		texte = [logik.programmZeileText(z, self.fenster.programmName(z.name)) for z in zeilen]
 		if zeilen == self.zeilen and texte == self.texte:
 			return
 		self.zeilen, self.texte = list(zeilen), texte
@@ -1257,7 +1236,7 @@ class _ProgrammListe(wx.VListBox):
 		feld = self._zustandFeld(rect)
 		x = rect.x + self.FromDIP(14)
 		# links: Programm (fett) und Fenstertitel bzw. "nicht offen", dahinter der Stern für eigene Einstellungen
-		name = logik.appVonProzess(z.name)
+		name = self.fenster.programmName(z.name)
 		gc.SetFont(_schrift(13), _farbe(vorn))
 		nb, nh = gc.GetTextExtent(name)
 		gc.DrawText(name, x, rect.y + (rect.height - nh) / 2)
@@ -1296,7 +1275,7 @@ class ProgrammSeite(wx.Panel):
 	"""Inhalt des Reiters "Programme" (statt der Kacheln, gleich groß wie das Kachelgitter, damit das Fenster nicht springt)."""
 
 	def __init__(self, parent, fenster: "NVZoomFenster") -> None:
-		super().__init__(parent)
+		super().__init__(parent, name="")
 		self.fenster = fenster
 		self._zuletzt = 0.0
 		lauf = wx.BoxSizer(wx.VERTICAL)
@@ -1315,8 +1294,8 @@ class ProgrammSeite(wx.Panel):
 		zeile.Add(self.seiteKnopf)
 		lauf.Add(zeile, 0)
 		self.SetSizer(lauf)
-		# so groß wie das Kachelgitter (3 x 2 Kacheln 218 x 82 plus je 5 px Ring rundum)
-		self.SetMinSize(self.FromDIP(wx.Size(3 * 228, 2 * 92)))
+		# so groß wie das Kachelgitter (3 x 2 Kacheln 218 x 84 plus je 5 px Ring rundum)
+		self.SetMinSize(self.FromDIP(wx.Size(3 * 228, 2 * 94)))
 
 	def themaAnwenden(self) -> None:
 		t = self.fenster.thema
@@ -1338,7 +1317,7 @@ class ProgrammSeite(wx.Panel):
 		z = self.liste.gewaehlt()
 		if not z:
 			return _("Kein Programm gewählt")
-		return _("{app}: {zustand}, drücken schaltet weiter").format(app=logik.appVonProzess(z.name), zustand=_(logik.VERGROESSERN_NAMEN[z.zustand]))
+		return _("{app}: {zustand}, drücken schaltet weiter").format(app=self.fenster.programmName(z.name), zustand=_(logik.VERGROESSERN_NAMEN[z.zustand]))
 
 	def _seiteText(self) -> str:
 		return _("Programm: rechts") if self.fenster.p._appSeiteRechts() else _("Programm: links")
@@ -1355,7 +1334,7 @@ class ProgrammSeite(wx.Panel):
 		z = self.liste.gewaehlt()
 		if not z:
 			return _("Kein Programm gewählt")
-		app = logik.appVonProzess(z.name)
+		app = self.fenster.programmName(z.name)
 		return (_("Eigene Einstellungen für {app}: an, drücken vergisst sie") if z.eigene
 			else _("Eigene Einstellungen für {app}: aus, drücken merkt die jetzigen Einstellungen")).format(app=app)
 
@@ -1387,8 +1366,7 @@ class ProgrammSeite(wx.Panel):
 			log.error("NVZoom: Zustand des Programms nicht gesetzt", exc_info=True)
 			ui.message(_("Das hat nicht geklappt"))
 		self.aktualisieren(sofort=True)
-		self.fenster.meldung = logik.programmZeileText(self.liste.gewaehlt() or z)
-		self.fenster.fuss.aktualisieren()
+		self.fenster.meldung = logik.programmZeileText(self.liste.gewaehlt() or z, self.fenster.programmName(z.name))
 
 	def teilenUmschalten(self) -> None:
 		try:
@@ -1612,6 +1590,9 @@ class NVZoomFenster(wx.Frame):
 		self.mini = False
 		self.endgueltig = False
 		self._defs = bereiche(plugin, self, einstellungenOeffnen)
+		for kennung, defs in self._defs.items():
+			if len(defs) > _KACHELN:
+				log.error(f"NVZoom: Reiter {kennung} hat {len(defs)} Kacheln, Platz ist für {_KACHELN}: {[d.name for d in defs[_KACHELN:]]} fehlen")
 		self.knopf = SchwebKnopf(self)
 		self._liste: Auswahlliste | None = None
 		self._listeZu = (None, 0.0)  # Kachel und Zeitpunkt, an dem ihre Liste durch Klick daneben zuging
@@ -1639,8 +1620,8 @@ class NVZoomFenster(wx.Frame):
 
 		self.kopf = wx.Panel(self.wurzel)
 		kopf = wx.BoxSizer(wx.HORIZONTAL)
-		self.logo = Anzeige(self.kopf, self, (120, 40), "logo")
-		kopf.Add(self.logo, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, self.FromDIP(12))
+		# 23.12.2026 (Johannes: "groß und nicht gut genutzt"): ohne Logo (steht in der Titelleiste) und ohne Fußzeile (Tastenhinweis jetzt im Titel, Meldungen spricht NVDA,
+		# den Wert zeigt die Kachel). Die Kopfzeile ist damit so breit wie die Kacheln, rechts bleibt keine leere Fläche. Schrift- und Kachelbreite unverändert.
 		self.reiterKnoepfe = []
 		self.reiterLeiste = wx.BoxSizer(wx.HORIZONTAL)
 		for kennung, name in _REITER:
@@ -1693,20 +1674,18 @@ class NVZoomFenster(wx.Frame):
 			schnell.Add(k)
 		zb.Add(schnell, 0, wx.ALIGN_CENTER_HORIZONTAL | wx.TOP | wx.BOTTOM, self.FromDIP(6))
 		self.zoomBlock.SetSizer(zb)
-		koerper.Add(self.zoomBlock, 0, wx.EXPAND | wx.ALL, self.FromDIP(10))
+		koerper.Add(self.zoomBlock, 0, wx.EXPAND | wx.ALL, self.FromDIP(6))
 		gitter = wx.GridSizer(2, 3, 0, 0)  # Abstand der Kacheln kommt vom Ring-Platz (je 5 px)
 		self.kacheln = [Kachel(self.koerper, self) for _i in range(_KACHELN)]
 		for k in self.kacheln:
 			gitter.Add(k)
-		koerper.Add(gitter, 0, wx.TOP | wx.BOTTOM | wx.RIGHT, self.FromDIP(10))
+		koerper.Add(gitter, 0, wx.TOP | wx.BOTTOM | wx.RIGHT, self.FromDIP(6))
 		self.gitter = gitter
 		self.programmSeite = ProgrammSeite(self.koerper, self)  # Reiter "Programme": statt der Kacheln
-		koerper.Add(self.programmSeite, 0, wx.TOP | wx.BOTTOM | wx.RIGHT, self.FromDIP(10))
+		koerper.Add(self.programmSeite, 0, wx.EXPAND | wx.TOP | wx.BOTTOM | wx.RIGHT, self.FromDIP(6))
 		self.koerper.SetSizer(koerper)
 		haupt.Add(self.koerper, 0, wx.EXPAND)
 
-		self.fuss = Anzeige(self.wurzel, self, (300, 36), "fuss")
-		haupt.Add(self.fuss, 0, wx.EXPAND)
 		self.wurzel.SetSizer(haupt)
 		rahmen = wx.BoxSizer(wx.VERTICAL)  # eigener Sizer am Fenster, damit Fit() die Größe aus dem Inhalt nimmt
 		rahmen.Add(self.wurzel, 1, wx.EXPAND)
@@ -1720,7 +1699,6 @@ class NVZoomFenster(wx.Frame):
 		self.koerper.SetBackgroundColour(_farbe(t.grund))
 		self.kopf.SetBackgroundColour(_farbe(t.flaeche))
 		self.zoomBlock.SetBackgroundColour(_farbe(t.flaeche))
-		self.fuss.SetBackgroundColour(_farbe(t.flaeche))
 		self.programmSeite.themaAnwenden()
 		self.SetBackgroundColour(_farbe(t.grund))
 		self.Refresh()
@@ -1761,7 +1739,6 @@ class NVZoomFenster(wx.Frame):
 		else:
 			self._sicher(d.setze, index)
 		self.meldung = d.anzeigeName() if d.art == "aktion" else bm.zugangsName(d.anzeigeName(), d.gesprochen())
-		self.fuss.aktualisieren()
 
 	def zoomHoch(self) -> None:
 		self._sicher(self.p.script_zoomHoeher, None)
@@ -1788,10 +1765,10 @@ class NVZoomFenster(wx.Frame):
 	def zeigeReiter(self, kennung: str, sagen: bool = True) -> None:
 		self.reiter = kennung
 		defs = self._defs[kennung]
-		for i, k in enumerate(self.kacheln):
-			k.setzeDef(defs[i] if i < len(defs) else None)
 		programme = kennung == "programme"
 		self.koerper.GetSizer().Show(self.gitter, not programme)
+		for i, k in enumerate(self.kacheln):  # nach Show(gitter): das zeigt auch leere Plätze wieder (NVDA las dort nur "Schalter", 23.12.2026)
+			k.setzeDef(defs[i] if i < len(defs) else None)
 		self.programmSeite.Show(programme)
 		if programme:
 			self.programmSeite.aktualisieren(sofort=True)
@@ -1800,7 +1777,6 @@ class NVZoomFenster(wx.Frame):
 		self.koerper.Layout()
 		if sagen:
 			self.meldung = _(dict(_REITER)[kennung])
-			self.fuss.Refresh()
 
 	def miniUmschalten(self) -> None:
 		self.mini = not self.mini
@@ -1814,7 +1790,6 @@ class NVZoomFenster(wx.Frame):
 		for c in (self.miniRunter, self.miniAnzeige, self.miniHoch):
 			c.Show(self.mini)
 		self.koerper.Show(voll)
-		self.fuss.Show(voll)
 		self.miniKnopf.symbol = "pfeil" if self.mini else "pfeilHoch"  # Pfeil zeigt, wohin es geht: aufklappen / einklappen
 		self.SetMinSize(wx.DefaultSize)
 		self.Layout()
@@ -1849,11 +1824,28 @@ class NVZoomFenster(wx.Frame):
 
 	# --- Anzeigen, Verbergen, Auffrischen ---
 
+	def programmName(self, prozess: str) -> str:
+		"""Lesbarer Name für die Programmliste ("Microsoft Word" statt "winword"). Windows-Apps laufen alle in Fenstern von applicationframehost.exe."""
+		app = logik.appVonProzess(prozess)
+		return _("Windows-Apps") if app == "applicationframehost" else self.p._programmAnzeige(app)
+
+	def _entsperren(self) -> None:
+		"""Ein sperrender Dialog von NVDA oder NVZoom (z. B. "NVDA ist nicht installiert" bei mobilem NVDA) sperrt alle Fenster mit. Das Bedienfenster lag dann
+		darüber, reagierte auf nichts und NVDA schwieg (23.12.2026, wirkte wie ein Absturz). Es gehört nicht zu diesen Dialogen und bleibt bedienbar;
+		nur ein eigener Dialog (Elternfenster = Bedienfenster) darf es sperren."""
+		if self.IsEnabled():
+			return
+		for w in wx.GetTopLevelWindows():
+			if isinstance(w, wx.Dialog) and w.IsModal() and w.GetParent() is self:
+				return
+		self.Enable(True)
+
 	def aktualisieren(self) -> None:
 		if not self.IsShown():
 			return
+		self._entsperren()
 		for c in [*self.kacheln, *self.reiterKnoepfe, *self.schnellKnoepfe, self.zoomAnzeige, self.miniAnzeige, self.anAus,
-				self.zoomHochKnopf, self.zoomRunterKnopf, self.miniHoch, self.miniRunter, self.fuss]:
+				self.zoomHochKnopf, self.zoomRunterKnopf, self.miniHoch, self.miniRunter]:
 			if c.IsShown():
 				c.aktualisieren()
 		if self.programmSeite.IsShown():
@@ -1867,6 +1859,7 @@ class NVZoomFenster(wx.Frame):
 		# schieben kann (sonst lag es gemessen ~10 ms unvergrößert vor der Lupe)
 		self.aktualisieren()
 		self.Show()
+		self._entsperren()
 		self.Raise()
 		self._timer.Start(_AKTUALISIEREN_MS)
 		next((k for k in self.reiterKnoepfe if k.ausgewaehlt() and k.IsShown()), self.anAus).SetFocus()
@@ -1911,13 +1904,40 @@ class NVZoomFenster(wx.Frame):
 			self.verkleinern()
 			return
 		if code == wx.WXK_TAB and evt.ControlDown():  # Strg+Tab / Strg+Umschalt+Tab: nächster / voriger Reiter
-			namen = [k for k, _n in _REITER]
-			i = namen.index(self.reiter) + (-1 if evt.ShiftDown() else 1)
-			kennung = namen[i % len(namen)]
-			self.zeigeReiter(kennung)
-			ui.message(_(dict(_REITER)[kennung]))
+			self._reiterWeiter(-1 if evt.ShiftDown() else 1)
+			return
+		if code in (wx.WXK_RETURN, wx.WXK_NUMPAD_ENTER) and not evt.HasAnyModifiers() and not evt.ShiftDown():
+			fokus = wx.Window.FindFocus()
+			if isinstance(fokus, _Flaeche):  # Windows behält die Eingabetaste für den Standardknopf, bei der Kachel kam sie nie an (23.12.2026)
+				fokus.ausloesen()
+				return
+		if code in _PFEILTASTEN and not evt.HasAnyModifiers() and not evt.ShiftDown() and self._pfeil(code):
 			return
 		evt.Skip()
+
+	def _reiterWeiter(self, schritt: int) -> None:
+		namen = [k for k, _n in _REITER]
+		i = (namen.index(self.reiter) + schritt) % len(namen)
+		fokus = wx.Window.FindFocus()
+		self.zeigeReiter(namen[i])
+		if fokus in self.reiterKnoepfe:
+			self.reiterKnoepfe[i].SetFocus()  # NVDA nennt den Reiter
+		else:
+			ui.message(_(_REITER[i][1]))
+
+	def _pfeil(self, code: int) -> bool:
+		"""Pfeiltasten: auf den Reitern links/rechts zum Nachbarn, auf den Kacheln im Gitter (3 je Zeile). True = verbraucht."""
+		fokus = wx.Window.FindFocus()
+		if fokus in self.reiterKnoepfe:
+			if code in (wx.WXK_LEFT, wx.WXK_RIGHT):
+				self._reiterWeiter(-1 if code == wx.WXK_LEFT else 1)
+			return True
+		if fokus in self.kacheln:
+			i = self.kacheln.index(fokus) + {wx.WXK_LEFT: -1, wx.WXK_RIGHT: 1, wx.WXK_UP: -3, wx.WXK_DOWN: 3}[code]
+			if 0 <= i < len(self.kacheln) and self.kacheln[i].IsShown():
+				self.kacheln[i].SetFocus()
+			return True
+		return False
 
 	def _beiSchliessen(self, evt) -> None:
 		if self.endgueltig or not evt.CanVeto():

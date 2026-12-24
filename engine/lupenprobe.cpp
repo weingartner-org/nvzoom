@@ -1598,8 +1598,8 @@ static int scharfMessung(const wchar_t* ordnerRoh, int wiederholungen)
 		double ms = 0; int bilder = 0;
 		if (letzteWeich >= 0) { ms = letzteWeich + 1 < n ? puffer[size_t(letzteWeich + 1)].presentMs - t0 : -1.0; bilder = letzteWeich + 1 < n ? letzteWeich + 1 - ersteNach : -1; }
 		{ wchar_t rn[96]; swprintf(rn, 96, L"\\roh-%hs-z%d-%d.csv", name, int(z), wdh);   // Rohdaten je Bild (Zeit ab t0, scharf?, weich, Kacheln)
-		  if (FILE* rf = _wfopen((ordner + rn).c_str(), L"wb")) { fprintf(rf, "nr;msAbT0;scharf;weg;billigKacheln;billigKpx;kachelnScharf;sichtbar;maxAlter;gpuMs;aendKpx;ganz\r\n");
-			for (int i = 0; i < n; i++) { const LmTaktBild& t = puffer[size_t(i)]; fprintf(rf, "%d;%.1f;%d;%d;%d;%d;%d;%d;%d;%.2f;%d;%d\r\n", i, t.presentMs - t0, scharf(t) ? 1 : 0, t.weg, t.kachelnBillig, t.billigKpx, t.kachelnScharf, t.kachelnSichtbar, t.maxAlter, t.gpuMs, t.reserve2, t.erfassungGanz); }
+		  if (FILE* rf = _wfopen((ordner + rn).c_str(), L"wb")) { fprintf(rf, "nr;msAbT0;scharf;weg;billigKacheln;billigKpx;kachelnScharf;sichtbar;maxAlter;gpuMs;aendKpx;ganz;ungueltigGrund;ungueltigFeld;altBehalten;vgZuSpaet;vgOffen;vgNachgeholt\r\n");
+			for (int i = 0; i < n; i++) { const LmTaktBild& t = puffer[size_t(i)]; fprintf(rf, "%d;%.1f;%d;%d;%d;%d;%d;%d;%d;%.2f;%d;%d;%d;%d;%d;%d;%d;%d\r\n", i, t.presentMs - t0, scharf(t) ? 1 : 0, t.weg, t.kachelnBillig, t.billigKpx, t.kachelnScharf, t.kachelnSichtbar, t.maxAlter, t.gpuMs, t.reserve2, t.erfassungGanz, t.ungueltigGrund, t.ungueltigFeld, t.altBehalten, t.vgZuSpaet, t.vgOffen, t.vgNachgeholt); }
 			fclose(rf); } }
 		fprintf(csv, "%s;%d;%d;%.1f;%d;%d;%d\r\n", name, int(z), wdh, ms, weich, maxKpx, bilder); fflush(csv);
 		ausgabe(L"%hs Zoom %d #%d: bis scharf %.1f ms (%d Bilder), weiche Bilder %d, weich höchstens %d kPx, Bilder im Protokoll %d\n", name, int(z), wdh, ms, bilder, weich, maxKpx, n);
@@ -1735,6 +1735,78 @@ static int flackerMessung(const wchar_t* ordnerRoh, int sekunden)
 	return 0;
 }
 
+// ---------- Alltags-Messung (21.12.2026): Pumpen auf einem fremden Rechner messen ----------
+// Video von einem Laptop (ThinkPad T15, Intel UHD 620): Schrift im Explorer wird alle ~0,3 s auf einen Schlag weich und dann langsam scharf. Kein Testfenster:
+// die Lupe vergrößert, was gerade unter der Maus liegt (der Nutzer stellt die Stelle aus dem Video ein). Vier Läufe nacheinander mit demselben Bild:
+// "neu" (heutiger Stand), "vor22" (FREIELUPE_VOR_22DEZ=1, Stand 0.2.34), "vor21" (FREIELUPE_VOR_21DEZ=1, Stand 0.2.32), "vor20" (FREIELUPE_VOR_20DEZ=1 + VOR_21DEZ, Stand 0.2.31). Je Lauf roh-<lauf>.csv
+// (alle Spalten des Takt-Protokolls, auch warum der Speicher verworfen wurde) und eine Zeile in alltag.csv. Für das Mess-Paket (werkzeug/messpaket-bauen.py).
+// Abbruch (Strg+C, Fenster schließen): Lupe sauber beenden, damit kein eingefrorenes Bild über allem liegen bleibt.
+static BOOL WINAPI alltagAbbruch(DWORD) { lm_stop(); return FALSE; }
+
+static int alltagMessung(const wchar_t* ordnerRoh, int sekunden, float zoom)
+{
+	SetConsoleCtrlHandler(alltagAbbruch, TRUE);
+	std::wstring ordner = ohneSchraegstrich(ordnerRoh);
+	CreateDirectoryW(ordner.c_str(), nullptr);
+	FILE* csv = _wfopen((ordner + L"\\alltag.csv").c_str(), L"wb");
+	if (!csv) { ausgabe(L"Die Datei alltag.csv in %ls kann nicht geschrieben werden.\n", ordner.c_str()); return 1; }
+	fprintf(csv, "lauf;zoom;bilder;bilderJeSekunde;bilderMitWeich;anteilWeichProzent;weichKpxMittel;neueGenerationen;grundBits;altBehalten;erfassungGanz;vgZuSpaet;vgOffen;vgNachgeholt;scharfGerechnet\r\n");
+	{	// Mess-Paket: vorübersetzte Shader neben der exe nutzen (sonst übersetzt die schwache Grafik minutenlang)
+		wchar_t exe[MAX_PATH]; const DWORD len = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+		std::wstring paket(exe, len); paket = paket.substr(0, paket.find_last_of(L'\\')) + L"\\shader";
+		if (GetFileAttributesW(paket.c_str()) != INVALID_FILE_ATTRIBUTES) { lm_setzeShaderPaket(paket.c_str(), 0); ausgabe(L"Shader-Paket: %ls\n", paket.c_str()); }
+	}
+	std::vector<LmTaktBild> puffer(32768);
+	struct Lauf { const char* name; bool vor22, vor21, vor20; };
+	const Lauf laeufe[] = { { "neu", false, false, false }, { "vor22", true, false, false }, { "vor21", true, true, false }, { "vor20", true, true, true } };
+	int fehler = 0;
+	for (const Lauf& l : laeufe) {
+		SetEnvironmentVariableW(L"FREIELUPE_VOR_22DEZ", l.vor22 ? L"1" : nullptr);
+		SetEnvironmentVariableW(L"FREIELUPE_VOR_21DEZ", l.vor21 ? L"1" : nullptr);
+		SetEnvironmentVariableW(L"FREIELUPE_VOR_20DEZ", l.vor20 ? L"1" : nullptr);
+		ausgabe(L"Lauf %hs: Lupe startet (%d Sekunden). Bitte Maus und Tastatur nicht bewegen.\n", l.name, sekunden);
+		Beep(660, 200);
+		const int hr = lm_start(zoom);
+		if (hr != 0) { startFehler(hr); fehler++; continue; }
+		lm_setzeGlaettung(LM_GLAETTUNG_KANTENSCHARF);
+		for (int i = 0; i < 90 && lm_holeShaderOffen() > 0; i++) { if (i % 10 == 0) ausgabe(L"warte auf Shader: %d offen\n", lm_holeShaderOffen()); Sleep(1000); }
+		Sleep(3000);
+		lm_setzeTaktProtokoll(1);
+		Sleep(DWORD(sekunden * 1000));
+		const int n = std::min(lm_holeTaktProtokoll(puffer.data(), int(puffer.size())), int(puffer.size()));
+		lm_setzeTaktProtokoll(0);
+		lm_stop();
+		const double t0 = n ? puffer[0].presentMs : 0.0;
+		int mitWeich = 0, gen = 0, grund = 0; long long kpx = 0, alt = 0, ganz = 0, spaet = 0, offen = 0, nach = 0, scharf = 0;
+		wchar_t rn[64]; swprintf(rn, 64, L"\\roh-%hs.csv", l.name);
+		if (FILE* rf = _wfopen((ordner + rn).c_str(), L"wb")) {
+			fprintf(rf, "nr;ms;weg;billigKacheln;billigKpx;kachelnScharf;sichtbar;maxAlter;gpuMs;cpuMs;aendKpx;ganz;ungueltigGrund;ungueltigFeld;altBehalten;vgGeprueft;vgVerworfen;vgZuSpaet;vgOffen;vgNachgeholt;vgWarteUs;vgAbgelaufen;vgAntwortGeaendert;vgFehler;vgAlterMs;vgStill;meldRechtecke;meldKpx;meldGanz\r\n");
+			for (int i = 0; i < n; i++) {
+				const LmTaktBild& t = puffer[size_t(i)];
+				fprintf(rf, "%d;%.1f;%d;%d;%d;%d;%d;%d;%.2f;%.2f;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d;%d\r\n", i, t.presentMs - t0, t.weg, t.kachelnBillig, t.billigKpx, t.kachelnScharf, t.kachelnSichtbar,
+					t.maxAlter, t.gpuMs, t.cpuMs, t.reserve2, t.erfassungGanz, t.ungueltigGrund, t.ungueltigFeld, t.altBehalten, t.vgGeprueft, t.vgVerworfen, t.vgZuSpaet, t.vgOffen, t.vgNachgeholt, t.vgWarteUs, t.vgAbgelaufen, t.vgAntwortGeaendert, t.vgFehler, t.vgAlterMs, t.vgStill, t.meldRechtecke, t.meldKpx, t.meldGanz);
+				if (t.billigKpx > 0) mitWeich++;
+				if (t.ungueltigGrund) { gen++; grund |= t.ungueltigGrund; }
+				kpx += t.billigKpx; alt += t.altBehalten; ganz += t.erfassungGanz; spaet += t.vgZuSpaet; offen += t.vgOffen; nach += t.vgNachgeholt; scharf += t.kachelnScharf;
+			}
+			fclose(rf);
+		}
+		const double bps = n > 1 ? double(n - 1) * 1000.0 / (puffer[size_t(n - 1)].presentMs - t0) : 0.0;
+		fprintf(csv, "%s;%.1f;%d;%.1f;%d;%.1f;%.2f;%d;%d;%lld;%lld;%lld;%lld;%lld;%lld\r\n", l.name, zoom, n, bps, mitWeich, n ? 100.0 * mitWeich / n : 0.0, n ? double(kpx) / n : 0.0,
+			gen, grund, alt, ganz, spaet, offen, nach, scharf);
+		fflush(csv);
+		ausgabe(L"Lauf %hs: %d Bilder (%.1f/s), %d mit weichen Stellen (%.1f %%), %d Mal Speicher verworfen (Gründe %d), %lld Kacheln scharf gerechnet\n",
+			l.name, n, bps, mitWeich, n ? 100.0 * mitWeich / n : 0.0, gen, grund, scharf);
+		Sleep(1500);
+	}
+	SetEnvironmentVariableW(L"FREIELUPE_VOR_22DEZ", nullptr);
+	SetEnvironmentVariableW(L"FREIELUPE_VOR_21DEZ", nullptr);
+	SetEnvironmentVariableW(L"FREIELUPE_VOR_20DEZ", nullptr);
+	fclose(csv);
+	ausgabe(L"Alltags-Messung fertig: %ls\n", ordner.c_str());
+	return fehler;
+}
+
 // ---------- Warte-Messung (14.12.2026): wie lange wartet der Zeichenfaden in aenderungPruefen auf die Grafikkarte? ----------
 // Fälle: ruhe / tippen (Flacker-Fenster, Kontrastfarben), scrollen (Text läuft 60 Bilder/s), video (Text läuft 30 Bilder/s). Je Fall: Bilder mit Prüfung, Wartezeit
 // (Mittel, 95 %, max) über diese Bilder, Bilder mit Abstand über 25 ms (verpasster Bildwechsel) insgesamt und unter den Bildern, die mindestens 4 ms gewartet haben.
@@ -1792,8 +1864,31 @@ static int warteMessung(const wchar_t* ordnerRoh, int sekunden)
 	return 0;
 }
 
+// Absturz-Aufzeichnung (23.12.2026: der seltene Absturz bei --lupe-datei hinterließ keine Spur): Fehlerart, Baustein + Abstand und die Aufrufkette nach
+// C:\\FreieLupe\\absturz-lupenprobe.txt (nur wenn der Ordner da ist) und auf die Fehlerausgabe
+static LONG WINAPI absturzMelden(EXCEPTION_POINTERS* e) {
+	char t[4096]; int n = snprintf(t, sizeof t, "Absturz 0x%08lX, Faden %lu, Zeit %llu ms\n", e->ExceptionRecord->ExceptionCode, GetCurrentThreadId(), GetTickCount64());
+	auto ort = [&](void* a) {
+		HMODULE m = nullptr; char name[MAX_PATH] = "?";
+		if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(a), &m) && m) GetModuleFileNameA(m, name, MAX_PATH);
+		const char* k = strrchr(name, '\\'); if (n < int(sizeof t) - 300) n += snprintf(t + n, sizeof t - size_t(n), "  %s+0x%llx\n", k ? k + 1 : name, (unsigned long long)(static_cast<char*>(a) - reinterpret_cast<char*>(m)));
+	};
+	CONTEXT c = *e->ContextRecord;
+	for (int i = 0; i < 40 && c.Rip; i++) {
+		ort(reinterpret_cast<void*>(c.Rip));
+		DWORD64 basis = 0; RUNTIME_FUNCTION* f = RtlLookupFunctionEntry(c.Rip, &basis, nullptr);
+		if (!f) { if (IsBadReadPtr(reinterpret_cast<void*>(c.Rsp), 8)) break; c.Rip = *reinterpret_cast<DWORD64*>(c.Rsp); c.Rsp += 8; continue; }
+		void* hd = nullptr; DWORD64 rahmen = 0; RtlVirtualUnwind(UNW_FLAG_NHANDLER, basis, c.Rip, f, &c, &hd, &rahmen, nullptr);
+	}
+	fputs(t, stderr); fflush(stderr);
+	const HANDLE d = CreateFileW(L"C:\\FreieLupe\\absturz-lupenprobe.txt", FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0, nullptr);
+	if (d != INVALID_HANDLE_VALUE) { DWORD g; WriteFile(d, t, DWORD(n), &g, nullptr); CloseHandle(d); }
+	return EXCEPTION_EXECUTE_HANDLER;
+}
+
 int wmain(int argc, wchar_t** argv)
 {
+	SetUnhandledExceptionFilter(absturzMelden);
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 	SetConsoleOutputCP(CP_UTF8);
 	if (argc >= 3 && wcscmp(argv[1], L"--selbsttest") == 0) return selbsttest(argv[2]);
@@ -1804,7 +1899,7 @@ int wmain(int argc, wchar_t** argv)
 	if (argc >= 3 && wcscmp(argv[1], L"--shader-paket") == 0) { const int r = lm_erzeugeShaderPaket(argv[2]); ausgabe(L"Shader-Paket: %d Dateien in %ls\n", r, argv[2]); return r > 0 ? 0 : 1; }
 	if (argc >= 3 && wcscmp(argv[1], L"--gpuzeit") == 0) return gpuzeit(argv[2]);
 	if (argc >= 4 && wcscmp(argv[1], L"--smart-datei") == 0) { const int r = lm_smartDatei(argv[2], argv[3]); if (r != 0) ausgabe(L"--smart-datei fehlgeschlagen: %d\n", r); return r != 0; }
-	// --lupe-datei ein.bmp aus.bmp ox oy zoom glaettung [entfaerben=1] [filter=0] [breite=960] [hoehe=540] [aus=0: 1 ohne Foto-Schutz, 2 ohne ortsnahe Tonfarben, 4 smart ohne Rahmenlinien-Regel, 8 alte Ecken-Regel, 16 ohne Foto-Flächen, 32 smart ohne Verbindungs-Regel am Fotorand, 64 zweifarbig mit alter Regel, 128 zweifarbig-Ringe für 100 % statt 200 %, 256 smart ohne Verlaufs-Erkennung, 1024 zweifarbig ohne die Regeln vom 28.10. (große fette Überschriften, Flächenecken), 4096 zweifarbig ohne die Linien-/Kanten-Regel vom 29.10., 8192 zweifarbig ohne die Streifen-Regel (lange Schatten/Flächen) vom 29.10., 512 Säume entfernen ohne Spitzen-Regel, 16384 smart ohne Korn-Regel (gemalte Bilder, Runde 52/53), 32768 Korn-Regel ohne Teilfenster am Bildrand (Runde 54), 65536 smart ohne die Regel "kleines Objekt ganz" (11.12.2026), 131072 kantenscharf ohne Tintenkern-Regel (11.12.2026); Bits addieren]  (unsichtbar, Software-Grafik)
+	// --lupe-datei ein.bmp aus.bmp ox oy zoom glaettung [entfaerben=1] [filter=0] [breite=960] [hoehe=540] [aus=0: 1 ohne Foto-Schutz, 2 ohne ortsnahe Tonfarben, 4 smart ohne Rahmenlinien-Regel, 8 alte Ecken-Regel, 16 ohne Foto-Flächen, 32 smart ohne Verbindungs-Regel am Fotorand, 64 zweifarbig mit alter Regel, 128 zweifarbig-Ringe für 100 % statt 200 %, 256 smart ohne Verlaufs-Erkennung, 1024 zweifarbig ohne die Regeln vom 28.10. (große fette Überschriften, Flächenecken), 4096 zweifarbig ohne die Linien-/Kanten-Regel vom 29.10., 8192 zweifarbig ohne die Streifen-Regel (lange Schatten/Flächen) vom 29.10., 512 Säume entfernen ohne Spitzen-Regel, 16384 smart ohne Korn-Regel (gemalte Bilder, Runde 52/53), 32768 Korn-Regel ohne Teilfenster am Bildrand (Runde 54), 65536 smart ohne die Regel "kleines Objekt ganz" (11.12.2026), 131072 kantenscharf ohne Tintenkern-Regel (11.12.2026), 262144 Tonfarben dünner Linien wie vor dem 14.12.2026, 524288 kantenscharf ohne Schwellen-Verschiebung bei hohem Zoom (18.12.2026; Messhaken: Umgebungsvariable FREIELUPE_LUECKE="0.08" setzt die Verschiebung, Standard 0.05), 1048576 smart ohne Schatten-Regel in psFoto (18.12.2026), 2097152 Säume entfernen mit den alten Schwellen der farbigen Strecke (getönter Grund, 18.12.2026), 4194304 Kachelweg (siehe lupeDatei), 8388608 smart: Foto-Entscheidung je Block wie vor dem 18.12.2026; Bits addieren]  (unsichtbar, Software-Grafik)
 	if (argc >= 8 && wcscmp(argv[1], L"--lupe-datei") == 0) {
 		const int r = lm_lupeDatei(argv[2], argv[3], float(_wtof(argv[4])), float(_wtof(argv[5])), float(_wtof(argv[6])), argc >= 10 ? _wtoi(argv[9]) : 0, _wtoi(argv[7]),
 			argc >= 9 ? _wtoi(argv[8]) : 1, argc >= 11 ? _wtoi(argv[10]) : 960, argc >= 12 ? _wtoi(argv[11]) : 540, argc >= 13 ? _wtoi(argv[12]) : 0);
@@ -1840,6 +1935,7 @@ int wmain(int argc, wchar_t** argv)
 		ausgabe(L"Kachel-Gleichheit: %d Fehlschläge (Bericht kachel-gleichheit.txt)\n", r);
 		return r != 0;
 	}
+	if (argc >= 3 && wcscmp(argv[1], L"--alltag-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 15; const float z = argc >= 5 ? float(_wtof(argv[4])) : 4.0f; return alltagMessung(argv[2], s > 0 ? s : 15, z >= 1.0f ? z : 4.0f); }
 	if (argc >= 3 && wcscmp(argv[1], L"--flacker-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 8; return flackerMessung(argv[2], s > 0 ? s : 8); }
 	if (argc >= 3 && wcscmp(argv[1], L"--warte-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 8; return warteMessung(argv[2], s > 0 ? s : 8); }
 	if (argc >= 3 && wcscmp(argv[1], L"--zoom1-messung") == 0) { const int s = argc >= 4 ? _wtoi(argv[3]) : 8; return zoom1Messung(argv[2], s > 0 ? s : 8); }

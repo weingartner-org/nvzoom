@@ -202,7 +202,7 @@ public:
 		const ZfFormInfo* f = f0 ? &fv : nullptr;
 		const float s = massstab * float(mZfSoll) / 32.0f;
 		if (!f || !(s > 0.0f)) return;
-		const ZfLage l = zfLage(*f, (maus.x - ox) * z, (maus.y - oy) * z, z, s);
+		const ZfLage l = zfLage(*f, (maus.x + mMausDx - ox) * z, (maus.y + mMausDy - oy) * z, z, s);
 		k.zx = l.x; k.zy = l.y; k.zb = l.b; k.zh = l.h;
 		k.zfForm = float(mZfForm); k.zfMass = s;
 		k.zfZeit = float(mZfTestZeit >= 0.0 ? mZfTestZeit : std::fmod(double(GetTickCount64()) / 1000.0, 3600.0));

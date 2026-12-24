@@ -94,7 +94,7 @@ strong { font-weight: 700; }
 <ul>
 <li>NVDA 2026.2 or newer.</li>
 <li>Windows in the version that NVDA 2026.2 requires. Screen capture needs Windows 8 or newer and a graphics driver of type WDDM 1.2. This is true for almost every PC.</li>
-<li>Preferably the <strong>installed</strong> NVDA, not the portable one. Only the installed NVDA may place the magnifier above all other windows, including system prompts. With a portable NVDA, the magnifier does not lie above windows that run with administrator rights.</li>
+<li>The <strong>installed</strong> NVDA, not the portable one and not the temporary copy started from the installer ("Continue running"). Only the installed NVDA may place the magnifier above all other windows. Otherwise the Start menu, search, taskbar thumbnails and tooltips appear small and unmagnified above the magnifier, as do windows running with administrator rights. NVZoom says so once when you turn it on. If NVDA runs as a portable or temporary copy, NVZoom offers to install NVDA right away ("Install now" opens NVDA's installation window; leave the box for copying the configuration ticked so NVZoom comes along; "Don't ask again" turns off both the question and the message). If you are not allowed to install NVDA (for example on a school computer): while the Start menu, search, notification center, quick settings or a taskbar thumbnail is open, NVZoom switches to the built-in Windows magnification, with the same zoom and filter (inverted or grayscale). It follows the mouse and the focus, but is softer than NVZoom and has no own pointer color, frame or caret marker; tooltips stay small. When the Start menu closes, the NVZoom picture comes back. The system info (Shift+I in the layer) shows it in the line "UIAccess".</li>
 </ul>
 <h3 id="installing">Installing</h3>
 <ol>
@@ -915,6 +915,8 @@ strong { font-weight: 700; }
 </ul>
 <h3 id="report-a-problem">Report a problem</h3>
 <p>NVDA menu &gt; Tools &gt; NVZoom &gt; <strong>NVZoom: Report a problem</strong>. Describe what happened and press <strong>Send</strong>. An e-mail address for questions is optional. Sent along: versions of the add-on, NVDA and Windows, language, braille display and synthesizer. Errors from the NVDA log are only included if you tick the box. You can assign your own key under Input gestures, category NVZoom.</p>
+<h3 id="the-picture-flickers-record-a-picture-log">The picture flickers: record a picture log</h3>
+<p>If the picture flickers or keeps getting blurry: NVDA menu &gt; Tools &gt; NVZoom &gt; <strong>Record picture log (15 seconds)</strong>, then do what makes it flicker. NVZoom must be on. After 15 seconds there is a file "NVZoom-Bildprotokoll-…csv" on the desktop that you can send with your report. It contains only numbers (times, how many parts of the picture were recalculated, magnification, filter), no texts and no pictures. You can assign your own key under Input gestures, category NVZoom.</p>
 <h2 id="16-quick-reference">16. Quick reference</h2>
 <h3 id="magnifier-layer-first-nvda-z">Magnifier layer (first NVDA+Z)</h3>
 <table>
@@ -995,6 +997,7 @@ strong { font-weight: 700; }
 <tr><td>NVDA menu &gt; Tools &gt; NVZoom &gt; Settings …</td><td>Settings page NVZoom (with the Setup assistant … button)</td></tr>
 <tr><td>NVDA menu &gt; Tools &gt; NVZoom &gt; Manage …</td><td>Dialog "Manage NVZoom" with the tabs Zones and Freeze views. <strong>Ctrl+Tab</strong> switches tabs</td></tr>
 <tr><td>NVDA menu &gt; Tools &gt; NVZoom &gt; Manual</td><td>This manual</td></tr>
+<tr><td>NVDA menu &gt; Tools &gt; NVZoom &gt; Record picture log (15 seconds)</td><td>Measurements to the desktop when the picture flickers</td></tr>
 <tr><td>NVDA menu &gt; Preferences &gt; Settings…, categories NVZoom, NVZoom: Reading and NVZoom: Advanced</td><td>The three settings pages</td></tr>
 <tr><td>NVDA menu &gt; Preferences &gt; Input gestures…, category NVZoom</td><td>Change keys</td></tr>
 <tr><td>NVDA menu &gt; Configuration profiles…</td><td>View and change profiles</td></tr>

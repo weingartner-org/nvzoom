@@ -47,7 +47,7 @@ In NVDA's add-on list the add-on is called "NVZoom - free screen magnifier for N
 
 - NVDA 2026.2 or newer.
 - Windows in the version that NVDA 2026.2 requires. Screen capture needs Windows 8 or newer and a graphics driver of type WDDM 1.2. This is true for almost every PC.
-- Preferably the **installed** NVDA, not the portable one. Only the installed NVDA may place the magnifier above all other windows, including system prompts. With a portable NVDA, the magnifier does not lie above windows that run with administrator rights.
+- The **installed** NVDA, not the portable one and not the temporary copy started from the installer ("Continue running"). Only the installed NVDA may place the magnifier above all other windows. Otherwise the Start menu, search, taskbar thumbnails and tooltips appear small and unmagnified above the magnifier, as do windows running with administrator rights. NVZoom says so once when you turn it on. If NVDA runs as a portable or temporary copy, NVZoom offers to install NVDA right away ("Install now" opens NVDA's installation window; leave the box for copying the configuration ticked so NVZoom comes along; "Don't ask again" turns off both the question and the message). If you are not allowed to install NVDA (for example on a school computer): while the Start menu, search, notification center, quick settings or a taskbar thumbnail is open, NVZoom switches to the built-in Windows magnification, with the same zoom and filter (inverted or grayscale). It follows the mouse and the focus, but is softer than NVZoom and has no own pointer color, frame or caret marker; tooltips stay small. When the Start menu closes, the NVZoom picture comes back. The system info (Shift+I in the layer) shows it in the line "UIAccess".
 
 ### Installing
 
@@ -142,7 +142,7 @@ How it works: press **NVDA+Z** and let go, then press **one** key from the table
 **Special features of the layer:**
 
 - Keys that change something step by step (zoom, move, split line) keep the layer open for **2 seconds**. Then you can press several times in a row. After 2 seconds without a key, the layer ends with a low tone.
-- **Escape** or **NVDA+Z** again leaves the layer at once. With no key at all, it ends by itself after 10 seconds.
+- **Escape** or **NVDA+Z** again leaves the layer at once. With no key at all, it ends by itself after 10 seconds. If the layer is still open after the help (H) or the zoom arrows, **NVDA+Z** starts a new command.
 - An **unknown key** gives a short hint and leaves the layer. The key is not passed on to the program.
 - If you press another NVDA command with the NVDA key in the layer, the layer is left. The command runs as usual.
 - The letters **inside** the layer are fixed. You can change the entry key and the direct keys (see "Changing keys yourself" below).
@@ -234,7 +234,7 @@ A key written with "arrow keys" applies to all four arrows: up, down, left, righ
 | Key in the layer | What happens |
 |---|---|
 | U | Show or hide the control panel. |
-| Shift+U | Save settings for the program in the foreground (its own profile). |
+| Shift+U | Turn own settings for the program in the foreground on or off. |
 | S | Announce the status: magnification, colour filter, smoothing, view, reading line. |
 | Shift+S | Announce measured values: frames per second and drawing time. |
 | B or Print Screen | Save magnifier picture: as a PNG file in the folder Pictures\NVZoom and on the clipboard. |
@@ -474,7 +474,7 @@ Text cursor, focus frame, locator and reading along share **one colour**, so you
 
 - **Marking colour:** magenta (default), orange, red, green, yellow or cyan.
 - **Marking strength:** thin, medium (default), thick or very thick. It applies to the text cursor and to the line of the focus frame and the underline (and to the line of the reading-along mark if it is a frame).
-- **Frame thickness:** on the settings page NVZoom in the group "Frame" (at the end of the page) and as the tile **Frame thickness** on the Pointer tab of the NVZoom window. "automatic" (default) takes the thickness from the marking strength (2, 4, 8 or 12 pixels); otherwise you set 1 to 16 pixels in fine steps (a click on the tile makes the frame one step thicker, the list picks directly). The thickness applies to the focus frame, the underline, the reading-along mark as a frame and the frame of the frozen view - and, if you have switched on NVDA's **Visual Highlight** under Settings > Vision, to its frames too (focus, navigator, browse mode). With "automatic" NVDA's own thickness stays unchanged.
+- **Frame thickness:** on the settings page NVZoom in the group "Frame" (at the end of the page) and as the tile **Frame thickness** on the Colours tab of the NVZoom window. "automatic" (default) takes the thickness from the marking strength (2, 4, 8 or 12 pixels); otherwise you set 1 to 16 pixels in fine steps (a click on the tile makes the frame one step thicker, the list picks directly). The thickness applies to the focus frame, the underline, the reading-along mark as a frame and the frame of the frozen view - and, if you have switched on NVDA's **Visual Highlight** under Settings > Vision, to its frames too (focus, navigator, browse mode). With "automatic" NVDA's own thickness stays unchanged.
 
 The pointer locator follows the **pointer colour** instead. The markings are always visible (the former choices "only when moving" and "only when still" no longer exist). **If you have settings from the old version:** at the first start after the update NVZoom takes colour and thickness of the old focus frame as marking colour and strength.
 
@@ -520,7 +520,7 @@ The margin is adjustable: 5 to 45 percent of the view, default 15. An object lar
 
 ### Smooth gliding
 
-The view can glide softly to the new place instead of jumping. Settings page NVZoom: Advanced, group "Zoom steps, alignment and scrolling", "Smooth gliding": off, fast (100 ms), medium (150 ms, default), slow (250 ms).
+The view can glide softly to the new place instead of jumping. Settings page NVZoom: Advanced, group "Zoom steps, alignment and scrolling", "Smooth gliding": off, fast (100 ms), medium (150 ms, default), slow (250 ms). From 3x on, the picture also follows a slow mouse smoothly instead of in steps; "off" switches this off too.
 
 ### Moving and jumping
 
@@ -721,7 +721,7 @@ The control panel is the toolbar of NVZoom, as in ZoomText.
 
 **Layout:**
 
-- At the top five **tabs**: Magnifier, Reading, Pointer, Colours, Tools. Switch with **Ctrl+Tab** and **Ctrl+Shift+Tab**.
+- At the top six **tabs**: Magnifier, Reading, Pointer, Colours, Split screen, Tools. Switch with **Ctrl+Tab** and **Ctrl+Shift+Tab**, on a tab also with **left arrow** and **right arrow**. Move between the tiles with the **arrow keys** or with **Tab**.
 - Next to them the switch **Magnifier on/off** and an arrow to the **mini bar**. The mini bar shows only zoom and on/off.
 - On the left the **magnification** with Minus, Plus and the quick choices 2×, 4×, 8× and 16×.
 - On the right up to six **tiles** (two rows of three). Each tile shows a large symbol at the top and, if it is short, the key in the corner, below that its **name** and the current value in bold type. A large label to the right of the tile repeats name and key as soon as the mouse is over it or the tile has keyboard focus. The focus ring lies outside around the whole tile.
@@ -778,6 +778,7 @@ This tab holds everything about reading. There used to be a separate tab "Read a
 | Saturation | none | Choose the saturation. |
 | Brightness | none | Choose the brightness. |
 | Contrast | none | Choose the contrast. |
+| Frame thickness | none | Thickness of the frames around focus, word and freeze view. |
 
 ### Tab Split screen
 
@@ -799,7 +800,7 @@ More under "Excluding apps" in chapter 5.
 | Manage | none | Opens the management (for example of the freeze views, fixed boxes showing a screen area). |
 | Keys and manual | H | Choice: announce all keys of the layer (H) or open this manual in the browser. |
 | Settings | none | Opens the settings page NVZoom. |
-| Own settings | Shift+U | Keeps the current settings for the program you were last in, or forgets them after asking (see chapter 12). |
+| Own settings | Shift+U | Keeps the current settings for the program you were last in, or turns them off again (see chapter 12). The tile shows which program it applies to. |
 
 ## 12. Settings per program, export and import
 
@@ -809,15 +810,15 @@ NVZoom can remember different settings for each program. For example strong zoom
 
 1. Set the magnifier the way it should be in that program.
 2. Open the NVZoom window, tab **Tools**, and press the tile **Own settings** (it applies to the program you were last in). Or bring the program to the foreground and press **NVDA+Z, then Shift+U**.
-3. NVZoom creates an NVDA configuration profile called "NVZoom - winword" (for Word; the program name is lower case and without .exe). It writes the current NVZoom values into it and says, for example: "Settings for winword saved, they now apply automatically".
+3. NVZoom creates an NVDA configuration profile called "NVZoom - winword" (for Word; the program name is lower case and without .exe). It writes the current NVZoom values into it and says, for example: "Microsoft Word now remembers its own settings".
 4. As soon as this program is in the foreground, NVDA switches the profile, and the magnifier takes over the values at once. If you change anything about the magnifier in that program, it goes into that program's profile.
 
 Good to know:
 
 - Only the **NVZoom values** go into the profile, no other NVDA settings. The values that apply to the whole add-on are not included: start with NVDA, excluded programs, and whether the assistant has been shown.
 - If an NVDA window is in front (for example the settings), the last used foreign program counts.
-- If the profile already exists, Shift+U opens a small dialog: "Apply current values", "Delete profile" or "Cancel".
-- In the NVZoom window, tab **Split screen**, programs with their own settings have a star ★. The tile **Own settings** in the tab Tools forgets them again after asking.
+- If the program already has its own settings, Shift+U turns them off without asking. If that was a mistake, press it once more within a minute: exactly the old values are back.
+- In the NVZoom window, tab **Split screen**, programs with their own settings have a star ★. The tile **Own settings** in the tab Tools turns them off again.
 - You also see all profiles in NVDA's "Configuration profiles" dialog. There you can change the trigger by hand.
 
 ### Export and import
@@ -1007,6 +1008,10 @@ With **NVDA+Z, then B** (or **Print Screen**) you save the picture of the magnif
 
 NVDA menu > Tools > NVZoom > **NVZoom: Report a problem**. Describe what happened and press **Send**. An e-mail address for questions is optional. Sent along: versions of the add-on, NVDA and Windows, language, braille display and synthesizer. Errors from the NVDA log are only included if you tick the box. You can assign your own key under Input gestures, category NVZoom.
 
+### The picture flickers: record a picture log
+
+If the picture flickers or keeps getting blurry: NVDA menu > Tools > NVZoom > **Record picture log (15 seconds)**, then do what makes it flicker. NVZoom must be on. After 15 seconds there is a file "NVZoom-Bildprotokoll-…csv" on the desktop that you can send with your report. It contains only numbers (times, how many parts of the picture were recalculated, magnification, filter), no texts and no pictures. You can assign your own key under Input gestures, category NVZoom.
+
 ## 16. Quick reference
 
 ### Magnifier layer (first NVDA+Z)
@@ -1057,7 +1062,7 @@ NVDA menu > Tools > NVZoom > **NVZoom: Report a problem**. Describe what happene
 | Shift+Y | Next zone |
 | J | Read clipboard |
 | U | Control panel |
-| Shift+U | Save settings for the program |
+| Shift+U | Own settings for the program on or off |
 | S | Announce status |
 | Shift+S | Announce measured values |
 | B or Print Screen | Save magnifier picture |
@@ -1086,6 +1091,7 @@ NVDA menu > Tools > NVZoom > **NVZoom: Report a problem**. Describe what happene
 | NVDA menu > Tools > NVZoom > Settings … | Settings page NVZoom (with the Setup assistant … button) |
 | NVDA menu > Tools > NVZoom > Manage … | Dialog "Manage NVZoom" with the tabs Zones and Freeze views. **Ctrl+Tab** switches tabs |
 | NVDA menu > Tools > NVZoom > Manual | This manual |
+| NVDA menu > Tools > NVZoom > Record picture log (15 seconds) | Measurements to the desktop when the picture flickers |
 | NVDA menu > Preferences > Settings…, categories NVZoom, NVZoom: Reading and NVZoom: Advanced | The three settings pages |
 | NVDA menu > Preferences > Input gestures…, category NVZoom | Change keys |
 | NVDA menu > Configuration profiles… | View and change profiles |

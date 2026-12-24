@@ -40,6 +40,8 @@ from . import lupenbild
 from . import mitlesen
 from . import programme
 from . import sicher
+from . import startumweg
+from . import taktprotokoll
 from . import teilungzustand
 from . import textansicht
 from . import umbenennung
@@ -199,6 +201,8 @@ config.conf.spec["nvZoom"] = {
 	"mitlesenEinheit": "integer(min=0, max=2, default=0)",
 	# Welle 2B (programme.py): Startassistent schon gezeigt? (gehört zur Grundkonfiguration, nie in ein Programmprofil)
 	"assistentGezeigt": "boolean(default=False)",
+	# 0.2.34: Frage "NVDA ist nicht installiert - jetzt installieren?" abgeschaltet (Kästchen "Nicht mehr fragen"; gehört zur Grundkonfiguration)
+	"installFrageAus": "boolean(default=False)",
 	"mausMitfuehrenStandard": "boolean(default=False)",  # Merker: "Maus mitführen" einmal auf den neuen Standard (an) gesetzt (28.10.)
 	# Bedienfenster öffnet sich, wenn der Nutzer die Lupe selbst einschaltet (nicht beim Start mit NVDA, nicht im Secure Mode)
 	"bedienBeimStart": "boolean(default=True)",
@@ -788,6 +792,12 @@ def _ladeDll() -> ctypes.CDLL | None:
 		except AttributeError:
 			dll.ausnahmenVerfuegbar = False
 			log.warning("NVZoom: Die DLL kennt Ausnahmen nicht (zu alt)")
+		try:
+			dll.lm_setzeFotoRechtecke.argtypes = [ctypes.POINTER(ctypes.c_int32), ctypes.c_int]
+			dll.lm_setzeFotoRechtecke.restype = None
+			dll.fotoRechteckeVerfuegbar = True  # Bildrechtecke aus NVDA für "smart invertiert" (Fotos bleiben unverändert)
+		except AttributeError:
+			dll.fotoRechteckeVerfuegbar = False  # ältere DLL: die Maschine rät Fotos aus dem Pixelbild
 		try:
 			dll.lm_setzeAnsicht.argtypes = [ctypes.c_int, ctypes.c_float]
 			dll.lm_setzeAnsicht.restype = None
@@ -1563,6 +1573,30 @@ class NVZoomErweitertEinstellungen(_NVZoomSeite):
 _EINSTELLUNGSSEITEN = (NVZoomEinstellungen, NVZoomLesenEinstellungen, NVZoomErweitertEinstellungen)
 
 
+class _EigeneVerfolgung:
+	"""Reserve, falls NVDAs interner FocusManager fehlt: Schreibmarke, sonst Mitte des Objekts mit dem Fokus. Dieselben zwei Aufrufe wie dort."""
+
+	def __init__(self, schreibmarke):
+		self._schreibmarke = schreibmarke
+		self._letzter = wx.Point(0, 0)
+
+	def getCurrentFocusCoordinates(self) -> wx.Point:
+		try:
+			r = self._schreibmarke()
+			if r is not None:
+				self._letzter = wx.Point((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)
+			else:
+				ort = api.getFocusObject().location
+				if ort:
+					self._letzter = wx.Point(ort[0] + ort[2] // 2, ort[1] + ort[3] // 2)
+		except Exception:
+			log.debugWarning("NVZoom: Fokus-Ort nicht bestimmbar", exc_info=True)
+		return self._letzter
+
+	def getLastFocusType(self):
+		return None
+
+
 class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge.LesewerkzeugeMixin, einfrieren.EinfrierenMixin, kontext.KontextMixin, globalPluginHandler.GlobalPlugin):
 	scriptCategory = _CATEGORY
 	_vorwaermenGeplant = False  # Grafiktreiber einmal je NVDA-Sitzung 60 s nach dem Plugin-Start vorwärmen (vorwaermen.py)
@@ -1615,6 +1649,11 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		self._letzteSchreibmarkenZeit = 0.0
 		self._letzteAusnahmen: tuple | None = None
 		self._letzteAusnahmenZeitpunkt = 0.0
+		self._fotoGesendet: tuple = ()  # zuletzt an die Maschine geschickte Foto-Rechtecke (l, t, r, b)
+		self._fotoZeitpunkt = 0.0
+		self._fotoDauer = 0.0  # Dauer des letzten Suchlaufs (s)
+		self._fotoZaehler = 0  # Anzahl der Sendungen (Testhelfer)
+		self._fotoFehlerGemeldet = False
 		self._jetztNicht: list[str] = []  # Reiter "Programme": "jetzt nicht vergrößern" - nur im Arbeitsspeicher, bis NVDA neu startet
 		# Bildschirmteilung: Fensterlagen nur im Arbeitsspeicher (keine Datei)
 		self._teilungLagen: dict = {}  # hwnd -> {"vorher": WINDOWPLACEMENT, "gesetzt": Fensterrechteck wie von uns gesetzt, "dialog": bool}
@@ -1746,6 +1785,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		if not sicher.istSicher():  # Anmeldebildschirm: weder Einstellungsdialog noch Browser (Verwalten zeigt dort nur Zonen und Einfrieransichten)
 			eintraege.insert(1, (_("&Einstellungen …"), _("Einstellungsseite von NVZoom öffnen"), self._einstellungenOeffnen))
 			eintraege.append((_("&Handbuch"), _("Handbuch von NVZoom im Browser öffnen"), handbuch))
+			eintraege.append((_("Bild&protokoll aufzeichnen (15 Sekunden)"), _("Messwerte der laufenden Lupe auf den Desktop schreiben, wenn das Bild flimmert oder unscharf wird"), lambda: self.script_bildprotokoll(None)))
 			eintraege.append((melden.t("menue", name="NVZoom"), melden.t("befehl", name="NVZoom"), lambda: melden.oeffnen("nvZoom", "NVZoom")))
 		return eintraege
 
@@ -1842,8 +1882,10 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			einst["zoom"] = max(2.0, float(einst["zoomVorher"]))
 		self._nurGesendet = None
 		self._setzeNurBildschirm()  # vor dem Start: das Lupenfenster entsteht gleich auf dem gewählten Bildschirm
+		self._umwegVorbereiten()  # vor lm_start: die Vollbild-Vergrößerung von Windows gehört dem ersten Faden, der sie anmeldet
 		ergebnis = self._dll.lm_start(float(einst["zoom"]))
 		if ergebnis != 0:
+			log.warning(f"NVZoom: lm_start meldet 0x{ergebnis & 0xFFFFFFFF:08X}")
 			if leise:  # Start mit NVDA: keine Störung der Ansage, nur ins Protokoll
 				log.warning(f"NVZoom: Start mit NVDA fehlgeschlagen, Fehler 0x{ergebnis & 0xFFFFFFFF:08X}")
 			else:
@@ -1862,12 +1904,152 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		self._starteTimer()
 		self._merkeLaeuft(True)
 		ui.message(_("NVZoom an, {zoom}-fach").format(zoom=_zahl(float(einst["zoom"]))))
+		self._uiAccessWarnen()
 		# Auch beim stillen Start mit NVDA (Rückmeldung 28.10.: Sehbehinderte bedienen NVDA über NVZoom und brauchen das Bedienfenster gleich),
 		# dann etwas später, damit NVDA fertig angesagt hat
 		if leise:
 			wx.CallLater(2000, self._bedienfensterBeimStart)
 		else:
 			wx.CallAfter(self._bedienfensterBeimStart)
+
+	_uiAccessGewarnt = False  # je NVDA-Sitzung (Klassenwert: überlebt das Neuladen der Plugins nicht, soll es auch nicht)
+
+	def _uiAccessWarnen(self) -> None:
+		"""NVDA ohne UIAccess (nicht installiert): die Lupe kann nicht über Startmenü, Taskleisten-Vorschau und QuickInfos liegen - einmal sagen, was hilft.
+		Rückmeldung 18.12.2026, Ursache und Messung in uiaccess.py."""
+		try:
+			from . import uiaccess
+
+			ua = uiaccess.hatUIAccess()
+			tun = uiaccess.wasTun(ua, type(self)._uiAccessGewarnt, sicher.istSicher(), self._nvdaInstallierbar(),
+				programme.leseBasis(config.conf, "installFrageAus", False))
+			if tun == "nichts":
+				return
+			type(self)._uiAccessGewarnt = True
+			log.warning("NVZoom: NVDA läuft ohne UIAccess (nicht installiert) - Startmenü, Taskleisten-Vorschau und QuickInfos erscheinen unvergrößert über der Lupe")
+			if tun == "fragen":
+				# 0.2.34: gleich anbieten, NVDA zu installieren (nach der Ansage "NVZoom an")
+				wx.CallLater(1500, self._installationAnbieten, 0)
+				return
+			# Nach der Ansage "NVZoom an" (sonst schneidet sie die Warnung ab)
+			wx.CallLater(1500, ui.message, _(
+				"Achtung: NVDA ist nicht installiert. Startmenü, Suche und Infocenter vergrößert dann die einfachere Windows-Vergrößerung, QuickInfos erscheinen nicht vergrößert. "
+				"Mit installiertem NVDA vergrößert NVZoom alles."))
+		except Exception:
+			log.debugWarning("NVZoom: UIAccess nicht geprüft", exc_info=True)
+
+	# --- Startmenü-Umweg (0.2.34): NVDA ohne Installation (Installation nicht erlaubt), siehe startumweg.py ---
+
+	_umweg = None  # startumweg.Umweg, sobald gebraucht
+	_umwegErlaubt = None  # None = noch nicht geprüft
+	_umwegFehler = ""  # zuletzt gemeldeter Fehler (nicht bei jedem Takt neu)
+	_umwegFokusZeit = 0.0
+	_umwegFokus = None
+
+	def _umwegVorbereiten(self) -> None:
+		"""VOR lm_start rufen (0.2.35): Windows gibt die Vollbild-Vergrößerung nur dem Faden, der MagInitialize im Prozess zuerst gerufen hat. Bis 0.2.34
+		war das immer der Zeichenfaden der Maschine (Zeiger ausblenden) - der Umweg bekam Fehler 21 und sprang nie an."""
+		try:
+			if self._umwegErlaubt is None:
+				from . import uiaccess
+
+				schalter = os.environ.get("FREIELUPE_UMWEG", "")
+				self._umwegErlaubt = schalter == "1" or (schalter != "0" and uiaccess.hatUIAccess() is False and not sicher.istSicher())
+				if self._umwegErlaubt:
+					log.info("NVZoom: Startmenü-Umweg bereit (NVDA ohne UIAccess: Shell-Oberflächen vergrößert Windows)")
+			if self._umwegErlaubt and self._umweg is None:
+				self._umweg = startumweg.Umweg(_prozessNameVonPid)
+				if not self._umweg.vorbereiten():
+					log.warning(f"NVZoom: Startmenü-Umweg geht nicht: {self._umweg.fehler}")
+		except Exception:
+			log.warning("NVZoom: Startmenü-Umweg nicht vorbereitet", exc_info=True)
+
+	def _startUmwegTakt(self) -> None:
+		"""Je Takt: ist eine Shell-Oberfläche offen, vergrößert Windows statt NVZoom (nur ohne UIAccess; FREIELUPE_UMWEG=1 erzwingt, =0 schaltet ab)."""
+		try:
+			if not self._umwegErlaubt or self._dll is None or self._umweg is None:
+				return
+			einst = self._einstellungen
+			ausschnitt = None
+			if getattr(self._dll, "textNeuVerfuegbar", False):
+				l, o, r, u = ctypes.c_int(), ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+				if self._dll.lm_holeAusschnitt(ctypes.byref(l), ctypes.byref(o), ctypes.byref(r), ctypes.byref(u)):
+					ausschnitt = (l.value, o.value, r.value, u.value)
+			jetzt = time.monotonic()
+			if jetzt - self._umwegFokusZeit >= startumweg.FOKUS_ABSTAND_S:  # Fokus-Lage kostet Aufrufe in die App: höchstens alle 100 ms
+				self._umwegFokusZeit = jetzt
+				try:
+					ort = api.getFocusObject().location
+					self._umwegFokus = (ort.left, ort.top, ort.left + max(1, ort.width), ort.top + max(1, ort.height)) if ort and ort.width >= 0 else None
+				except Exception:
+					self._umwegFokus = None
+			if self._umweg.takt(float(einst["zoom"]), int(einst["filter"]), ausschnitt, self._umwegFokus):
+				log.info(f"NVZoom: Startmenü-Umweg {'an' if self._umweg.aktiv else 'aus'}{(' - ' + self._umweg.fehler) if self._umweg.fehler else ''}")
+				self._aktualisiereAusnahmen(erzwingen=True)
+			elif self._umweg.fehler and self._umweg.fehler != self._umwegFehler:  # 0.2.35: nicht mehr still scheitern
+				self._umwegFehler = self._umweg.fehler
+				log.warning(f"NVZoom: Startmenü-Umweg geht nicht: {self._umwegFehler}")
+		except Exception:
+			log.debugWarning("NVZoom: Startmenü-Umweg", exc_info=True)
+
+	def _umwegEnde(self) -> None:
+		if self._umweg is not None and self._umweg.aktiv:
+			self._umweg.ende()
+			log.info("NVZoom: Startmenü-Umweg aus (Lupe aus)")
+
+	@staticmethod
+	def _nvdaInstallierbar() -> bool:
+		"""Kann sich diese NVDA-Kopie selbst installieren (wie NVDA-Menü, Extras, NVDA installieren)? Ja bei mobiler Fassung und vorübergehender
+		Kopie; nein beim installierten NVDA (auch wenn es über nvda_noUIAccess.exe läuft), bei der Store-Fassung und auf dem Anmeldebildschirm."""
+		try:
+			import globalVars
+
+			if config.isInstalledCopy() or getattr(config, "isAppX", False) or getattr(globalVars.appArgs, "secure", False):
+				return False
+			return callable(getattr(gui.mainFrame, "onInstallCommand", None))
+		except Exception:
+			log.debugWarning("NVZoom: Installierbarkeit nicht feststellbar", exc_info=True)
+			return False
+
+	def _installationAnbieten(self, versuch: int) -> None:
+		"""0.2.34: Dialog "NVDA ist nicht installiert" mit Knopf "Jetzt installieren" (öffnet NVDAs eigenes Installationsfenster, das Kästchen
+		"portable Konfiguration kopieren" vorab angekreuzt, damit NVZoom und NVTable mitkommen) und Kästchen "Nicht mehr fragen"."""
+		try:
+			if self._andererDialogOffen() or getattr(self, "_assistentDlg", None) is not None:
+				# Startassistent, Willkommensdialog o. Ä. zuerst fertig werden lassen (höchstens ~2 Minuten warten)
+				if versuch < 40:
+					wx.CallLater(3000, self._installationAnbieten, versuch + 1)
+				return
+			text = _(
+				"NVDA läuft gerade ohne Installation. Dann vergrößert NVZoom Startmenü, Suche und Infocenter nur mit der einfacheren Windows-Vergrößerung, QuickInfos gar nicht.\n\n"
+				"Soll NVDA jetzt installiert werden? Es öffnet sich das Installationsfenster von NVDA. Lassen Sie dort das Kästchen zum Kopieren "
+				"der Konfiguration angekreuzt, damit NVZoom und NVTable mitkommen. Windows fragt danach nach Administratorrechten.")
+			from .installhinweis import InstallHinweis
+
+			def antwort(installieren: bool, nieMehr: bool) -> None:
+				if nieMehr:
+					programme.schreibeBasis(config.conf, "installFrageAus", True)
+				if installieren:
+					self._nvdaInstallieren()
+
+			# 23.12.2026: sperrt nichts mehr (bis 0.2.36 ShowModal: das Bedienfenster lag darüber und war tot)
+			dlg = InstallHinweis(gui.mainFrame, text, _("NVZoom: NVDA ist nicht installiert"), antwort)
+			dlg.Show()
+			dlg.Raise()
+		except Exception:
+			log.debugWarning("NVZoom: Installation nicht angeboten", exc_info=True)
+
+	@staticmethod
+	def _nvdaInstallieren() -> None:
+		"""NVDAs eigenes Installationsfenster öffnen; das Kästchen "portable Konfiguration kopieren" steht dann angekreuzt
+		(NVDA setzt es aus globalVars.appArgs.copyPortableConfig, wenn die Konfiguration kopierbar ist - bei der vorübergehenden Kopie nicht nötig)."""
+		try:
+			import globalVars
+
+			globalVars.appArgs.copyPortableConfig = True
+		except Exception:
+			log.debugWarning("NVZoom: copyPortableConfig nicht gesetzt", exc_info=True)
+		wx.CallAfter(gui.mainFrame.onInstallCommand, None)
 
 	def _bedienfensterBeimStart(self) -> None:
 		"""Die Lupe wurde eingeschaltet (vom Nutzer oder beim Start mit NVDA): Bedienfenster zeigen (nur zeigen, nie umschalten).
@@ -2108,6 +2290,10 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		if self._anfWeg is not None:  # R49: weggeschoben = ganze Lupe ohne Loch (das Programm liegt hinter dem Vordergrundfenster, _anfWegNachHinten)
 			namen = [n for n in namen if n != self._anfWeg["app"]]
 		rechtecke = logik.ausgenommeneRechtecke(_sichtbareHauptfenster(set(namen)), namen) if namen else []
+		if self._umweg is not None and self._umweg.aktiv:  # Startmenü-Umweg: das ganze Lupenfenster ist ein Loch, Windows vergrößert
+			u = ctypes.windll.user32
+			vl, vo = u.GetSystemMetrics(76), u.GetSystemMetrics(77)
+			rechtecke = [(vl, vo, vl + u.GetSystemMetrics(78), vo + u.GetSystemMetrics(79))] + list(rechtecke)
 		ziel = tuple(rechtecke)
 		if ziel == self._letzteAusnahmen and not erzwingen:
 			return
@@ -2115,6 +2301,84 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		flach = [w for r in ziel for w in r]
 		feld = (ctypes.c_int32 * max(1, len(flach)))(*flach)
 		self._dll.lm_setzeAusnahmen(feld, len(ziel))
+
+	# --- Fotos für "smart invertiert": Bildrechtecke, die NVDA kennt, an die Maschine ---
+
+	def _fotoSammeln(self, bis: float) -> list:
+		"""Orte (links, oben, breite, hoehe) der Grafiken im sichtbaren Teil des Lesemodus-Dokuments; außerhalb davon nur Fokus-/Navigatorobjekt.
+		Bricht bei `bis` (time.monotonic) ab. Wirft nichts Unerwartetes weiter, der Aufrufer fängt Fehler ab."""
+		import controlTypes
+		import locationHelper
+
+		orte: list = []
+		fokus = api.getFocusObject()
+		baum = getattr(fokus, "treeInterceptor", None)
+		if baum is not None and getattr(baum, "isReady", False) and not getattr(baum, "passThrough", False) and hasattr(baum, "_iterNodesByType"):
+			dok = baum.rootNVDAObject.location
+			if not dok:
+				return orte
+			links, oben, breite, hoehe = (int(x) for x in dok)
+			# Ab der Oberkante des sichtbaren Dokuments in Dokumentreihenfolge suchen, bis ein Bild unterhalb des Dokuments beginnt.
+			# Chrome/Edge-Puffer koennen makeTextInfo(Point) nicht: dann Objekt an der Stelle, sonst Dokumentanfang
+			try:
+				start = baum.makeTextInfo(locationHelper.Point(links + 1, oben + 1))
+			except Exception:
+				try:
+					from NVDAObjects import NVDAObject as _NVDAObject
+					start = baum.makeTextInfo(_NVDAObject.objectFromPoint(links + 1, oben + 1))
+				except Exception:
+					start = baum.makeTextInfo(textInfos.POSITION_FIRST)
+			for knoten in baum._iterNodesByType("graphic", "next", start):
+				try:
+					ort = knoten.obj.location
+				except Exception:
+					ort = None
+				if ort:
+					if int(ort[1]) > oben + hoehe:
+						break
+					# nur der sichtbare Teil im Dokument: ein Bild, das unter den Fensterrand ragt, darf die Taskleiste nicht vom Invertieren ausnehmen
+					l0, o0 = max(int(ort[0]), links), max(int(ort[1]), oben)
+					r0, u0 = min(int(ort[0]) + int(ort[2]), links + breite), min(int(ort[1]) + int(ort[3]), oben + hoehe)
+					if r0 > l0 and u0 > o0:
+						orte.append((l0, o0, r0 - l0, u0 - o0))
+				if len(orte) >= 3 * logik.FOTO_MAX or time.monotonic() > bis:
+					break
+			return orte
+		for obj in (fokus, api.getNavigatorObject()):
+			if obj is not None and getattr(obj, "role", None) == controlTypes.Role.GRAPHIC and obj.location:
+				orte.append(obj.location)
+		return orte
+
+	def _aktualisiereFotoRechtecke(self, erzwingen: bool = False) -> None:
+		"""Schickt die Foto-Rechtecke nur bei Änderung an die Maschine; höchstens alle ~300 ms, je Lauf höchstens ~20 ms. Nur bei Filter "smart invertiert".
+		Ist der Filter nicht (mehr) smart, geht einmal eine leere Liste, wenn vorher Rechtecke gesetzt waren."""
+		if self._dll is None or not getattr(self._dll, "fotoRechteckeVerfuegbar", False):
+			return
+		jetzt = time.monotonic()
+		if not erzwingen and jetzt - self._fotoZeitpunkt < logik.fotoAbstandS(self._fotoDauer):
+			return
+		self._fotoZeitpunkt = jetzt
+		try:
+			smart = logik.filterBegrenze(self._einstellungen["filter"], self._filterStufe()) == logik.FILTER_SMART
+			ziel: tuple = ()
+			if smart:
+				bildschirm = (ctypes.windll.user32.GetSystemMetrics(76), ctypes.windll.user32.GetSystemMetrics(77))
+				bildschirm = (bildschirm[0], bildschirm[1], bildschirm[0] + ctypes.windll.user32.GetSystemMetrics(78), bildschirm[1] + ctypes.windll.user32.GetSystemMetrics(79))
+				orte = self._fotoSammeln(jetzt + logik.FOTO_ZEIT_S)
+				ziel = tuple(logik.fotoRechteckeAusOrten(orte, [bildschirm]))
+			self._fotoDauer = time.monotonic() - jetzt
+			if not logik.fotoRechteckeGeaendert(self._fotoGesendet, ziel):
+				return
+			flach = [w for r in ziel for w in r]
+			feld = (ctypes.c_int32 * max(1, len(flach)))(*flach)
+			self._dll.lm_setzeFotoRechtecke(feld, len(ziel))
+			self._fotoGesendet = ziel
+			self._fotoZaehler += 1
+		except Exception:
+			self._fotoDauer = time.monotonic() - jetzt
+			if not self._fotoFehlerGemeldet:  # nur einmal ins Protokoll, nie die Sprachausgabe stören
+				self._fotoFehlerGemeldet = True
+				log.debugWarning("NVZoom: Foto-Rechtecke sammeln gescheitert", exc_info=True)
 
 	# --- Bildschirmteilung: Fenster mit Fokus füllt den Rest neben der Lupe ---
 	#
@@ -3090,6 +3354,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 
 	def _beendeAnsichtUndAusnahmen(self) -> None:
 		"""Vor dem Stoppen: Ausnahmen leeren und auf Vollbild zurück (meldet die AppBar ab; lm_stop tut das auch selbst)."""
+		self._umwegEnde()
 		if self._dll is None:
 			return
 		try:
@@ -3326,15 +3591,20 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 
 	def _starteTimer(self) -> None:
 		self._stoppeTimer()
-		from _magnifier.utils.focusManager import FocusManager
+		try:  # interner Teil von NVDA: kann in einer späteren Fassung anders heißen - dann verfolgt NVZoom mit eigenen Mitteln weiter
+			from _magnifier.utils.focusManager import FocusManager
 
-		self._focusManager = FocusManager()
+			self._focusManager = FocusManager()
+		except Exception:
+			log.warning("NVZoom: NVDAs Fokus-Verfolgung fehlt, NVZoom nimmt die eigene", exc_info=True)
+			self._focusManager = _EigeneVerfolgung(self._holeSchreibmarkenRechteck)
 		self._letzteKoordinaten = None
 		self._letztesVerfolgtesObjekt = None
 		self._letzteLesezeile = None
 		self._letzteLesezeitpunkt = 0.0
 		self._letzterRahmen = None
 		self._letzteSchreibmarke = None
+		self._fotoGesendet = ((0, 0, 0, 0),)  # Platzhalter: der erste Durchlauf schickt die Liste (auch leer) sicher
 		self._textNeuZuruecksetzen()
 		self._timer = wx.Timer()
 		self._timer.Bind(wx.EVT_TIMER, self._beiTimer)
@@ -3416,7 +3686,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			# Leerlauf sparen: ändert sich nichts, fragt das Add-on nur noch alle 100 ms statt alle 20 ms.
 			# Die Maus verfolgt die Maschine selbst (ohne Python), Fokus- und Schreibmarken-Ereignisse wecken sofort.
 			jetzt = time.monotonic()
-			if self._tnGenerator is not None or getattr(self, "_tnWartet", False) or self._anfZieht or (self._letzteKoordinaten, self._letzteLesezeile, self._letzterRahmen, self._letzteSchreibmarke) != vorher:  # (Sammeln läuft: schnell weitertakten)
+			if self._tnGenerator is not None or getattr(self, "_tnWartet", False) or self._anfZieht or (self._umweg is not None and self._umweg.aktiv) or (self._letzteKoordinaten, self._letzteLesezeile, self._letzterRahmen, self._letzteSchreibmarke) != vorher:  # (Sammeln läuft: schnell weitertakten)
 				self._ruheSeit = None
 				self._setzeTakt(_TIMER_MS)
 			elif self._ruheSeit is None:
@@ -3424,14 +3694,47 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			elif jetzt - self._ruheSeit > _RUHE_NACH_S:
 				self._setzeTakt(_TIMER_RUHE_MS)
 
+	_neustarts = ()  # Zeiten der letzten Neustarts nach einem Ausfall
+
+	def _lupeWeg(self) -> None:
+		"""Die Maschine ist von selbst zu Ende gegangen (Grafikfehler, Speicher voll), obwohl die Lupe an sein soll: neu starten, höchstens dreimal je Minute;
+		sonst deutlich sagen, dass sie aus ist (bis 0.2.36 verschwand die Vergrößerung ohne ein Wort)."""
+		werte = LmMesswerte()
+		self._dll.lm_holeMesswerte(ctypes.byref(werte))
+		jetzt = time.monotonic()
+		self._neustarts = tuple(t for t in self._neustarts if jetzt - t < 60.0)
+		fehler = f"0x{int(werte.fehler) & 0xFFFFFFFF:08X}"
+		if len(self._neustarts) < 3:
+			self._neustarts += (jetzt,)
+			ergebnis = self._dll.lm_start(float(self._einstellungen["zoom"]))
+			log.warning(f"NVZoom: Lupe war von selbst zu Ende (Fehler {fehler}), Neustart {len(self._neustarts)}: 0x{ergebnis & 0xFFFFFFFF:08X}")
+			if ergebnis == 0:
+				self._nurGesendet = None
+				self._setzeNurBildschirm()
+				self._wendeEinstellungenAn(zoomSetzen=False)
+				self._setzeUebersichtUndEinfrieren()
+				self._starteTimer()
+			return  # nicht gelungen: der nächste Takt versucht es noch einmal
+		log.error(f"NVZoom: Lupe endet immer wieder von selbst (Fehler {fehler}), bleibt aus")
+		self._neustarts = ()
+		self._stoppeTimer()
+		self._beendeAnsichtUndAusnahmen()
+		self._dll.lm_stop()
+		ui.message(_("NVZoom wurde wegen eines Grafikfehlers beendet. Bitte NVZoom wieder einschalten."))
+
 	def _beiTimerInnen(self) -> None:
 		try:
-			if self._focusManager is None or not self._laeuft():
+			if self._focusManager is None:
+				return
+			if not self._laeuft():
+				self._lupeWeg()
 				return
 			self._aktualisiereLesezeile()
 			self._aktualisiereFokusRahmen()
 			self._aktualisiereSchreibmarke()
+			self._startUmwegTakt()  # 0.2.34: NVDA ohne Installation - Startmenü & Co. mit der Windows-Vergrößerung (fängt seine Fehler selbst ab)
 			self._aktualisiereAusnahmen()
+			self._aktualisiereFotoRechtecke()  # Bildrechtecke aus NVDA für "smart invertiert" (fängt seine Fehler selbst ab)
 			self._pruefeNurBildschirm()  # Vergrößern auf: Bildschirm abgesteckt oder umgestellt? (alle 2 s; fängt seine Fehler selbst ab)
 			self._pruefeAutoTeilung()  # Befund F: Teilung von selbst bei sichtbarer nicht vergrößerter App (fängt seine Fehler selbst ab)
 			self._aktualisiereTeilung()  # Bildschirmteilung: Fenster im Vordergrund in den Rest setzen (fängt seine Fehler selbst ab)
@@ -3441,8 +3744,6 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			self._pruefeRadZoom()  # Etappe B: Zoomänderung durch das Mausrad erkennen, speichern, ansagen
 			self._einfrierTakt()  # Einfrieransichten: wandern mit, wenn sich die Ansichtsart ändert (fängt seine Fehler selbst ab)
 			self._kontextTakt()  # Kontextansicht: Rechteck nachführen (fängt seine Fehler selbst ab)
-			from _magnifier.utils.types import MagnifierTrackingType
-
 			# Die Fokus-/Schreibmarkenposition abzufragen kostet Aufrufe in die Anwendung (gemessen ~4 ms je Takt, 3,5 % eines Kerns bei ruhendem Bild).
 			# Darum nur nach einem Fokus-, Schreibmarken- oder Navigator-Ereignis - und zur Sicherheit spätestens jede Sekunde.
 			jetzt = time.monotonic()
@@ -3455,7 +3756,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			if self._scrollAktiv:  # beim stetigen Scrollen führt das Scrollen, nicht der Fokus
 				return
 			koordinaten = self._focusManager.getCurrentFocusCoordinates()
-			if self._focusManager.getLastFocusType() == MagnifierTrackingType.MOUSE:
+			if getattr(self._focusManager.getLastFocusType(), "name", "") == "MOUSE":
 				return
 			punkt = (int(koordinaten.x), int(koordinaten.y))
 			try:
@@ -3935,11 +4236,16 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		except Exception:
 			return ""
 
+	def _eigeneApp(self) -> str:
+		"""Programm, für das die Kachel "Eigene Einstellungen" gilt, "" wenn keins. Zuerst NVDAs Name des Programms: Windows-Apps laufen alle in Fenstern von
+		applicationframehost.exe, der Auslöser des Profils hört aber auf den Namen der App (systemsettings) - unter dem Fensternamen wirkte das Profil nie."""
+		app = programme.bereinigeAppName(getattr(self, "_fremdAppModul", "") or logik.appVonProzess(self._letztesProgramm() or ""))
+		return "" if app == "nvda" else app
+
 	def _eigeneFuerLetztesAn(self) -> bool:
 		"""Hat das zuletzt benutzte Programm eigene NVZoom-Einstellungen (NVDA-Profil)?"""
-		name = self._letztesProgramm()
-		app = programme.bereinigeAppName(logik.appVonProzess(name)) if name else ""
-		if not app or app == "nvda":
+		app = self._eigeneApp()
+		if not app:
 			return False
 		try:
 			return programme.profilName(app) in list(config.conf.listProfiles())
@@ -3947,41 +4253,28 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			return False
 
 	def _eigeneFuerLetztesUmschalten(self, eltern=None) -> None:
-		"""Kachel "Eigene Einstellungen" (Reiter Werkzeuge): merkt oder vergisst die Einstellungen des zuletzt benutzten Programms."""
-		name = self._letztesProgramm()
-		if not name or logik.appVonProzess(name).lower() == "nvda":
+		"""Kachel "Eigene Einstellungen" (Reiter Werkzeuge): eigene Einstellungen des zuletzt benutzten Programms an oder aus."""
+		app = self._eigeneApp()
+		if not app:
 			ui.message(_("Zuerst in das Programm wechseln, für das die Einstellungen gelten sollen"))
 			return
-		self._eigeneEinstellungenUmschalten(name, eltern)
+		self._eigeneEinstellungenUmschalten(app, eltern)
 
 	def _eigeneEinstellungenUmschalten(self, name: str, eltern=None) -> None:
-		"""Reiter "Programme": eigene Einstellungen für das Programm merken (aktuelle Werte als NVDA-Profil) oder nach Rückfrage vergessen."""
+		"""Eigene Einstellungen für das Programm merken (aktuelle Werte als NVDA-Profil) oder wieder vergessen, ohne Rückfrage (programme._programmProfilUmschalten)."""
 		if not sicher.darfSchreiben():
 			ui.message(_("Auf diesem sicheren Bildschirm nicht möglich"))
 			return
 		app = programme.bereinigeAppName(logik.appVonProzess(name))
-		if not app or app == "nvda":
-			return
-		profil = programme.profilName(app)
-		try:
-			vorhanden = profil in list(config.conf.listProfiles())
-		except Exception:
-			vorhanden = False
-		if not vorhanden:
-			self._speichereProgrammProfil(app)
-			return
-		if wx.MessageBox(
-			_("Eigene NVZoom-Einstellungen für {app} vergessen? Danach gelten dort wieder die allgemeinen Einstellungen.").format(app=app),
-			_("Eigene Einstellungen"), wx.YES_NO | wx.ICON_QUESTION, eltern,
-		) != wx.YES:
-			return
-		try:
-			programme.loescheProgrammProfil(config.conf, profil)
-			self._wendeEinstellungenAn()
-			ui.message(_("Eigene Einstellungen für {app} vergessen").format(app=app))
-		except Exception:
-			log.error(f"NVZoom: Profil für {app} nicht gelöscht", exc_info=True)
-			ui.message(_("Das Profil konnte nicht gelöscht werden. Siehe NVDA-Protokoll."))
+		if app and app != "nvda":
+			self._programmProfilUmschalten(app)
+
+	def _eigeneFuerLetztesText(self) -> str:
+		"""Wert der Kachel: für welches Programm sie gilt, z. B. "An für Microsoft Word"."""
+		app = self._eigeneApp()
+		if not app:
+			return _("Kein Programm")
+		return (_("An: {app}") if self._eigeneFuerLetztesAn() else _("Aus: {app}")).format(app=self._programmAnzeige(app))
 
 	@script(
 		description=_("NVZoom: Ansicht wechseln (Vollbild, Lupenfenster, Zeilenlupe, angedockt links, rechts, oben, unten)"),
@@ -4522,7 +4815,52 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		else:
 			ui.message(_("Lupenbild gespeichert, aber nicht in der Zwischenablage"))
 
+	# --- Bildprotokoll (0.2.35): Zahlen je Bild der laufenden Lupe, siehe taktprotokoll.py ---
+
+	_protokollTimer = None
+
+	@script(
+		description=_("NVZoom: Bildprotokoll aufzeichnen (15 Sekunden Messwerte auf den Desktop, wenn das Bild flimmert)"),
+		category=_CATEGORY,
+	)
+	def script_bildprotokoll(self, gesture) -> None:
+		if self._dll is None:
+			self._meldeFehlendeDll()
+			return
+		if not self._laeuft():
+			ui.message(_("NVZoom ist aus"))
+			return
+		if not sicher.darfSchreiben():
+			ui.message(_("Auf diesem sicheren Bildschirm nicht möglich"))
+			return
+		if self._protokollTimer is not None:
+			ui.message(_("Das Bildprotokoll läuft schon"))
+			return
+		taktprotokoll.starten(self._dll)
+		self._protokollTimer = wx.CallLater(taktprotokoll.DAUER_S * 1000, self._bildprotokollFertig)
+		ui.message(_("Bildprotokoll läuft 15 Sekunden. Bitte jetzt das tun, wobei es flimmert."))
+
+	def _bildprotokollFertig(self) -> None:
+		self._protokollTimer = None
+		try:
+			import addonHandler
+
+			roh = taktprotokoll.holen(self._dll)
+			einst = self._einstellungen
+			kopf = {"version": addonHandler.getCodeAddon().manifest["version"], "zoom": einst["zoom"], "filter": einst["filter"], "glaettung": einst["glaettung"],
+				"umweg": int(bool(self._umwegErlaubt)), "bilder": len(roh) // taktprotokoll.GROESSE}
+			name = time.strftime("NVZoom-Bildprotokoll-%Y-%m-%d-%H%M%S.csv")
+			pfad = taktprotokoll.schreiben(wx.StandardPaths.Get().GetUserDir(wx.StandardPaths.Dir_Desktop), name, taktprotokoll.alsCsv(roh, kopf))
+			log.info(f"NVZoom: Bildprotokoll {pfad}")
+			ui.message(_("Bildprotokoll fertig. Die Datei {name} liegt auf dem Desktop.").format(name=name))
+		except Exception:
+			log.error("NVZoom: Bildprotokoll nicht geschrieben", exc_info=True)
+			ui.message(_("Das Bildprotokoll konnte nicht gespeichert werden"))
+
 	def _lupenbildAufraeumen(self) -> None:
+		if self._protokollTimer is not None:
+			self._protokollTimer.Stop()
+			self._protokollTimer = None
 		self._lupenbildAuftrag = None
 		t, self._lupenbildTimer = self._lupenbildTimer, None
 		if t is not None:
@@ -4695,14 +5033,19 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		gestures=logik.DIREKT["schichtStarten"],
 	)
 	def script_schichtStarten(self, gesture) -> None:
-		if self._schichtAktiv:  # Einstiegstaste noch einmal: Schicht wieder verlassen
+		if self._schichtAktiv and not self._schichtBenutzt:  # Einstiegstaste zweimal hintereinander: Schicht wieder verlassen
 			self._schichtBeenden()
 			return
+		# Schicht noch offen von der vorigen Taste (Hilfe, Zoom-Pfeile): neuer Befehl. Bis 0.2.36 schloss NVDA+Z sie hier, und die nächste Taste
+		# (z. B. S für Status) landete als Buchstabe im Dokument (23.12.2026)
+		self._schichtBenutzt = False
 		self._schichtAktiv = True
 		self._schichtZeitgeber(logik.SCHICHT_LEERLAUF_MS)
 		self._hinweisZeigen()
 		tones.beep(880, 40)
 		ui.message(_("NVZoom-Tasten"))
+
+	_schichtBenutzt = False  # in der offenen Schicht wurde schon eine Taste gedrückt
 
 	def _schichtZeitgeber(self, ms: int) -> None:
 		if self._schichtTimer is not None:
@@ -4836,6 +5179,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		if taste.aktion != "schichtHilfe":
 			self._schichtKurzHilfe = False  # nur H direkt nach H sagt alle Tasten
 		if taste.offen:
+			self._schichtBenutzt = True
 			self._schichtZeitgeber(logik.SCHICHT_OFFEN_MS)  # Zoom-Pfeile: kurz offen lassen, damit man mehrmals zoomen kann
 		else:
 			self._schichtBeenden(leise=True)
@@ -4864,6 +5208,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			return
 		self._schichtKurzHilfe = True
 		self._schichtAktiv = True
+		self._schichtBenutzt = True
 		self._schichtZeitgeber(logik.SCHICHT_LEERLAUF_MS)
 		ui.message(_anzeige(logik.schichtHilfeKurz()))
 

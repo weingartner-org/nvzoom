@@ -93,7 +93,7 @@ strong { font-weight: 700; }
 <ul>
 <li>NVDA ab Version 2026.2.</li>
 <li>Windows in der Version, die NVDA 2026.2 verlangt. Die Bildschirmaufnahme braucht Windows 8 oder neuer und einen Grafiktreiber nach WDDM 1.2. Das trifft auf fast jeden PC zu.</li>
-<li>Am besten das <strong>installierte</strong> NVDA, nicht das tragbare. Nur das installierte NVDA darf die Lupe über alle anderen Fenster legen, auch über Systemabfragen. Mit einem tragbaren NVDA liegt die Lupe nicht über Fenstern, die mit Administratorrechten laufen.</li>
+<li>Das <strong>installierte</strong> NVDA, nicht das tragbare und nicht die vorübergehende Kopie aus dem Installationsprogramm („Weiter ausführen“). Nur das installierte NVDA darf die Lupe über alle anderen Fenster legen. Sonst erscheinen Startmenü, Suche, Vorschaubilder der Taskleiste und QuickInfos klein und unvergrößert über der Lupe, ebenso Fenster mit Administratorrechten. NVZoom sagt das beim Einschalten einmal an. Läuft NVDA mobil oder als vorübergehende Kopie, bietet NVZoom dabei gleich an, NVDA zu installieren („Jetzt installieren“ öffnet das Installationsfenster von NVDA; das Kästchen zum Kopieren der Konfiguration angekreuzt lassen, damit NVZoom mitkommt; „Nicht mehr fragen“ schaltet Frage und Ansage ab). Wer NVDA nicht installieren darf (zum Beispiel an einem Schulrechner): Solange Startmenü, Suche, Infocenter, Schnelleinstellungen oder eine Vorschau der Taskleiste offen sind, schaltet NVZoom auf die eingebaute Vergrößerung von Windows um, mit demselben Zoom und Filter (invertiert oder grau). Sie folgt Maus und Fokus, ist aber weicher als NVZoom und ohne eigene Zeigerfarbe, Rahmen und Schreibmarke; QuickInfos bleiben klein. Schließt sich das Startmenü, kommt das NVZoom-Bild zurück. Die Systeminfo (Umschalt+I in der Schicht) nennt es in der Zeile „UIAccess“.</li>
 </ul>
 <h3 id="installieren">Installieren</h3>
 <ol>
@@ -914,6 +914,8 @@ strong { font-weight: 700; }
 </ul>
 <h3 id="problem-melden">Problem melden</h3>
 <p>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; <strong>NVZoom: Problem melden</strong>. Beschreiben, was passiert ist, und auf <strong>Senden</strong> drücken. Eine E-Mail für Rückfragen ist freiwillig. Mitgeschickt werden die Versionen von Add-on, NVDA und Windows, Sprache, Braillezeile und Sprachausgabe. Fehler aus dem NVDA-Protokoll gehen nur mit, wenn man es ankreuzt. Eine eigene Taste lässt sich unter Eingaben zuweisen, Kategorie NVZoom, festlegen.</p>
+<h3 id="bild-flimmert-bildprotokoll-aufzeichnen">Bild flimmert: Bildprotokoll aufzeichnen</h3>
+<p>Flimmert das Bild oder wird es immer wieder unscharf: NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; <strong>Bildprotokoll aufzeichnen (15 Sekunden)</strong>, danach das tun, wobei es flimmert. NVZoom muss dabei an sein. Nach 15 Sekunden liegt auf dem Desktop eine Datei "NVZoom-Bildprotokoll-…csv", die man mit der Rückmeldung schicken kann. Darin stehen nur Zahlen (Zeiten, Zahl der neu gerechneten Bildteile, Vergrößerung, Filter), keine Texte und keine Bilder. Eine eigene Taste lässt sich unter Eingaben zuweisen, Kategorie NVZoom, festlegen.</p>
 <h2 id="16-kurzreferenz">16. Kurzreferenz</h2>
 <h3 id="lupen-schicht-erst-nvda-z">Lupen-Schicht (erst NVDA+Z)</h3>
 <table>
@@ -994,6 +996,7 @@ strong { font-weight: 700; }
 <tr><td>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; Einstellungen …</td><td>Einstellungsseite NVZoom (dort auch der Knopf Startassistent …)</td></tr>
 <tr><td>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; Verwalten …</td><td>Dialog "NVZoom verwalten" mit den Reitern Zonen und Einfrieransichten. <strong>Strg+Tab</strong> wechselt den Reiter</td></tr>
 <tr><td>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; Handbuch</td><td>Dieses Handbuch</td></tr>
+<tr><td>NVDA-Menü &gt; Werkzeuge &gt; NVZoom &gt; Bildprotokoll aufzeichnen (15 Sekunden)</td><td>Messwerte auf den Desktop, wenn das Bild flimmert</td></tr>
 <tr><td>NVDA-Menü &gt; Einstellungen &gt; Einstellungen…, Kategorien NVZoom, NVZoom: Lesen und NVZoom: Erweitert</td><td>Die drei Einstellungsseiten</td></tr>
 <tr><td>NVDA-Menü &gt; Einstellungen &gt; Eingaben zuweisen…, Kategorie NVZoom</td><td>Tasten ändern</td></tr>
 <tr><td>NVDA-Menü &gt; Konfigurationsprofile…</td><td>Profile ansehen und ändern</td></tr>

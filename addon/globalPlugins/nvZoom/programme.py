@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import time
 import math
 import os
 import re
@@ -45,9 +46,9 @@ EXPORT_GROESSE_MAX = 1024 * 1024  # so große Dateien liest der Import höchsten
 TEXT_MAX = 200
 LISTE_MAX = 64
 # Diese Schlüssel gelten für das ganze Add-on und gehören nicht in ein Programmprofil (sonst würde ein Profil sie überschreiben)
-NUR_GLOBAL = frozenset(("ausnahmen", "beimStart", "assistentGezeigt", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))
+NUR_GLOBAL = frozenset(("ausnahmen", "beimStart", "assistentGezeigt", "installFrageAus", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))
 # Diese Schlüssel kommen weder in die Exportdatei noch aus ihr
-NICHT_IN_DATEI = frozenset(("assistentGezeigt", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))  # (nurBildschirm: gehört zu den Bildschirmen dieses Rechners)
+NICHT_IN_DATEI = frozenset(("assistentGezeigt", "installFrageAus", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))  # (nurBildschirm: gehört zu den Bildschirmen dieses Rechners)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -286,6 +287,20 @@ def profilWerte(specs: dict[str, SpecFeld], lesen) -> dict:
 	return werte
 
 
+WINDOWS_NAMEN = {"systemsettings": N_("Windows-Einstellungen"), "explorer": N_("Datei-Explorer"), "powershell": "PowerShell", "cmd": N_("Eingabeaufforderung")}
+EIGENE_ZURUECK_S = 60.0  # so lange nimmt ein zweiter Druck das Ausschalten eigener Einstellungen zurück
+
+
+def programmAnzeigeName(app: str, beschreibung: str = "") -> str:
+	"""Lesbarer Programmname. Windows' eigene Programme nennen sich alle "Microsoft® Windows® Operating System" - dann hilft nur der Prozessname."""
+	if app in WINDOWS_NAMEN:
+		return _(WINDOWS_NAMEN[app])
+	b = " ".join(beschreibung.replace("®", "").replace("™", "").split())
+	if b and not ("." in b and " " not in b) and "operating system" not in b.lower() and "betriebssystem" not in b.lower() and len(b) <= 40:
+		return b
+	return app[:1].upper() + app[1:]
+
+
 def listeProgrammProfile(conf) -> list[tuple[str, str]]:
 	"""[(Profilname, Programm)] aller NVZoom-Programmprofile, nach Programm sortiert."""
 	try:
@@ -365,7 +380,7 @@ def schreibeBasis(conf, schluessel: str, wert) -> None:
 # ---------------------------------------------------------------------------------------------------------------------------------
 # Startassistent: Seiten, Auswahl, Werte (ohne wx)
 
-ASSISTENT_ZOOM = (2.0, 3.0, 4.0, 6.0, 8.0)
+ASSISTENT_ZOOM = (2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 16.0)  # bis 16-fach wie Einstellungsseite und Schnellwahl (Rückmeldung 18.12.: "über das Menü nur bis 8x")
 ASSISTENT_FARBEN = (  # (Name in logik.FILTER_NAMEN, Anzeige)
 	("normal", N_("Normal (Farben bleiben, wie sie sind)")),
 	("invertiert", N_("Invertiert (Hell wird dunkel und umgekehrt)")),
@@ -712,74 +727,74 @@ class ProgrammeMixin:
 		if not app or app == "nvda":
 			ui.message(_("Das Programm im Vordergrund ist nicht zu erkennen. Bitte erst in das Programm wechseln."))
 			return
+		self._programmProfilUmschalten(app)
+
+	# 23.12.2026: Umschalten ohne Rückfrage. Vorher fragte ein Dialog ("... für powershell vergessen?"): er lag unter der Lupe, sperrte das NVZoom-Fenster, und jeder
+	# weitere Druck auf Taste oder Kachel öffnete noch einen (sieben übereinander gemessen) - das sah aus wie ein Absturz. Statt der Frage gibt es jetzt den Weg zurück:
+	# wer versehentlich ausschaltet, bekommt mit dem nächsten Druck innerhalb von EIGENE_ZURUECK_S genau die alten Werte wieder.
+	def _programmProfilUmschalten(self, app: str) -> None:
+		"""Eigene Einstellungen für ein Programm an oder aus (Kachel, Umschalt+U)."""
+		import config
+		import ui
+
+		name = profilName(app)
+		anzeige = self._programmAnzeige(app)
 		try:
-			vorhanden = profilName(app) in list(config.conf.listProfiles())
+			vorhanden = name in list(config.conf.listProfiles())
 		except Exception:
 			vorhanden = False
 		if not vorhanden:
 			self._speichereProgrammProfil(app)
 			return
-		import wx
+		try:
+			werte = dict(_holeProfil(config.conf, name).get(ABSCHNITT, {}))
+			loescheProgrammProfil(config.conf, name)
+			self._eigeneZurueck = (app, time.monotonic(), werte)
+			self._wendeEinstellungenAn()
+		except Exception:
+			self._logFehler(f"NVZoom: Profil für {app} nicht gelöscht")
+			ui.message(_("Die Einstellungen konnten nicht geändert werden. Siehe NVDA-Protokoll."))
+			return
+		ui.message(_("{app} benutzt wieder die allgemeinen Einstellungen. Noch einmal drücken nimmt das zurück.").format(app=anzeige))
 
-		wx.CallAfter(self._frageProgrammProfil, app)
+	def _programmAnzeige(self, app: str) -> str:
+		"""Name, unter dem Menschen das Programm kennen ("Microsoft Word" statt "winword"): steht in der Programmdatei. Sonst der Prozessname mit großem Anfang."""
+		namen = self.__dict__.setdefault("_programmNamen", {})
+		if app not in namen:
+			namen[app] = programmAnzeigeName(app, self._programmBeschreibung(app))
+		return namen[app]
+
+	def _programmBeschreibung(self, app: str) -> str:
+		try:
+			import appModuleHandler
+
+			for m in list(appModuleHandler.runningTable.values()):
+				if bereinigeAppName(m.appName) == app:
+					return str(m.productName or "")
+		except Exception:
+			pass
+		return ""
 
 	def _speichereProgrammProfil(self, app: str) -> bool:
 		import config
 		import ui
 
+		anzeige = self._programmAnzeige(app)
+		alt = getattr(self, "_eigeneZurueck", None)
+		self._eigeneZurueck = None
+		zurueck = alt is not None and alt[0] == app and time.monotonic() - alt[1] <= EIGENE_ZURUECK_S
 		try:
-			werte = profilWerte(self._specs(), lambda k: config.conf[ABSCHNITT][k])
+			werte = alt[2] if zurueck else profilWerte(self._specs(), lambda k: config.conf[ABSCHNITT][k])
 			speichereProgrammProfil(config.conf, app, werte)
 		except Exception:
 			self._logFehler(f"NVZoom: Profil für {app} nicht gespeichert")
-			ui.message(_("Die Einstellungen für {app} konnten nicht gespeichert werden. Siehe NVDA-Protokoll.").format(app=app))
+			ui.message(_("Die Einstellungen für {app} konnten nicht gespeichert werden. Siehe NVDA-Protokoll.").format(app=anzeige))
 			return False
-		ui.message(_("Einstellungen für {app} gespeichert, gelten ab jetzt automatisch").format(app=app))
+		if zurueck:
+			ui.message(_("Zurückgenommen: {app} hat wieder eigene Einstellungen").format(app=anzeige))
+		else:
+			ui.message(_("{app} merkt sich ab jetzt eigene Einstellungen, zum Beispiel Zoom und Farben. Andere Programme bleiben, wie sie sind.").format(app=anzeige))
 		return True
-
-	def _waehleProfilAktion(self, app: str) -> str:
-		"""Dialog: 'uebernehmen', 'loeschen' oder 'abbrechen'."""
-		import gui
-		import wx
-
-		try:
-			gui.mainFrame.prePopup()
-		except Exception:
-			pass
-		dlg = wx.MessageDialog(
-			gui.mainFrame,
-			_("Für {app} gibt es schon eigene NVZoom-Einstellungen. Was möchten Sie tun?").format(app=app),
-			_("NVZoom: Einstellungen für {app}").format(app=app),
-			wx.YES_NO | wx.CANCEL | wx.ICON_QUESTION,
-		)
-		dlg.SetYesNoCancelLabels(_("Aktuelle Werte &übernehmen"), _("Profil &löschen"), _("&Abbrechen"))
-		try:
-			antwort = dlg.ShowModal()
-		finally:
-			dlg.Destroy()
-			try:
-				gui.mainFrame.postPopup()
-			except Exception:
-				pass
-		return {wx.ID_YES: "uebernehmen", wx.ID_NO: "loeschen"}.get(antwort, "abbrechen")
-
-	def _frageProgrammProfil(self, app: str) -> None:
-		import config
-		import ui
-
-		try:
-			aktion = self._waehleProfilAktion(app)
-			if aktion == "uebernehmen":
-				self._speichereProgrammProfil(app)
-			elif aktion == "loeschen":
-				loescheProgrammProfil(config.conf, profilName(app))
-				self._wendeEinstellungenAn()
-				ui.message(_("Eigene Einstellungen für {app} gelöscht").format(app=app))
-			else:
-				ui.message(_("Abgebrochen"))
-		except Exception:
-			self._logFehler(f"NVZoom: Profil für {app} nicht bearbeitet")
-			ui.message(_("Das Profil konnte nicht bearbeitet werden. Siehe NVDA-Protokoll."))
 
 	# ------------------------------------------------------------------------------------------------------------
 	# 2. Startassistent
@@ -1246,7 +1261,8 @@ if __name__ == "__main__":
 	s = assistentSeiten(aktuell, True, True)
 	assert [x.kennung for x in s] == ["willkommen", "zoom", "farben", "zeiger", "schreibmarke", "start", "ansicht", "fertig"]
 	zoomFeld = s[1].felder[0]
-	assert zoomFeld.anzeigen == ("2-fach", "3-fach", "4-fach", "6-fach", "8-fach") and zoomFeld.start == 1
+	assert zoomFeld.anzeigen == ("2-fach", "3-fach", "4-fach", "6-fach", "8-fach", "10-fach", "12-fach", "16-fach") and zoomFeld.start == 1
+	assert assistentSeiten(dict(standard, zoom=16.0), True, True)[1].felder[0].werte[-1] == {"zoom": 16.0}, "16-fach wählbar (vorher nur bis 8)"
 	farbFeld = s[2].felder[0]
 	assert farbFeld.anzeigen[0].startswith("Normal") and any("Smart" in a for a in farbFeld.anzeigen)
 	assert all(w["filter"] in range(len(logik.FILTER_NAMEN)) for w in farbFeld.werte)

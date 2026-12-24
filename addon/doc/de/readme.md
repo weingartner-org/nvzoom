@@ -45,7 +45,7 @@ In NVDAs Add-on-Liste heißt das Add-on "NVZoom - Bildschirmlupe für NVDA". Int
 
 - NVDA ab Version 2026.2.
 - Windows in der Version, die NVDA 2026.2 verlangt. Die Bildschirmaufnahme braucht Windows 8 oder neuer und einen Grafiktreiber nach WDDM 1.2. Das trifft auf fast jeden PC zu.
-- Am besten das **installierte** NVDA, nicht das tragbare. Nur das installierte NVDA darf die Lupe über alle anderen Fenster legen, auch über Systemabfragen. Mit einem tragbaren NVDA liegt die Lupe nicht über Fenstern, die mit Administratorrechten laufen.
+- Das **installierte** NVDA, nicht das tragbare und nicht die vorübergehende Kopie aus dem Installationsprogramm („Weiter ausführen“). Nur das installierte NVDA darf die Lupe über alle anderen Fenster legen. Sonst erscheinen Startmenü, Suche, Vorschaubilder der Taskleiste und QuickInfos klein und unvergrößert über der Lupe, ebenso Fenster mit Administratorrechten. NVZoom sagt das beim Einschalten einmal an. Läuft NVDA mobil oder als vorübergehende Kopie, bietet NVZoom dabei gleich an, NVDA zu installieren („Jetzt installieren“ öffnet das Installationsfenster von NVDA; das Kästchen zum Kopieren der Konfiguration angekreuzt lassen, damit NVZoom mitkommt; „Nicht mehr fragen“ schaltet Frage und Ansage ab). Wer NVDA nicht installieren darf (zum Beispiel an einem Schulrechner): Solange Startmenü, Suche, Infocenter, Schnelleinstellungen oder eine Vorschau der Taskleiste offen sind, schaltet NVZoom auf die eingebaute Vergrößerung von Windows um, mit demselben Zoom und Filter (invertiert oder grau). Sie folgt Maus und Fokus, ist aber weicher als NVZoom und ohne eigene Zeigerfarbe, Rahmen und Schreibmarke; QuickInfos bleiben klein. Schließt sich das Startmenü, kommt das NVZoom-Bild zurück. Die Systeminfo (Umschalt+I in der Schicht) nennt es in der Zeile „UIAccess“.
 
 ### Installieren
 
@@ -140,7 +140,7 @@ So geht es: **NVDA+Z** drücken und loslassen, dann **eine** Taste aus den Tabel
 **Besonderheiten der Schicht:**
 
 - Die Tasten, die etwas schrittweise ändern (Zoom, Verschieben, Trennlinie der Teilung), lassen die Schicht **2 Sekunden** offen. Dann können Sie mehrmals hintereinander drücken. Nach 2 Sekunden ohne Taste endet die Schicht mit einem tiefen Ton.
-- **Escape** oder noch einmal **NVDA+Z** verlässt die Schicht sofort. Ohne jede Taste endet sie nach 10 Sekunden von selbst.
+- **Escape** oder noch einmal **NVDA+Z** verlässt die Schicht sofort. Ohne jede Taste endet sie nach 10 Sekunden von selbst. Ist die Schicht nach der Hilfe (H) oder den Zoom-Pfeilen noch offen, beginnt **NVDA+Z** einen neuen Befehl.
 - Eine **unbekannte Taste** gibt einen kurzen Hinweis und verlässt die Schicht. Die Taste wird nicht an das Programm weitergegeben.
 - Drücken Sie in der Schicht einen anderen NVDA-Befehl mit der NVDA-Taste, wird die Schicht verlassen. Der Befehl wird ganz normal ausgeführt.
 - Die Buchstaben **innerhalb** der Schicht sind fest. Die Einstiegstaste und die direkten Tasten können Sie ändern (siehe "Tasten selbst ändern" weiter unten).
@@ -232,7 +232,7 @@ Eine Taste mit "Pfeiltasten" gilt für alle vier Pfeile: hoch, runter, links, re
 | Taste in der Schicht | Was passiert |
 |---|---|
 | U | Bedienfenster zeigen oder verbergen. |
-| Umschalt+U | Einstellungen für das Programm im Vordergrund speichern (eigenes Profil). |
+| Umschalt+U | Eigene Einstellungen für das Programm im Vordergrund an oder aus. |
 | S | Status ansagen: Vergrößerung, Farbfilter, Glättung, Ansicht, Lesezeile. |
 | Umschalt+S | Messwerte ansagen: Bilder je Sekunde und Zeichenzeit. |
 | B oder Druck | Lupenbild speichern: als PNG-Datei im Ordner Bilder\NVZoom und in der Zwischenablage. |
@@ -471,7 +471,7 @@ Schreibmarke, Fokus-Rahmen, Lokator und Mitlesen haben **eine gemeinsame Farbe**
 
 - **Markierungsfarbe:** Magenta (Standard), Orange, Rot, Grün, Gelb oder Cyan.
 - **Markierungsstärke:** dünn, mittel (Standard), dick oder sehr dick. Sie gilt für die Schreibmarke und für die Linie von Fokus-Rahmen und Unterstrich (und für die Linie der Mitlesen-Marke, wenn sie ein Rahmen ist).
-- **Rahmendicke:** auf der Einstellungsseite NVZoom in der Gruppe "Rahmen" (am Ende der Seite) und als Kachel **Rahmendicke** im Reiter Zeiger des NVZoom-Fensters. "automatisch" (Standard) nimmt die Dicke aus der Markierungsstärke (2, 4, 8 oder 12 Pixel); sonst stellen Sie 1 bis 16 Pixel in feinen Schritten ein (ein Klick auf die Kachel macht den Rahmen eine Stufe dicker, die Liste wählt direkt). Die Dicke gilt für Fokus-Rahmen, Unterstrich, die Mitlesen-Marke als Rahmen und den Rahmen der Einfrieransicht - und, wenn Sie in NVDA unter Einstellungen > Sehhilfen die **Visuelle Hervorhebung** eingeschaltet haben, auch für deren Rahmen (Fokus, Navigator, Lesemodus). Bei "automatisch" bleibt NVDAs eigene Dicke unverändert.
+- **Rahmendicke:** auf der Einstellungsseite NVZoom in der Gruppe "Rahmen" (am Ende der Seite) und als Kachel **Rahmendicke** im Reiter Farben des NVZoom-Fensters. "automatisch" (Standard) nimmt die Dicke aus der Markierungsstärke (2, 4, 8 oder 12 Pixel); sonst stellen Sie 1 bis 16 Pixel in feinen Schritten ein (ein Klick auf die Kachel macht den Rahmen eine Stufe dicker, die Liste wählt direkt). Die Dicke gilt für Fokus-Rahmen, Unterstrich, die Mitlesen-Marke als Rahmen und den Rahmen der Einfrieransicht - und, wenn Sie in NVDA unter Einstellungen > Sehhilfen die **Visuelle Hervorhebung** eingeschaltet haben, auch für deren Rahmen (Fokus, Navigator, Lesemodus). Bei "automatisch" bleibt NVDAs eigene Dicke unverändert.
 
 Der Zeiger-Lokator folgt dagegen der **Zeigerfarbe**. Die Markierungen sind immer zu sehen (die frühere Wahl "nur bei Bewegung" und "nur in Ruhe" gibt es nicht mehr). **Wer die Einstellungen vom alten Stand hat:** Beim ersten Start nach dem Update übernimmt NVZoom Farbe und Stärke des alten Fokus-Rahmens als Markierungsfarbe und -stärke.
 
@@ -517,7 +517,7 @@ Der Rand ist einstellbar: 5 bis 45 Prozent der Ansicht, Standard 15. Ein Objekt,
 
 ### Sanftes Gleiten
 
-Die Ansicht kann weich zum neuen Ort gleiten, statt zu springen. Einstellungsseite NVZoom: Erweitert, Gruppe "Zoomschritte, Ausrichtung und Scrollen", "Sanftes Gleiten": aus, schnell (100 ms), mittel (150 ms, Standard), langsam (250 ms).
+Die Ansicht kann weich zum neuen Ort gleiten, statt zu springen. Einstellungsseite NVZoom: Erweitert, Gruppe "Zoomschritte, Ausrichtung und Scrollen", "Sanftes Gleiten": aus, schnell (100 ms), mittel (150 ms, Standard), langsam (250 ms). Ab 3-fach folgt das Bild auch einer langsamen Maus weich statt in Stufen; "aus" schaltet das mit ab.
 
 ### Verschieben und Springen
 
@@ -718,7 +718,7 @@ Das Bedienfenster ist die Werkzeugleiste von NVZoom, wie bei ZoomText.
 
 **Aufbau:**
 
-- Oben fünf **Reiter**: Lupe, Lesen, Zeiger, Farben, Werkzeuge. Sie wechseln mit **Strg+Tab** und **Strg+Umschalt+Tab**.
+- Oben sechs **Reiter**: Lupe, Lesen, Zeiger, Farben, Bildschirm teilen, Werkzeuge. Sie wechseln mit **Strg+Tab** und **Strg+Umschalt+Tab**, auf einem Reiter auch mit **Pfeil links** und **Pfeil rechts**. Zwischen den Kacheln gehen Sie mit den **Pfeiltasten** oder mit **Tab**.
 - Daneben der Schalter **Lupe an/aus** und ein Pfeil zur **Mini-Leiste**. Die Mini-Leiste zeigt nur Zoom und An/Aus.
 - Links die **Vergrößerung** mit Minus, Plus und den Schnellwahlen 2×, 4×, 8× und 16×.
 - Rechts bis zu sechs **Kacheln** (zwei Reihen zu je drei). Jede Kachel zeigt oben ein großes Symbol und, wenn sie kurz ist, die Taste in der Ecke, darunter ihren **Namen** und den aktuellen Wert in fetter Schrift. Ein großes Schild rechts neben der Kachel nennt Name und Taste noch einmal, sobald die Maus darüber ist oder die Kachel den Tastaturfokus hat. Der Fokus-Ring liegt außen um die ganze Kachel.
@@ -775,6 +775,7 @@ Dieser Reiter vereint alles zum Lesen. Früher gab es dazu noch einen eigenen Re
 | Sättigung | keine | Sättigung wählen. |
 | Helligkeit | keine | Helligkeit wählen. |
 | Kontrast | keine | Kontrast wählen. |
+| Rahmendicke | keine | Dicke der Rahmen um Fokus, Wort und Einfrieransicht. |
 
 ### Reiter Bildschirm teilen
 
@@ -796,7 +797,7 @@ Mehr dazu unter "Apps ausnehmen" in Kapitel 5.
 | Verwalten | keine | Öffnet die Verwaltung (zum Beispiel der Einfrieransichten, feste Kästen mit einem Bildschirmbereich). |
 | Tasten und Handbuch | H | Auswahl: alle Tasten der Schicht ansagen (H) oder dieses Handbuch im Browser öffnen. |
 | Einstellungen | keine | Öffnet die Einstellungsseite NVZoom. |
-| Eigene Einstellungen | Umschalt+U | Merkt die jetzigen Einstellungen für das Programm, in dem Sie zuletzt waren, oder vergisst sie nach einer Rückfrage wieder (siehe Kapitel 12). |
+| Eigene Einstellungen | Umschalt+U | Merkt die jetzigen Einstellungen für das Programm, in dem Sie zuletzt waren, oder schaltet sie wieder aus (siehe Kapitel 12). Die Kachel zeigt, für welches Programm sie gilt. |
 
 ## 12. Einstellungen pro Programm, Export und Import
 
@@ -806,15 +807,15 @@ NVZoom kann sich für jedes Programm andere Einstellungen merken. Zum Beispiel s
 
 1. Stellen Sie die Lupe so ein, wie sie in dem Programm sein soll.
 2. Öffnen Sie das NVZoom-Fenster, Reiter **Werkzeuge**, und drücken Sie die Kachel **Eigene Einstellungen** (sie gilt für das Programm, in dem Sie zuletzt waren). Oder holen Sie das Programm in den Vordergrund und drücken Sie **NVDA+Z, dann Umschalt+U**.
-3. NVZoom legt ein NVDA-Konfigurationsprofil an, das "NVZoom - winword" heißt (bei Word; der Programmname steht klein und ohne .exe). Es schreibt die aktuellen NVZoom-Werte hinein und sagt zum Beispiel: "Einstellungen für winword gespeichert, gelten ab jetzt automatisch".
+3. NVZoom legt ein NVDA-Konfigurationsprofil an, das "NVZoom - winword" heißt (bei Word; der Programmname steht klein und ohne .exe). Es schreibt die aktuellen NVZoom-Werte hinein und sagt zum Beispiel: "Microsoft Word merkt sich ab jetzt eigene Einstellungen".
 4. Sobald dieses Programm im Vordergrund ist, wechselt NVDA das Profil, und die Lupe übernimmt die Werte sofort. Ändern Sie in dem Programm etwas an der Lupe, landet es im Profil dieses Programms.
 
 Gut zu wissen:
 
 - Ins Profil kommen **nur die NVZoom-Werte**, keine anderen NVDA-Einstellungen. Nicht dabei sind die Werte, die für das ganze Add-on gelten: Start mit NVDA, ausgenommene Programme und ob der Assistent schon gezeigt wurde.
 - Ist ein NVDA-Fenster vorn (zum Beispiel die Einstellungen), gilt das zuletzt benutzte fremde Programm.
-- Gibt es das Profil schon, fragt bei Umschalt+U ein kleiner Dialog: "Aktuelle Werte übernehmen", "Profil löschen" oder "Abbrechen".
-- Im NVZoom-Fenster, Reiter **Bildschirm teilen**, haben Programme mit eigenen Einstellungen einen Stern ★. Die Kachel **Eigene Einstellungen** im Reiter Werkzeuge vergisst sie nach einer Rückfrage wieder.
+- Hat das Programm schon eigene Einstellungen, schaltet Umschalt+U sie ohne Rückfrage aus. War das ein Versehen, drücken Sie innerhalb einer Minute noch einmal: Dann sind genau die alten Werte wieder da.
+- Im NVZoom-Fenster, Reiter **Bildschirm teilen**, haben Programme mit eigenen Einstellungen einen Stern ★. Die Kachel **Eigene Einstellungen** im Reiter Werkzeuge schaltet sie wieder aus.
 - Alle Profile sehen Sie auch in NVDAs Dialog "Konfigurationsprofile". Dort können Sie den Auslöser von Hand ändern.
 
 ### Export und Import
@@ -1004,6 +1005,10 @@ Mit **NVDA+Z, dann B** (oder **Druck**) speichern Sie das Bild der Lupe. NVZoom 
 
 NVDA-Menü > Werkzeuge > NVZoom > **NVZoom: Problem melden**. Beschreiben, was passiert ist, und auf **Senden** drücken. Eine E-Mail für Rückfragen ist freiwillig. Mitgeschickt werden die Versionen von Add-on, NVDA und Windows, Sprache, Braillezeile und Sprachausgabe. Fehler aus dem NVDA-Protokoll gehen nur mit, wenn man es ankreuzt. Eine eigene Taste lässt sich unter Eingaben zuweisen, Kategorie NVZoom, festlegen.
 
+### Bild flimmert: Bildprotokoll aufzeichnen
+
+Flimmert das Bild oder wird es immer wieder unscharf: NVDA-Menü > Werkzeuge > NVZoom > **Bildprotokoll aufzeichnen (15 Sekunden)**, danach das tun, wobei es flimmert. NVZoom muss dabei an sein. Nach 15 Sekunden liegt auf dem Desktop eine Datei "NVZoom-Bildprotokoll-…csv", die man mit der Rückmeldung schicken kann. Darin stehen nur Zahlen (Zeiten, Zahl der neu gerechneten Bildteile, Vergrößerung, Filter), keine Texte und keine Bilder. Eine eigene Taste lässt sich unter Eingaben zuweisen, Kategorie NVZoom, festlegen.
+
 ## 16. Kurzreferenz
 
 ### Lupen-Schicht (erst NVDA+Z)
@@ -1054,7 +1059,7 @@ NVDA-Menü > Werkzeuge > NVZoom > **NVZoom: Problem melden**. Beschreiben, was p
 | Umschalt+Y | Nächste Zone |
 | J | Zwischenablage vorlesen |
 | U | Bedienfenster |
-| Umschalt+U | Einstellungen für das Programm speichern |
+| Umschalt+U | Eigene Einstellungen für das Programm an oder aus |
 | S | Status ansagen |
 | Umschalt+S | Messwerte ansagen |
 | B oder Druck | Lupenbild speichern |
@@ -1083,6 +1088,7 @@ NVDA-Menü > Werkzeuge > NVZoom > **NVZoom: Problem melden**. Beschreiben, was p
 | NVDA-Menü > Werkzeuge > NVZoom > Einstellungen … | Einstellungsseite NVZoom (dort auch der Knopf Startassistent …) |
 | NVDA-Menü > Werkzeuge > NVZoom > Verwalten … | Dialog "NVZoom verwalten" mit den Reitern Zonen und Einfrieransichten. **Strg+Tab** wechselt den Reiter |
 | NVDA-Menü > Werkzeuge > NVZoom > Handbuch | Dieses Handbuch |
+| NVDA-Menü > Werkzeuge > NVZoom > Bildprotokoll aufzeichnen (15 Sekunden) | Messwerte auf den Desktop, wenn das Bild flimmert |
 | NVDA-Menü > Einstellungen > Einstellungen…, Kategorien NVZoom, NVZoom: Lesen und NVZoom: Erweitert | Die drei Einstellungsseiten |
 | NVDA-Menü > Einstellungen > Eingaben zuweisen…, Kategorie NVZoom | Tasten ändern |
 | NVDA-Menü > Konfigurationsprofile… | Profile ansehen und ändern |
