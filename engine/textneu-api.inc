@@ -29,6 +29,7 @@ LM_API uint64_t lm_holeBildStand(void) { const uint64_t g = gTnBildGen.load(); g
 // Nur nachsehen (Befund B, 09.11.): das Add-on fragt den Stand bei jedem Takt, um Ruhe zu erkennen. Ging das über lm_holeBildStand, wanderte der Abbild-Wunsch während
 // eines laufenden Sammelns (Word: ~0,18 s, mehrere Takte) auf einen neueren Stand - das Abbild zum Lesebeginn fehlte, und alle Läufe galten als veraltet.
 LM_API uint64_t lm_holeBildStandNur(void) { return gTnBildGen.load(); }
+LM_API int lm_holeTextNeuGerollt(void) { return gTnGerollt.load(); }
 LM_API void lm_setzeTextNeuAn(int an) { gTnAn = an ? 1 : 0; gSchmutz++; }
 LM_API void lm_setzeTextWissen(int an) { gTnWissen = an ? 1 : 0; gSchmutz++; }
 LM_API int lm_holeAusschnitt(int* links, int* oben, int* rechts, int* unten) {

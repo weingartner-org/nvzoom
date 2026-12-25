@@ -358,6 +358,7 @@ LM_API void lm_setzeTextNeu(const LmTextLauf* laeufe, int anzahl);
 LM_API void lm_setzeTextNeuMitStand(const LmTextLauf* laeufe, int anzahl, uint64_t stand);
 LM_API uint64_t lm_holeBildStand(void);   // zählt Bildwechsel der Erfassung; vor dem Sammeln lesen (fordert das Abbild zu diesem Stand an)
 LM_API uint64_t lm_holeBildStandNur(void);   // derselbe Zähler, ohne das Abbild anzufordern (für das Beobachten zwischendurch)
+LM_API int lm_holeTextNeuGerollt(void);   // zählt Textläufe, die beim Scrollen am Bild wiedergefunden wurden und mitgewandert sind
 LM_API void lm_setzeTextNeuAn(int an);    // Standard aus, das Add-on schaltet ein
 // Läufe nur SAMMELN, ohne neu zu zeichnen (28.10.): der Filter "zweifarbig" nutzt Schrift- und Grundfarbe der Läufe, um Striche von Flächen zu trennen. Standard aus.
 LM_API void lm_setzeTextWissen(int an);
@@ -518,7 +519,7 @@ typedef struct LmTaktBild {
 	int32_t vgVerworfen;         // ... davon ohne geänderte Pixel verworfen
 	int32_t vgZuSpaet;           // ... ohne Antwort in der Wartezeit (bleiben als geändert)
 	int32_t vgWarteUs;           // (14.12.2026) so lange (Mikrosekunden) hat der Zeichenfaden in diesem Bild auf die Antworten der Prüfung gewartet
-	// 20.12.2026 (Flimmern weich/scharf aus Videos aus einem Test): warum der Kachelspeicher seit dem letzten Bild ganz ungültig wurde (neue Generation), Bits:
+	// 20.12.2026 (Flimmern weich/scharf aus Heikes Videos): warum der Kachelspeicher seit dem letzten Bild ganz ungültig wurde (neue Generation), Bits:
 	// 1 Shader-Fassung, 2 Konstanten (Einstellung), 4 Zusatz (Foto-Maske, Textwissen, Bildschirm, Shader-Stufe, Kopie), 8 Zoom, 16 Erfassung "alles" (Inhalt unbekannt),
 	// 32 Ring neu angelegt, 64 neue Erfassung mit der alten Kopie verglichen (statt alles), 0 = keine neue Generation
 	int32_t ungueltigGrund;

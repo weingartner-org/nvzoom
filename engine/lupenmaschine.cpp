@@ -24,7 +24,9 @@
 #include <dxgi1_3.h>
 #include <d3dcompiler.h>
 #include <d2d1_1.h>
+#include <array>
 #include <dwrite.h>
+#include <dwrite_2.h>
 #include <algorithm>
 #include <functional>
 #include <map>
@@ -50,7 +52,22 @@
 
 namespace {
 
-template <class T> void freigeben(T*& p) { if (p) { p->Release(); p = nullptr; } }
+// 25.12.2026: Beim allerersten Gebrauch nach einem Update übersetzt der Grafiktreiber die Shader im Hintergrund; Release() auf einen Shader wartet, bis er damit fertig ist (Intel: bis 35 s).
+// Dabei sperrt er das ganze Gerät, auch in einem anderen Faden: kein Bild, und nach dem Ausschalten ließ sich die Lupe so lange nicht wieder einschalten (ERROR_BUSY).
+// Der Zeichenfaden (gShaderSpaeter) hebt Shader deshalb auf; erst wenn alles andere abgebaut ist, gibt ein eigener Faden sie samt Gerät frei (shaderJetztFrei).
+thread_local bool gShaderSpaeter = false;
+thread_local std::vector<IUnknown*> gAlteShader;
+void shaderJetztFrei() {
+	if (gAlteShader.empty()) return;
+	auto frei = [](std::vector<IUnknown*> l) { for (IUnknown* o : l) o->Release(); };
+	std::vector<IUnknown*> l; l.swap(gAlteShader);
+	try { std::thread(frei, l).detach(); } catch (...) { frei(l); }
+}
+template <class T> void freigeben(T*& p) {
+	if (!p) return;
+	if constexpr (std::is_same_v<T, ID3D11PixelShader> || std::is_same_v<T, ID3D11VertexShader> || std::is_same_v<T, ID3D11DeviceChild>) { if (gShaderSpaeter) { gAlteShader.push_back(p); p = nullptr; return; } }
+	p->Release(); p = nullptr;
+}
 
 // ---------- Einstellungen (von außen gesetzt, im Zeichenfaden gelesen) ----------
 std::atomic<float> gZoom{2.0f};
@@ -2463,6 +2480,9 @@ bool ksLangeLinie(int2 q, int2 lg) {
 	int2 qu = int2(lg.y, lg.x);
 	float du = helligkeit(klarAt(q - qu)) - lc, dv = helligkeit(klarAt(q + qu)) - lc;
 	[branch] if (!(du > KS_LAUF_K && dv > KS_LAUF_K)) return false;   // nur dunkle Linien (helle Lücken zwischen Teilen eines Buchstabens, z. B. den Punkten eines Umlauts, sind keine)
+	// Tempo (25.12.2026): ein Lauf von KS_LAUF_LANG Pixeln durch q reicht auf mindestens einer Seite bis zur Hälfte - vier Stichproben entscheiden fast immer
+	const int h1 = KS_LAUF_LANG / 2, h2 = h1 / 2;
+	[branch] if (!(ksGleich(klarAt(q - lg * h2), c) && ksGleich(klarAt(q - lg * h1), c)) && !(ksGleich(klarAt(q + lg * h2), c) && ksGleich(klarAt(q + lg * h1), c))) return false;
 	int nl = 0, nr = 0; bool gl = true, gr = true;
 	[loop] for (int k = 1; k <= KS_LAUF_LANG - 1; k++) {
 		[branch] if (gl) { if (ksGleich(klarAt(q - lg * k), c)) nl++; else gl = false; }
@@ -2471,13 +2491,140 @@ bool ksLangeLinie(int2 q, int2 lg) {
 	}
 	return nl + nr + 1 >= KS_LAUF_LANG;
 }
+// 24.12.2026 (Foto Johannes: grauer Tastenrahmen zerfällt neben einem kleinen schwarzen Pfeil in schwarze Striche): Die Tonfarben A/B kommen aus dem 17 x 17-Umkreis. Lag dort ein
+// Gegenstand mit stärkerer Farbe, wurde ein grauer Rahmen als halb gedeckter schwarzer Strich gerechnet. Jetzt gilt für einen großen zusammenhängenden Gegenstand (Rahmen: mindestens
+// KS_OBJ_LANG Pixel lang) seine eigene stärkste Farbe. Buchstaben sind kleiner: sie bekommen weiter die volle Tinte der Umgebung (dünne Schrift bleibt kräftig).
+#ifndef KS_OBJ
+#define KS_OBJ 1            // 0 = Stand 0.2.38 (Gegenprobe)
+#endif
+#ifndef KS_OBJ_LANG
+#define KS_OBJ_LANG 24
+#endif
+#ifndef KS_OBJ_SUMME
+#define KS_OBJ_SUMME 30
+#endif
+#ifndef KS_OBJ_K
+#define KS_OBJ_K 0.12       // so viel muss sich ein Pixel vom Grund abheben, um zum Gegenstand zu gehören
+#endif
+#ifndef KS_OBJ_ABST
+#define KS_OBJ_ABST 0.12    // so viel schwächer als die Farbe der Umgebung muss der Gegenstand sein
+#endif
+#define KS_OBJ_R 15         // Umkreis der Suche: 31 Pixel, eine Zeile = eine 32-Bit-Zahl
+// vz = 1: dunkler Gegenstand auf hellem Grund, -1: heller auf dunklem. grund/stark = Helligkeit von Grund und stärkster Farbe der Umgebung, nah = stärkste Helligkeit der
+// 3 x 3 Pixel um die Stelle. rgb = eigene Farbe, a = 1: gilt.
+// Drei Fenster (9, 17, 31 Pixel): Hängt die volle Farbe am Gegenstand oder endet er im kleinen Fenster (Buchstabenteil, Punkt), kann es kein Rahmen sein - an fast allen
+// Schrifträndern reicht das erste. Gemessen 24.12.2026: nur mit dem großen Fenster waren Zoomsprung und Scrollende 8-19 % langsamer.
+float4 ksGegenstand(int2 q, float vz, float grund, float stark, float nahHell) {
+	const float nah = vz * (grund - nahHell), voll = vz * (grund - stark);
+	[branch] if (nah < KS_OBJ_K || voll - nah < KS_OBJ_ABST) return 0.0;   // nur Grund, oder schon die volle Farbe: nichts zu tun
+	uint maske[31], kraft[31], teil[31];
+	const int2 gr = int2(quellGroesse) - 1;
+	[loop] for (int st = 0; st < 3; st++) {
+		const int R = st == 0 ? 4 : st == 1 ? 8 : KS_OBJ_R, N = 2 * R + 1;
+		[loop] for (int y = 0; y < N; y++) {
+			uint z = 0, k = 0;
+			[loop] for (int x = 0; x < N; x++) {
+				const float t = vz * (grund - helligkeit(quelle.Load(int3(clamp(q + int2(x, y) - R, int2(0, 0), gr), 0)).rgb));
+				if (t > KS_OBJ_K) z |= 1u << uint(x);
+				if (voll - t < KS_OBJ_ABST) k |= 1u << uint(x);
+			}
+			maske[y] = z; kraft[y] = k; teil[y] = abs(y - R) <= 1 ? z & (7u << uint(R - 1)) : 0u;
+		}
+		// Füllen (auch über Eck), abwechselnd nach unten und oben; ein Rahmen ist nach wenigen Durchgängen voll
+		uint spalten = 0; int oben = 31, unten = -1;
+		[loop] for (int d = 0; d < 6; d++) {
+			uint neu = 0, voll2 = 0;
+			[loop] for (int i = 0; i < 2 * N; i++) {
+				const int r = i < N ? i : 2 * N - 1 - i;
+				uint v = teil[r];
+				if (r > 0) v |= teil[r - 1]; if (r < N - 1) v |= teil[r + 1];
+				v = (v | (v << 1) | (v >> 1)) & maske[r];
+				[loop] for (int w = 0; w < 5; w++) v = (v | (v << 1) | (v >> 1)) & maske[r];
+				neu |= v ^ teil[r]; teil[r] = v; voll2 |= v & kraft[r];
+			}
+			[branch] if (voll2 != 0u) return 0.0;   // die volle Farbe gehört dazu: Schrift
+			[branch] if (neu == 0u) break;
+		}
+		[loop] for (int y1 = 0; y1 < N; y1++) if (teil[y1] != 0u) { spalten |= teil[y1]; oben = min(oben, y1); unten = y1; }
+		const bool weiter = oben == 0 || unten == N - 1 || (spalten & (1u | (1u << uint(N - 1)))) != 0u;   // geht über das Fenster hinaus
+		[branch] if (spalten == 0u || (st < 2 && !weiter)) return 0.0;
+		[branch] if (st == 2) {
+			const int hoch = unten - oben + 1, breit = int(firstbithigh(spalten)) - int(firstbitlow(spalten)) + 1;
+			// an einer Rahmenecke liegen im Ausschnitt nur zwei halbe Arme: dann zählen Breite und Höhe zusammen, wenn der Gegenstand über den Ausschnitt hinausgeht
+			[branch] if (!(max(hoch, breit) >= KS_OBJ_LANG || (weiter && hoch + breit >= KS_OBJ_SUMME))) return 0.0;
+		}
+	}
+	float best = -9.0; int2 wo = q;
+	[loop] for (int y2 = 0; y2 < 31; y2++) [branch] if (teil[y2] != 0u) {
+		[loop] for (int x2 = 0; x2 < 31; x2++) [branch] if ((teil[y2] >> uint(x2)) & 1u) {
+			const int2 p = clamp(q + int2(x2, y2) - KS_OBJ_R, int2(0, 0), gr);
+			const float t = vz * (grund - helligkeit(quelle.Load(int3(p, 0)).rgb));
+			if (t > best) { best = t; wo = p; }
+		}
+	}
+	return float4(quelle.Load(int3(wo, 0)).rgb, 1.0);
+}
+// Tempo (25.12.2026): Die Tonfarben des 17 x 17-Umkreises in zwei Schritten - psExtZ sucht je Pixel in seiner Zeile (17), psExt in der Spalte der Ergebnisse (17).
+// Gleiche Reihenfolge und gleiche Vergleiche wie die alte Suche über alle 289 Pixel, also dieselben Farben. KS_ZEILEN 0 = alte Suche (Gegenprobe).
+#ifndef KS_ZEILEN
+#define KS_ZEILEN 1
+#endif
+Texture2D zeileA : register(t20);    // dunkelste / hellste Farbe der Zeile, mit Teilpixel-Extremen
+Texture2D zeileB : register(t21);
+Texture2D zeileAm : register(t22);   // dasselbe nur aus den Pixelmitteln
+Texture2D zeileBm : register(t23);
+Texture2D<float2> zeileS : register(t24);   // x: größter Sprung in der Zeile, y: hellstes der 2 x 2 Pixel ab hier (Tintenkern)
+struct ZeilenAus { float4 a : SV_Target0; float4 b : SV_Target1; float4 am : SV_Target2; float4 bm : SV_Target3; float2 s : SV_Target4; };
+ZeilenAus psExtZ(VsAus e) {
+	const int2 q = int2(e.pos.xy) + regO;
+	float3 a = 0, b = 0, am = 0, bm = 0; float la = 9, lb = -9, lam = 9, lbm = -9, sprung = 0, lv = -1.0;
+	[loop] for (int x = -KS_ER; x <= KS_ER; x++) {
+		const int2 qq = clamp(q + int2(x, 0), int2(0, 0), int2(quellGroesse) - 1);
+		const float4 k = klar.Load(int3(regRel(qq), 0));
+		float3 cd = k.rgb, ch = k.rgb; float ld = helligkeit(cd), lh = ld;
+		if (lv >= 0.0) sprung = max(sprung, abs(ld - lv));
+		lv = ld;
+		if (ld < lam) { lam = ld; am = cd; }
+		if (ld > lbm) { lbm = ld; bm = cd; }
+		[branch] if (KS_CTEXT > 0 && k.a > 0.5) {   // siehe psExt
+			const float3 o = quelle.Load(int3(qq, 0)).rgb;
+			const float og = (o.r + o.g + o.b) * (1.0 / 3.0); const float3 ab = abs(k.rgb - lerp(o, float3(og, og, og), k.a));
+			if (max(ab.r, max(ab.g, ab.b)) < 0.02) {
+				const float mn = min(o.r, min(o.g, o.b)), mx = max(o.r, max(o.g, o.b));
+				cd = float3(mn, mn, mn); ld = mn; ch = float3(mx, mx, mx); lh = mx;
+			}
+		}
+		if (ld < la) { la = ld; a = cd; }
+		if (lh > lb) { lb = lh; b = ch; }
+	}
+	const int2 p = clamp(q, int2(0, 0), int2(quellGroesse) - 2);
+	ZeilenAus o1; o1.a = float4(a, 1); o1.b = float4(b, 1); o1.am = float4(am, 1); o1.bm = float4(bm, 1);
+	o1.s = float2(sprung, max(max(helligkeit(klarAt(p)), helligkeit(klarAt(p + int2(1, 0)))), max(helligkeit(klarAt(p + int2(0, 1))), helligkeit(klarAt(p + int2(1, 1))))));
+	return o1;
+}
 ZweiAus psExt(VsAus e) {
 	int2 q = int2(e.pos.xy) + regO;
 	float3 a = klarAt(q), b = a, am = a, bm = a;
-	float la = helligkeit(a), lb = la, lam = la, lbm = la, sprung = 0;
+	float la = helligkeit(a), lb = la, lam = la, lbm = la, sprung = 0, nd = la, nh = la;   // nd/nh: dunkelstes/hellstes der 3 x 3 Pixel um die Stelle
 	// Bei ClearType-Pixeln (Entfärben-Stärke über 0,5) gelten die Extreme der drei Teilpixel (R, G, B): der Mittelwert eines dünnen Strichs
 	// ist nie ganz dunkel (0,2 statt 0), die Tinte wäre sonst zu hell und die Strichbreite aus der Fläche zu groß.
 	// Daneben (Runde 51): Extreme der Pixelmittel (am/bm) und der größte waagrechte Sprung der Pixelmittel - für weich hochgerechneten Text.
+#if KS_ZEILEN
+	[loop] for (int y = -KS_ER; y <= KS_ER; y++) {
+		const int3 zp = int3(regRel(int2(q.x, clamp(q.y + y, 0, int(quellGroesse.y) - 1))), 0);
+		const float3 za = zeileA.Load(zp).rgb, zb = zeileB.Load(zp).rgb, zam = zeileAm.Load(zp).rgb, zbm = zeileBm.Load(zp).rgb;
+		const float ha = helligkeit(za), hb = helligkeit(zb), ham = helligkeit(zam), hbm = helligkeit(zbm);
+		sprung = max(sprung, zeileS.Load(zp).x);
+		if (ham < lam) { lam = ham; am = zam; }
+		if (hbm > lbm) { lbm = hbm; bm = zbm; }
+		if (ha < la) { la = ha; a = za; }
+		if (hb > lb) { lb = hb; b = zb; }
+		[branch] if (abs(y) <= 1) {
+			const float n0 = helligkeit(klarAt(clamp(q + int2(-1, y), int2(0, 0), int2(quellGroesse) - 1))), n1 = helligkeit(klarAt(clamp(q + int2(0, y), int2(0, 0), int2(quellGroesse) - 1))), n2 = helligkeit(klarAt(clamp(q + int2(1, y), int2(0, 0), int2(quellGroesse) - 1)));
+			nd = min(nd, min(n0, min(n1, n2))); nh = max(nh, max(n0, max(n1, n2)));
+		}
+	}
+#else
 	[loop] for (int y = -KS_ER; y <= KS_ER; y++) {
 		float lv = -1.0;
 		[loop] for (int x = -KS_ER; x <= KS_ER; x++) {
@@ -2486,6 +2633,7 @@ ZweiAus psExt(VsAus e) {
 			float3 cd = k.rgb, ch = k.rgb; float ld = helligkeit(cd), lh = ld;
 			if (lv >= 0.0) sprung = max(sprung, abs(ld - lv));
 			lv = ld;
+			if (abs(x) <= 1 && abs(y) <= 1) { nd = min(nd, ld); nh = max(nh, ld); }
 			if (ld < lam) { lam = ld; am = cd; }
 			if (ld > lbm) { lbm = ld; bm = cd; }
 			[branch] if (KS_CTEXT > 0 && k.a > 0.5) {
@@ -2501,6 +2649,7 @@ ZweiAus psExt(VsAus e) {
 			if (lh > lb) { lb = lh; b = ch; }
 		}
 	}
+#endif
 	[branch] if (KS_WEICH > 0 && ksTon.w < 1.5) {   // ksTon.w >= 2: altes Verhalten (Gegenproben des Selbsttests) - auch hier unverändert
 		float scharf = smoothstep(KS_WS0, KS_WS1, sprung / max(lbm - lam, 1e-4));
 		// 11.12.2026 (Befund Rand-Treppen): eine gerade, geglättete Knopfkante (Teilpixel 212 | 141 141 | 198) hat nur "weiche" Sprünge und bekam die
@@ -2511,8 +2660,12 @@ ZweiAus psExt(VsAus e) {
 			[loop] for (int ky = -KS_WEICH_KR; ky < KS_WEICH_KR; ky++)
 				[loop] for (int kx = -KS_WEICH_KR; kx < KS_WEICH_KR; kx++) {
 					const int2 p = clamp(q + int2(kx, ky), int2(0, 0), int2(quellGroesse) - 2);
+#if KS_ZEILEN
+					kern += zeileS.Load(int3(regRel(p), 0)).y <= lam + KS_TON_TOL ? 1 : 0;
+#else
 					const float l00 = helligkeit(klarAt(p)), l10 = helligkeit(klarAt(p + int2(1, 0))), l01 = helligkeit(klarAt(p + int2(0, 1))), l11 = helligkeit(klarAt(p + int2(1, 1)));
 					kern += max(max(l00, l10), max(l01, l11)) <= lam + KS_TON_TOL ? 1 : 0;
+#endif
 				}
 			if (kern >= KS_WEICH_KERN) scharf = 1.0;
 		}
@@ -2522,6 +2675,12 @@ ZweiAus psExt(VsAus e) {
 	// blinkende Schreibmarke (1 Pixel breit, voll schwarz, 2 Pixel unter dem Rand): bei sichtbarer Marke wurde der Rand auf 17 Quellpixeln Breite schwarz und dünn
 	// gezeichnet, bei unsichtbarer grau und breit. (Die Kachel-Rechnung war unschuldig: Rechteck = ganze Kachel = direkt, gemessen.) Jetzt gilt für eine solche Linie
 	// und ihre beiden Nachbarzeilen/-spalten nur der Querschnitt (3 Pixel) als Tonfarben - die Linie hat ihren Ton in sich, nicht in einem Gegenstand daneben.
+	[branch] if (KS_OBJ > 0 && ksTon.w < 1.5 && fmod(ksTon.w, 0.25) < 0.03125) {   // ksTon.w + 0,0625 (FREIELUPE_VOR_14DEZ): auch ohne diese Regel, sonst fängt sie die Fehler der Gegenproben ab
+		const float ha = helligkeit(a), hb = helligkeit(b);
+		const float4 du = ksGegenstand(q, 1.0, hb, ha, nd);
+		[branch] if (du.a > 0.5) a = du.rgb;
+		else { const float4 he = ksGegenstand(q, -1.0, ha, hb, nh); if (he.a > 0.5) b = he.rgb; }
+	}
 	[branch] if (KS_LAUF > 0 && fmod(ksTon.w, 0.25) < 0.03125) {
 		// ksTon.w + 0,0625: Gegenprobe ohne diese Regel (FREIELUPE_VOR_14DEZ)
 		[loop] for (int ax = 0; ax < 2; ax++) {
@@ -2690,22 +2849,28 @@ float4 modellBerechnen(VsAus e) {
 	if (dd < 0.0025) return float4(0, 0, 1.0, 0);
 	// Richtung der Kante: Hauptachse der Lage der Kantenpixel (Gradientenstärke als Gewicht, Gaußfenster Radius 3).
 	// Die Lage ist treuer als die Richtung des Gradienten: der Gradient von Treppenstufen ist zur Diagonalen verzerrt (30 Grad -> ~47 Grad).
-	float sv[KS_TW][KS_TW];
-	[loop] for (int y = 0; y < KS_TW; y++)
-		[loop] for (int x = 0; x < KS_TW; x++) sv[y][x] = saturate(dot(klarAt(q + int2(x - KS_TR, y - KS_TR)) - A, d) * inv);
+	// Tempo (25.12.2026): statt einer Tabelle aus 13 x 13 Werten nur die drei Zeilen, die gerade gebraucht werden, und ausgerollte Spalten (gleiche Rechnung)
+	float z0[KS_TW], z1[KS_TW], z2[KS_TW];
+	[unroll] for (int x = 0; x < KS_TW; x++) {
+		z0[x] = saturate(dot(klarAt(q + int2(x - KS_TR, -KS_TR)) - A, d) * inv);
+		z1[x] = saturate(dot(klarAt(q + int2(x - KS_TR, 1 - KS_TR)) - A, d) * inv);
+	}
 	// Zwei Wege: (1) groß: Hauptachse der Lage der Kantenpixel (Gaußfenster Radius 3) - richtig für lange einzelne Kanten, (2) klein:
 	// Strukturtensor der Gradienten (Fenster Radius 2) - richtig bei dichter Schrift (zwei parallele Striche sehen für (1) wie ein
 	// querliegender Streifen aus). Ist die Kante im großen Fenster gleichmäßig (ein Strich ohne Nachbarn), zählt (1), sonst (2).
 	float wsum = 0, mx = 0, my = 0, sxx = 0, syy = 0, sxy = 0, jxx = 0, jyy = 0, jxy = 0;
 	[loop] for (int y2 = 1; y2 < KS_TW - 1; y2++) {
-		[loop] for (int x2 = 1; x2 < KS_TW - 1; x2++) {
-			float gx = 0.5 * (sv[y2][x2 + 1] - sv[y2][x2 - 1]), gy = 0.5 * (sv[y2 + 1][x2] - sv[y2 - 1][x2]);
-			float fx = float(x2 - KS_TR), fy = float(y2 - KS_TR), r2 = fx * fx + fy * fy;
-			float w = exp(-0.5 * r2 / (KS_SIGMAT * KS_SIGMAT)) * sqrt(gx * gx + gy * gy);
+		[unroll] for (int x3 = 0; x3 < KS_TW; x3++) z2[x3] = saturate(dot(klarAt(q + int2(x3 - KS_TR, y2 + 1 - KS_TR)) - A, d) * inv);
+		const float fy = float(y2 - KS_TR), wy = exp(-0.5 * fy * fy / (KS_SIGMAT * KS_SIGMAT)), wky = exp(-0.5 * fy * fy / (KS_SIGMAK * KS_SIGMAK));
+		[unroll] for (int x2 = 1; x2 < KS_TW - 1; x2++) {
+			const float gx = 0.5 * (z1[x2 + 1] - z1[x2 - 1]), gy = 0.5 * (z2[x2] - z0[x2]);
+			const float fx = float(x2 - KS_TR);
+			const float w = wy * exp(-0.5 * fx * fx / (KS_SIGMAT * KS_SIGMAT)) * sqrt(gx * gx + gy * gy);
 			wsum += w; mx += w * fx; my += w * fy; sxx += w * fx * fx; syy += w * fy * fy; sxy += w * fx * fy;
-			float wk = exp(-0.5 * r2 / (KS_SIGMAK * KS_SIGMAK));
+			const float wk = wky * exp(-0.5 * fx * fx / (KS_SIGMAK * KS_SIGMAK));
 			jxx += wk * gx * gx; jyy += wk * gy * gy; jxy += wk * gx * gy;
 		}
+		[unroll] for (int x4 = 0; x4 < KS_TW; x4++) { z0[x4] = z1[x4]; z1[x4] = z2[x4]; }
 	}
 	if (wsum < KS_E0) return flach;
 	float iw = 1.0 / wsum;
@@ -2737,7 +2902,7 @@ float4 modellBerechnen(VsAus e) {
 	float prof[KS_NP], pc[KS_NP], summe[KS_NP];
 	float2 mitte = float2(q - regO) + 0.5;   // in Pixeln des Gebiets (für die Texturen)
 	float2 rq = 1.0 / float2(regG);
-	[loop] for (int j = 0; j < KS_NP; j++) {
+	[unroll] for (int j = 0; j < KS_NP; j++) {
 		float u = KS_UMIN + 0.5 * float(j);
 		pc[j] = saturate(dot(klar.SampleLevel(weich, (mitte + n * u) * rq, 0).rgb - A, d) * inv);
 		summe[j] = pc[j];
@@ -2749,13 +2914,13 @@ float4 modellBerechnen(VsAus e) {
 		float wg = exp(-2.0 * k * k / (K * K)) * saturate((K - abs(k)) * 2.0 + 1.0);
 		if (wg > 0.0) {
 			float tk[KS_NP]; float d2 = 0;
-			[loop] for (int j6 = 0; j6 < KS_NP; j6++) {
+			[unroll] for (int j6 = 0; j6 < KS_NP; j6++) {
 				float u = KS_UMIN + 0.5 * float(j6);
 				tk[j6] = saturate(dot(klar.SampleLevel(weich, (mitte + tg * k + n * u) * rq, 0).rgb - A, d) * inv);
 				d2 += (tk[j6] - pc[j6]) * (tk[j6] - pc[j6]);
 			}
 			float w = wg * exp(-d2 / KS_BIL);
-			[loop] for (int j7 = 0; j7 < KS_NP; j7++) summe[j7] += w * tk[j7];
+			[unroll] for (int j7 = 0; j7 < KS_NP; j7++) summe[j7] += w * tk[j7];
 			ws += w;
 		}
 	}
@@ -2789,9 +2954,22 @@ float4 modellBerechnen(VsAus e) {
 	return stufeModell(uL, !sc, n);
 }
 
+// Tempo (25.12.2026): Ab KS_SRZ-fach liest die Endstufe das Kantenstück nur, wo die Quelle ungeglättet ist (masse.g > 0 an einer der vier Ecken der Zelle, bei rechten Winkeln
+// ein Pixel weiter: zusammen 5 x 5 Pixel). Bei geglätteter Schrift - fast allem Text - wurde es umsonst gerechnet. KS_MODELL_IMMER 1 = überall rechnen (Gegenprobe).
+#ifndef KS_MODELL_IMMER
+#define KS_MODELL_IMMER 0
+#endif
+bool modellNoetig(int2 r) {
+	[branch] if (KS_MODELL_IMMER > 0 || zoom < KS_SRZ) return true;
+	const float2 m = float2(r) + 0.5, g = 1.0 / float2(regG); float s = 0;
+	[loop] for (int y = 0; y < 3; y++)
+		[loop] for (int x = 0; x < 3; x++) s += masse.SampleLevel(weich, (m + float2(x < 2 ? x * 2.0 - 1.5 : 2.0, y < 2 ? y * 2.0 - 1.5 : 2.0)) * g, 0).g;
+	return s > 0.0005;
+}
 struct ModellAus { float4 m : SV_Target0; float4 g : SV_Target1; };
 ModellAus psModell(VsAus e) {
-	ModellAus o; o.m = modellBerechnen(e);
+	ModellAus o; o.m = float4(0, 0, 1.0, 0);
+	[branch] if (modellNoetig(int2(e.pos.xy))) o.m = modellBerechnen(e);
 	// g.x: Geradheit der Kante; g.y: 1, wenn die 2x2-Zelle mit diesem Pixel links oben ein rechter Winkel achsparalleler Kanten ist (siehe eckeSuche)
 	int2 q = int2(e.pos.xy) + regO;
 	float3 t[16];
@@ -2801,8 +2979,13 @@ ModellAus psModell(VsAus e) {
 	float ex, ey; bool eb;
 	// g.z: Anteil glatter Pixel (siehe psMasse) im 9x9-Umkreis; Fotos mit Rauschen haben fast keine (unter ~10 %), Text und Oberfläche viele
 	float glatt = 0, ctn = 0;
-	[loop] for (int fy = -4; fy <= 4; fy++)
-		[loop] for (int fx = -4; fx <= 4; fx++) { float4 mm = masse.Load(int3(regRel(q + int2(fx, fy)), 0)); glatt += mm.b; ctn += mm.a; }
+	// Tempo (25.12.2026): 25 bilineare Proben genau zwischen zwei bzw. vier Pixeln statt 81 einzelner
+	const float2 fm = float2(q - regO) + 0.5, fg = 1.0 / float2(regG);
+	[loop] for (int fy = 0; fy < 5; fy++)
+		[loop] for (int fx = 0; fx < 5; fx++) {
+			const float2 fo = float2(fx < 4 ? fx * 2.0 - 3.5 : 4.0, fy < 4 ? fy * 2.0 - 3.5 : 4.0);
+			const float2 mm = masse.SampleLevel(weich, (fm + fo) * fg, 0).ba * ((fx < 4 ? 2.0 : 1.0) * (fy < 4 ? 2.0 : 1.0)); glatt += mm.x; ctn += mm.y;
+		}
 	float eckeZelle = dot(B - A, B - A) > 0.0025 && eckeSuche(t, A, B - A, ex, ey, eb) ? 1.0 : 0.0;
 	// Neubau 28.11. (Laptop, 100 % Skalierung): die Ecke gilt nur, wenn BEIDE Kanten von der Spitze aus noch KS_ECKE_LANG Pixel gerade weiterlaufen
 	// (Rahmen, Kästen, Balken). Strichenden und Bögen von Schrift (2 Pixel breit) waren sonst eckig mit hellen Punkten an den Spitzen (s, c, l, F).
@@ -3035,14 +3218,27 @@ float4 psSrT(VsAus e) : SV_Target {
 	return float4(t, wb, du.x, wb > 0.001 ? eb : du.y);   // r: Deckung t, g: Gewicht "zweitönige Schrift", b: dünner Strich / schmale Lücke, a: echte Ecke der 1-Bit-Schrift (Runde 16); geglättete Schrift (g = 0): Verschiebung der Mitte beim Schieben
 }
 
-float4 psSrInit(VsAus e) : SV_Target {
+// Tempo (25.12.2026): Wo ein Kästchen aus 4 x 4 Quellpixeln samt 4 Pixeln Rand einfarbig ist, gibt es nichts nachzurechnen - die 13 Durchgänge lassen es aus (Tiefentest).
+Texture2D<float> srRuhe : register(t25);
+float4 psSrRuhe(VsAus e) : SV_Target {   // je Kästchen: 1 = hier ist etwas, 0 = einfarbig
+	const int2 r0 = int2(e.pos.xy) * 4 - 4; const float4 c = klar.Load(int3(clamp(r0 + 4, int2(0, 0), regG - 1), 0));
+	[loop] for (int y = 0; y < 12; y++)
+		[loop] for (int x = 0; x < 12; x++) { const float4 d = abs(klar.Load(int3(clamp(r0 + int2(x, y), int2(0, 0), regG - 1), 0)) - c); [branch] if (max(max(d.r, d.g), max(d.b, d.a)) > 0.001) return 1.0; }
+	return 0.0;
+}
+void psSrMaske(VsAus e) {   // schreibt nur die Tiefe; srRuhe-Kästchen: srPar.x Bildpunkte breit
+	if (srRuhe.Load(int3(int2(e.pos.xy) / int(srPar.x + 0.5), 0)) < 0.5) discard;
+}
+
+struct InitAus { float4 a : SV_Target0; float4 b : SV_Target1; };   // in beide Raster: ausgelassene Stellen werden aus beiden gelesen
+InitAus psSrInit(VsAus e) {
 	float2 u = e.pos.xy / KS_S - 0.5;   // Mitte des Teilpixels in Pixeln des Gebiets, Pixelmitten bei ganzen Zahlen
 	int2 i0 = int2(floor(u)); float2 f = u - float2(i0);
 	float wx[4], wy[4]; crWeights(f.x, wx); crWeights(f.y, wy);
 	float v = 0;
 	[unroll] for (int j = 0; j < 4; j++)
 		[unroll] for (int i = 0; i < 4; i++) v += srT.Load(int3(clamp(i0 + int2(i - 1, j - 1), int2(0, 0), regG - 1), 0)).r * wx[i] * wy[j];
-	return float4(saturate(v), 0, 0, 1);
+	InitAus ia; ia.a = ia.b = float4(saturate(v), 0, 0, 1); return ia;
 }
 
 // Teilpixel (23.12.2026): ClearType-Schrift trägt waagrecht die dreifache Auflösung - R, G und B sind die Tintenanteile dreier Drittel des Pixels, von Windows mit
@@ -5871,11 +6067,13 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 		}
 
 		// Nur zur Fehlersuche: FREIELUPE_NUR_SCHRIFT=1 rechnet nur die Schrift-Kennzahlen (schnell, für Reihen von Versuchen)
-		if (GetEnvironmentVariableW(L"FREIELUPE_NUR_SCHRIFT", nullptr, 0) > 0) {
+		// FREIELUPE_NUR_TEXTNEU=1 ebenso nur die Prüfungen der neu gezeichneten Schrift
+		const bool nurTextNeu = GetEnvironmentVariableW(L"FREIELUPE_NUR_TEXTNEU", nullptr, 0) > 0;
+		if (nurTextNeu || GetEnvironmentVariableW(L"FREIELUPE_NUR_SCHRIFT", nullptr, 0) > 0) {
 			int fehl = 0, anz = 0;
 			auto pr = [&](bool ok, const std::string& was) { anz++; if (!ok) fehl++; zeile((ok ? "OK     " : "FEHLER ") + was); };
 			abbauen();
-			schriftMasse(ordner, pr, zeile);
+			if (nurTextNeu) textNeuPruefung(ordner, pr, zeile); else schriftMasse(ordner, pr, zeile);
 			abbauen();
 			zeile(std::to_string(anz - fehl) + " von " + std::to_string(anz) + " Prüfungen bestanden.");
 			HANDLE d = CreateFileW((ordner + L"\\selbsttest.txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -7655,6 +7853,39 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 				pruefe(summe / nn < 60, "Kantenscharf: ein 2 Pixel breiter Strich (27 | 42) bleibt bei Zoom 8 schwarz (Mittel " + std::to_string(summe / nn) + ")");
 			}
 
+			// --- 24.12.2026 (Foto Johannes): grauer Rahmen mit runden Ecken neben einem kleinen schwarzen Zeichen zerfiel in schwarze Striche (KS_OBJ). Der Rahmen muss mit und ohne
+			//     Zeichen gleich gezeichnet werden: Dicke 1 / 1,5 / 2 / 3 Pixel, hell und dunkel, Zeichen 3 und 5 Pixel innen daneben, Zoom 8. Verglichen wird alles außer dem Zeichen selbst (+ 1 Pixel). ---
+			{
+				long long ueber = 0, rahmenPunkte = 0;
+				for (int dunkel = 0; dunkel < 2; dunkel++) for (float dick : { 1.0f, 1.5f, 2.0f, 3.0f }) for (int abst : { 3, 5 }) {
+					std::vector<uint32_t> ohne(size_t(B) * H, dunkel ? 0xFF000000 : 0xFFFFFFFF);
+					const float rad = dick < 2 ? 6.0f : 8.0f + (dick > 2 ? 2.0f : 0.0f);
+					for (int y = 4; y < 38; y++) for (int x = 4; x < 48; x++) {
+						int treffer = 0;
+						for (int sy = 0; sy < 8; sy++) for (int sx = 0; sx < 8; sx++) {
+							const float px = x + (sx + 0.5f) / 8, py = y + (sy + 0.5f) / 8;
+							const float dx = std::max(std::fabs(px - 26.0f) - (20.0f - rad), 0.0f), dy = std::max(std::fabs(py - 21.0f) - (15.0f - rad), 0.0f);
+							const float d = std::sqrt(dx * dx + dy * dy) - rad;   // < 0 innen
+							if (d <= 0 && d > -dick) treffer++;
+						}
+						const int v = 255 - 115 * treffer / 64, w = dunkel ? 255 - v : v;
+						ohne[size_t(y) * B + x] = 0xFF000000u | uint32_t(w * 0x010101);
+					}
+					auto mit = ohne;
+					const int zx = 46 - int(dick + 0.99f) - abst - 4, zy = 36 - int(dick + 0.99f) - abst - 4;
+					for (int i = 0; i < 5; i++) for (int x = zx - 4 + i; x <= zx + 4 - i; x++) mit[size_t(zy - 4 + i) * B + x] = dunkel ? 0xFFFFFFFF : 0xFF000000;
+					neueQuelle(ohne); const auto a = lauf(0, 0, 8, 0, 3, 0, keineMaus, nullptr);
+					neueQuelle(mit); const auto b = lauf(0, 0, 8, 0, 3, 0, keineMaus, nullptr);
+					for (int y = 0; y < std::min(H, 38 * 8); y++) for (int x = 0; x < std::min(B, 48 * 8); x++) {
+						if (x >= (zx - 5) * 8 && x < (zx + 6) * 8 && y >= (zy - 5) * 8 && y < (zy + 2) * 8) continue;
+						const int ka = kanal(a[size_t(y) * B + x], 1), kb = kanal(b[size_t(y) * B + x], 1);
+						if (abs(ka - (dunkel ? 0 : 255)) > 40) rahmenPunkte++;
+						if (abs(ka - kb) > 24) ueber++;
+					}
+				}
+				pruefe(rahmenPunkte > 100000 && ueber * 500 < rahmenPunkte, "Kantenscharf: grauer Rahmen neben einem schwarzen (weißen) Zeichen bleibt, wie er ohne Zeichen ist (" + std::to_string(ueber) + " von " + std::to_string(rahmenPunkte) + " Rahmenpunkten anders)");
+			}
+
 			// --- 11.12.2026 (Befund Rand-Treppen, NVZoom-Bedienfenster bei kantenscharf): Knopf mit runden Ecken, 2,9 Pixel breiter grauer (141) Rand auf Weiß,
 			//     senkrechte Kante auf Teilpixel-Lage (Spalten 212 | 141 141 | 198 wie in der Aufnahme). Die gerade Kante muss gleich hell bleiben, ob nahe an der
 			//     Rundung oder weit weg - vorher war sie weit weg heller (weiche Tonfarben) als nahe der Rundung (Stufe von ~13). ---
@@ -8005,7 +8236,7 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 					pruefe(aNeu >= 0.85, "Smart: Text mit weichem Schatten wird wie normal invertiert, kein Foto-Rechteck (" + txt(aNeu * 100) + " % gleich)");
 					pruefe(aAlt < 0.9, "Gegenprobe Smart: ohne Schatten-Regel bleibt ein Teil der Zeilen als Foto stehen (nur " + txt(aAlt * 100) + " % gleich invertiert)");
 				}
-				{ // Flickenteppich (18.12.2026, Rückmeldung): dunkellila Grund mit weichem Rauschen (kein Foto, kein flacher Grund) mit großer weißer Schrift und eine
+				{ // Flickenteppich (18.12.2026, Rückmeldung Heike): dunkellila Grund mit weichem Rauschen (kein Foto, kein flacher Grund) mit großer weißer Schrift und eine
 				  // einfarbige blaue Kachel. Entschieden wird je Bereich als Ganzes: alles wird wie normal invertiert. Gegenprobe mTestRegionAlt: der ganze Grund gilt als Foto-Rechteck.
 					auto hsh = [](int ix, int iy) { return float((uint32_t(ix) * 73856093u ^ uint32_t(iy) * 19349663u) & 255u) / 255.0f; };
 					std::vector<uint32_t> szH(size_t(B) * H);
@@ -10904,10 +11135,13 @@ private:
 	// Kantenscharf: Vorstufen-Texturen (klar = entfärbte Quelle, Tonfarben, Zweiton-Gewicht, Kantenmodell), je einmal pro neuem Bildschirmbild
 	static constexpr int KLAR_N = 6;
 	ID3D11Texture2D* mKlarTex[KLAR_N] = {}; ID3D11ShaderResourceView* mKlarSicht[KLAR_N] = {}; ID3D11RenderTargetView* mKlarZiel[KLAR_N] = {}; // 0 klar (8 Bit), 1 Zweiton-Gewicht (2 x 8 Bit), 2 Kantenmodell (4 x 16 Bit), 3/4 Tonfarben A/B (8 Bit)
-	ID3D11PixelShader* mPsKlar = nullptr; ID3D11PixelShader* mPsMasse = nullptr; ID3D11PixelShader* mPsExt = nullptr; ID3D11PixelShader* mPsModell = nullptr;
+	ID3D11PixelShader* mPsKlar = nullptr; ID3D11PixelShader* mPsExtZ = nullptr; ID3D11PixelShader* mPsSrRuhe = nullptr; ID3D11PixelShader* mPsSrMaske = nullptr; ID3D11PixelShader* mPsMasse = nullptr; ID3D11PixelShader* mPsExt = nullptr; ID3D11PixelShader* mPsModell = nullptr;
 	// Teilpixel-Raster (Super-Auflösung, nur ab Zoom 2): Deckung je Quellpixel (T), Fehler (E), Raster (G, zwei im Wechsel) - alles nur im Gebiet
 	static constexpr int SR_S = 3;          // Teilpixel je Quellpixel und Richtung (KS_S im Shader)
 	static constexpr int SR_DURCHGAENGE = 10;  // Durchgänge der Rückrechnung für Graustufen-Schrift (bis 0.2.3: 5; Dirigent A3a: 10, Ecken eckiger, Prüfstand)
+	// Hilfstexturen der Vorstufen (25.12.2026): 0-4 Zeilen-Ergebnisse der Tonfarben, 5 Kästchen "hier ist etwas"; Tiefe: 0 Quellpixel, 1 Raster
+	ID3D11Texture2D* mHiTex[6] = {}; ID3D11ShaderResourceView* mHiSicht[6] = {}; ID3D11RenderTargetView* mHiZiel[6] = {};
+	ID3D11Texture2D* mTiTex[2] = {}; ID3D11DepthStencilView* mTiZiel[2] = {}; ID3D11DepthStencilState* mTsMaske = nullptr; ID3D11DepthStencilState* mTsGleich = nullptr;
 	ID3D11Texture2D* mSrTex[4] = {}; ID3D11ShaderResourceView* mSrSicht[4] = {}; ID3D11RenderTargetView* mSrZiel[4] = {};   // 0 T, 1 E, 2 G, 3 G'
 	ID3D11PixelShader* mPsSrT = nullptr; ID3D11PixelShader* mPsSrInit = nullptr; ID3D11PixelShader* mPsSrFehler = nullptr; ID3D11PixelShader* mPsSrUpdate = nullptr; ID3D11PixelShader* mPsSrGlaetten = nullptr;
 	float mKsZoom = 1;
@@ -11894,7 +12128,7 @@ private:
 	// Shader-IDs (Reihenfolge ohne Bedeutung)
 	enum ShaderId { S_VS_VOLL, S_VS_ZEIGER, S_PS_ZEIGER, S_VS_RAHMEN, S_PS_RAHMEN, S_PS_LUPE_MINI, S_PS_LUPE_SCHLANK, S_PS_LUPE, S_PS_KLAR, S_PS_EXT, S_PS_MASSE, S_PS_MODELL,
 		S_SR_T, S_SR_INIT, S_SR_FEHLER, S_SR_UPDATE, S_SR_GLAETTEN, S_PS_MARKE, S_PS_FINDER, S_PS_FOTO, S_PS_RAHMENB, S_PS_FOTO2, S_PS_ZLOK, S_PS_WORT, S_PS_EINF,
-		S_PS_VERGLEICH, S_PS_DREHEN, S_PS_SPEZ = 64 };   // S_PS_SPEZ + spezCode (0..31): feste Fassungen von psLupe (Neubau Kern, siehe spezCode)
+		S_PS_VERGLEICH, S_PS_DREHEN, S_PS_EXTZ, S_SR_RUHE, S_SR_MASKE, S_PS_SPEZ = 64 };   // S_PS_SPEZ + spezCode (0..31): feste Fassungen von psLupe (Neubau Kern, siehe spezCode)
 	std::shared_ptr<ShaderLauf> mHg;      // Übersetzungen, die im Hintergrund noch laufen (schwere Shader); nullptr = alles da
 	std::vector<char> mHgAbgeholt; int mHgGesehen = 0;
 	ID3D11PixelShader* mPsSpez[32] = {};  // Neubau Kern: feste Fassungen von psLupe je spezCode (nullptr = noch nicht da: Über-Shader mPsLupe)
@@ -11920,6 +12154,7 @@ private:
 		case S_PS_LUPE_MINI: if (mLupeStufe < 1) { ps(mPsLupe); mLupeStufe = 1; } else o->Release(); break;
 		case S_PS_LUPE_SCHLANK: if (mLupeStufe < 2) { ps(mPsLupe); mLupeStufe = 2; } else o->Release(); break;
 		case S_PS_LUPE: ps(mPsLupe); mLupeStufe = 3; break;
+		case S_PS_EXTZ: ps(mPsExtZ); break; case S_SR_RUHE: ps(mPsSrRuhe); break; case S_SR_MASKE: ps(mPsSrMaske); break;
 		case S_PS_KLAR: ps(mPsKlar); break;       case S_PS_EXT: ps(mPsExt); break;         case S_PS_MASSE: ps(mPsMasse); break;     case S_PS_MODELL: ps(mPsModell); break;
 		case S_SR_T: ps(mPsSrT); break;           case S_SR_INIT: ps(mPsSrInit); break;     case S_SR_FEHLER: ps(mPsSrFehler); break;
 		case S_SR_UPDATE: ps(mPsSrUpdate); break; case S_SR_GLAETTEN: ps(mPsSrGlaetten); break;
@@ -11942,7 +12177,7 @@ private:
 	}
 
 	void ksBereitPruefen() {
-		mKsBereit = (mLupeStufe == 3 || mPsSpez[3]) && mPsKlar && mPsExt && mPsMasse && mPsModell && mPsSrT && mPsSrInit && mPsSrFehler && mPsSrUpdate && mPsSrGlaetten;
+		mKsBereit = (mLupeStufe == 3 || mPsSpez[3]) && mPsKlar && mPsExtZ && mPsSrRuhe && mPsSrMaske && mPsExt && mPsMasse && mPsModell && mPsSrT && mPsSrInit && mPsSrFehler && mPsSrUpdate && mPsSrGlaetten;
 	}
 
 	// Holt die fertig gewordenen Übersetzungen ab (die Objekte sind schon im Übersetzungsfaden angelegt, hier wird nur getauscht).
@@ -12020,7 +12255,7 @@ public:
 		for (int c : { spezCode(2, 0, 0), spezCode(2, 0, 1), spezCode(1, 0, 0), spezCode(1, 0, 1), spezCode(0, 0, 0), spezCode(0, 0, 1), spezCode(2, 3, 0), spezCode(2, 4, 0), spezCode(3, 0, 0), spezCode(2, 4, 1) })
 			dazu(S_PS_SPEZ + c, "psLupe", "ps_5_0", 16 + c);
 		if (schnell) { dazu(S_PS_LUPE_SCHLANK, "psLupe", "ps_5_0", 1); dazu(S_PS_LUPE, "psLupe", "ps_5_0"); }
-		dazu(S_PS_MODELL, "psModell", "ps_5_0"); dazu(S_PS_MASSE, "psMasse", "ps_5_0"); dazu(S_PS_EXT, "psExt", "ps_5_0"); dazu(S_PS_KLAR, "psKlar", "ps_5_0");
+		dazu(S_PS_MODELL, "psModell", "ps_5_0"); dazu(S_PS_MASSE, "psMasse", "ps_5_0"); dazu(S_PS_EXT, "psExt", "ps_5_0"); dazu(S_PS_EXTZ, "psExtZ", "ps_5_0"); dazu(S_SR_RUHE, "psSrRuhe", "ps_5_0"); dazu(S_SR_MASKE, "psSrMaske", "ps_5_0"); dazu(S_PS_KLAR, "psKlar", "ps_5_0");
 		dazu(S_SR_T, "psSrT", "ps_5_0"); dazu(S_SR_INIT, "psSrInit", "ps_5_0"); dazu(S_SR_FEHLER, "psSrFehler", "ps_5_0");
 		dazu(S_SR_UPDATE, "psSrUpdate", "ps_5_0"); dazu(S_SR_GLAETTEN, "psSrGlaetten", "ps_5_0"); dazu(S_PS_FOTO, "psFoto", "ps_5_0"); dazu(S_PS_FOTO2, "psFotoNach", "ps_5_0");
 		if (GetEnvironmentVariableW(L"FREIELUPE_NUR_KS", nullptr, 0) > 0)   // Messreihen an kantenscharf (--lupe-datei ... 3): nur diese eine Fassung übersetzen statt aller
@@ -12353,7 +12588,7 @@ private:
 		return true;
 	}
 	void gpuAbfragenFreigeben() { for (int i = 0; i < 4; i++) { freigeben(mQD[i]); freigeben(mQ0[i]); freigeben(mQ1[i]); freigeben(mQK0[i]); freigeben(mQKM[i]); freigeben(mQK1[i]); mQKAnzahl[i] = 0; mQBelegt[i] = false; } }
-	// 22.12.2026: Intel (Laptop, ThinkPad) liefert zu "disjoint"-Bildern keine Frequenz (0) - gpuMs blieb -1 und das Zeitbudget der Kacheln rechnete mit festen
+	// 22.12.2026: Intel (Laptop, Heikes ThinkPad) liefert zu "disjoint"-Bildern keine Frequenz (0) - gpuMs blieb -1 und das Zeitbudget der Kacheln rechnete mit festen
 	// Schätzwerten statt mit Messungen. Ersatz: die zuletzt gemeldete Frequenz, sonst aus zwei Zeitstempeln mit mindestens 1 s Abstand gegen die Uhr des Prozessors.
 	double mGtFrequenz = 0, mGtBasisMs = 0, mQEndeMs[4] = {}; UINT64 mGtBasis = 0; bool mGtGemeldet = false;
 	void grafiktakt(int k, D3D11_QUERY_DATA_TIMESTAMP_DISJOINT& dj) {
@@ -12558,7 +12793,7 @@ private:
 			srFreigeben();
 			klarUngueltig();
 		}
-		if (z < 2.0f && mSrTex[0]) { srFreigeben(); }
+		if (z < 2.0f && mSrTex[0]) { srFreigeben(); klarUngueltig(); }   // das Kantenmodell fehlt dort, wo es erst unter 2-fach gelesen wird (modellNoetig): neu rechnen
 		const int vx0 = std::max(0, int(std::floor(ox)) - KS_RAND), vy0 = std::max(0, int(std::floor(oy)) - KS_RAND);
 		const int vx1 = std::min(mBreite, int(std::ceil(ox + sichtB)) + KS_RAND), vy1 = std::min(mHoehe, int(std::ceil(oy + sichtH)) + KS_RAND);
 		const bool deckt = mKlarTex[0] && mRegX <= vx0 && mRegY <= vy0 && mRegX + mKlarB >= vx1 && mRegY + mKlarH >= vy1;
@@ -12629,6 +12864,86 @@ private:
 		return true;
 	}
 
+	// Nur zur Messung: FREIELUPE_KS_STUFEN=n zeichnet jeden Vorstufen-Durchgang n-mal und wartet auf die Grafikkarte; die Zeit je Durchgang steht in der Ausgabe.
+	void stufeZeichnen(const char* name, int s) {
+		static const int n = [] { wchar_t b[16]; const DWORD k = GetEnvironmentVariableW(L"FREIELUPE_KS_STUFEN", b, 16); return k > 0 && k < 16 ? std::max(0, _wtoi(b)) : 0; }();
+		if (n <= 0) { zeichneGeschert(s); return; }
+		auto warten = [&] {
+			ID3D11Query* q = nullptr; D3D11_QUERY_DESC d{ D3D11_QUERY_EVENT, 0 }; if (FAILED(mGeraet->CreateQuery(&d, &q))) return;
+			mKontext->End(q); BOOL fertig = FALSE; while (mKontext->GetData(q, &fertig, sizeof fertig, 0) == S_FALSE) SwitchToThread(); q->Release(); };
+		zeichneGeschert(s); warten();
+		const double t0 = zeitMs(); for (int i = 0; i < n; i++) zeichneGeschert(s); warten();
+		printf("STUFE;%s;%d;%d;%.3f\n", name, mKlarB, mKlarH, (zeitMs() - t0) / n);
+	}
+
+	bool hilfsZiel(int i, int b, int h, DXGI_FORMAT f) {
+		if (mHiZiel[i]) return true;
+		D3D11_TEXTURE2D_DESC td{}; td.Width = UINT(b); td.Height = UINT(h); td.MipLevels = 1; td.ArraySize = 1; td.SampleDesc.Count = 1; td.Format = f; td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+		if (SUCCEEDED(mGeraet->CreateTexture2D(&td, nullptr, &mHiTex[i])) && SUCCEEDED(mGeraet->CreateShaderResourceView(mHiTex[i], nullptr, &mHiSicht[i])) && SUCCEEDED(mGeraet->CreateRenderTargetView(mHiTex[i], nullptr, &mHiZiel[i]))) return true;
+		freigeben(mHiZiel[i]); freigeben(mHiSicht[i]); freigeben(mHiTex[i]); return false;
+	}
+	// Tonfarben, erster Schritt: je Pixel die Zeile (psExtZ)
+	void tonZeilen() {
+		const DXGI_FORMAT f8 = DXGI_FORMAT_B8G8R8A8_UNORM;
+		for (int i = 0; i < 5; i++) if (!hilfsZiel(i, mKlarB, mKlarH, i < 4 ? f8 : DXGI_FORMAT_R32G32_FLOAT)) return;
+		ID3D11ShaderResourceView* nix[6] = {};
+		mKontext->PSSetShaderResources(2, 6, nix); mKontext->PSSetShaderResources(20, 5, nix);
+		mKontext->OMSetRenderTargets(5, mHiZiel, nullptr);
+		mKontext->PSSetShader(mPsExtZ, nullptr, 0);
+		mKontext->PSSetShaderResources(0, 1, &mKopieSicht); mKontext->PSSetShaderResources(2, 1, &mKlarSicht[0]);
+		stufeZeichnen("extZ", 1);
+		ID3D11RenderTargetView* keins[5] = {}; mKontext->OMSetRenderTargets(5, keins, nullptr);
+		mKontext->PSSetShaderResources(20, 5, mHiSicht);
+	}
+	// Leere Flächen für die Raster-Durchgänge ausblenden: Tiefe 0, wo gerechnet wird, sonst 1. false = ohne Maske rechnen (alles).
+	bool rasterMaske() {
+		static const bool aus = GetEnvironmentVariableW(L"FREIELUPE_VOR_25DEZ", nullptr, 0) > 0;   // Gegenprobe: überall rechnen
+		if (aus || !mPsSrRuhe || !mPsSrMaske) return false;
+		// Kleine Änderung (ein Buchstabe, die Schreibmarke): das Vorbereiten kostet mehr als die paar Kästchen (gemessen 7 statt 0,3 ms je Bild)
+		if (!mKlarScheren.empty()) {
+			long long f = 0; for (const D3D11_RECT& r : mKlarScheren) f += (long long)(r.right - r.left) * (r.bottom - r.top);
+			if (f * 3 < (long long)mKlarB * mKlarH) return false;
+		}
+		const int kb = (mKlarB + 3) / 4, kh = (mKlarH + 3) / 4;
+		if (!hilfsZiel(5, kb, kh, DXGI_FORMAT_R8_UNORM)) return false;
+		if (!mTsMaske) {
+			D3D11_DEPTH_STENCIL_DESC dd{}; dd.DepthEnable = TRUE; dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL; dd.DepthFunc = D3D11_COMPARISON_ALWAYS;
+			if (FAILED(mGeraet->CreateDepthStencilState(&dd, &mTsMaske))) { mTsMaske = nullptr; return false; }
+			dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO; dd.DepthFunc = D3D11_COMPARISON_EQUAL;
+			if (FAILED(mGeraet->CreateDepthStencilState(&dd, &mTsGleich))) { mTsGleich = nullptr; freigeben(mTsMaske); return false; }
+		}
+		for (int i = 0; i < 2; i++) if (!mTiZiel[i]) {
+			const int m = i == 0 ? 1 : SR_S;
+			D3D11_TEXTURE2D_DESC td{}; td.Width = UINT(mKlarB * m); td.Height = UINT(mKlarH * m); td.MipLevels = 1; td.ArraySize = 1; td.SampleDesc.Count = 1; td.Format = DXGI_FORMAT_D16_UNORM; td.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+			if (FAILED(mGeraet->CreateTexture2D(&td, nullptr, &mTiTex[i])) || FAILED(mGeraet->CreateDepthStencilView(mTiTex[i], nullptr, &mTiZiel[i]))) { freigeben(mTiZiel[i]); freigeben(mTiTex[i]); return false; }
+		}
+		ID3D11ShaderResourceView* nix[8] = {};
+		mKontext->PSSetShaderResources(2, 8, nix); mKontext->PSSetShaderResources(25, 1, nix);
+		mKontext->OMSetRenderTargets(1, &mHiZiel[5], nullptr);
+		D3D11_VIEWPORT vk{ 0, 0, float(kb), float(kh), 0, 1 }; mKontext->RSSetViewports(1, &vk);
+		mKontext->PSSetShader(mPsSrRuhe, nullptr, 0); mKontext->PSSetShaderResources(2, 1, &mKlarSicht[0]);
+		const std::vector<D3D11_RECT> scheren = mKlarScheren;
+		for (D3D11_RECT& r : mKlarScheren) r = D3D11_RECT{ r.left / 4, r.top / 4, (r.right + 3) / 4, (r.bottom + 3) / 4 };
+		stufeZeichnen("ruhe", 1);
+		mKlarScheren = scheren;
+		mKontext->OMSetDepthStencilState(mTsMaske, 0);
+		mKontext->PSSetShader(mPsSrMaske, nullptr, 0);
+		for (int i = 0; i < 2; i++) {
+			const int m = i == 0 ? 1 : SR_S;
+			Konstanten kk = mLetzteK; kk.srPush = float(4 * m);
+			D3D11_MAPPED_SUBRESOURCE ms; if (SUCCEEDED(mKontext->Map(mKonstanten, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) { memcpy(ms.pData, &kk, sizeof(kk)); mKontext->Unmap(mKonstanten, 0); }
+			mKontext->ClearDepthStencilView(mTiZiel[i], D3D11_CLEAR_DEPTH, 1.0f, 0);
+			mKontext->OMSetRenderTargets(0, nullptr, mTiZiel[i]);
+			mKontext->PSSetShaderResources(25, 1, &mHiSicht[5]);
+			D3D11_VIEWPORT vp{ 0, 0, float(mKlarB * m), float(mKlarH * m), 0, 1 }; mKontext->RSSetViewports(1, &vp);
+			stufeZeichnen(i ? "maske3" : "maske1", m);
+		}
+		mKontext->OMSetRenderTargets(0, nullptr, nullptr); mKontext->PSSetShaderResources(25, 1, nix); mKontext->PSSetShaderResources(2, 1, nix);
+		mKontext->OMSetDepthStencilState(nullptr, 0);
+		const float null4[4] = {}; mKontext->ClearRenderTargetView(mSrZiel[1], null4);   // ausgelassene Stellen haben keinen Fehler
+		return true;
+	}
+
 	// Alle Vorstufen-Durchgänge (klar, Tonfarben, Zweiton-Gewicht, Kantenmodell, ab Zoom 2 das Teilpixel-Raster), beschränkt auf mKlarScheren (leer = ganzes Gebiet).
 	void vorstufeDurchgaenge() {
 		D3D11_VIEWPORT vp{ 0, 0, float(mKlarB), float(mKlarH), 0, 1 };
@@ -12652,7 +12967,7 @@ private:
 			if (mitKlar) mKontext->PSSetShaderResources(2, 1, &mKlarSicht[0]);
 			if (mitAB) { mKontext->PSSetShaderResources(6, 1, &mKlarSicht[3]); mKontext->PSSetShaderResources(7, 1, &mKlarSicht[4]); }
 			if (mitMasse) mKontext->PSSetShaderResources(5, 1, &mKlarSicht[1]);
-			zeichneGeschert(1);
+			stufeZeichnen(ps == mPsKlar ? "klar" : ps == mPsExt ? "ext" : ps == mPsMasse ? "masse" : "modell", 1);
 			mKontext->PSSetShaderResources(2, 6, nix);
 			mKontext->PSSetShaderResources(14, 1, nix);
 		};
@@ -12660,7 +12975,9 @@ private:
 		static const int wdh = [] { wchar_t b[16]; const DWORD n = GetEnvironmentVariableW(L"FREIELUPE_KS_WDH", b, 16); return n > 0 && n < 16 ? std::max(1, _wtoi(b)) : 1; }();
 		for (int wd = 0; wd < wdh; wd++) {
 		durchgang(mPsKlar, 0, -1, false, false);
+		tonZeilen();
 		durchgang(mPsExt, 3, 4, true, false);          // Tonfarben A/B
+		mKontext->PSSetShaderResources(20, 5, nix);
 		durchgang(mPsMasse, 1, -1, true, true);        // Zweiton-Gewicht je Quellpixel
 		durchgang(mPsModell, 2, 5, true, true, true); // gerades Kantenstück je Quellpixel (+ Geradheit)
 		}
@@ -12669,6 +12986,8 @@ private:
 	}
 
 	void srFreigeben() {
+		for (int i = 0; i < 6; i++) { freigeben(mHiZiel[i]); freigeben(mHiSicht[i]); freigeben(mHiTex[i]); }
+		for (int i = 0; i < 2; i++) { freigeben(mTiZiel[i]); freigeben(mTiTex[i]); }
 		for (int i = 0; i < 4; i++) { freigeben(mSrZiel[i]); freigeben(mSrSicht[i]); freigeben(mSrTex[i]); }
 	}
 
@@ -12685,9 +13004,11 @@ private:
 			}
 		}
 		ID3D11ShaderResourceView* nix[10] = {};
+		bool maske = false;
 		auto durchgang = [&](ID3D11PixelShader* ps, int ziel, int breite, int hoehe, bool mitKlarAB, int t4, int t8, int t9) {
 			mKontext->PSSetShaderResources(2, 8, nix);   // t2..t9 frei machen (ein Ziel darf nicht zugleich Eingabe sein)
-			mKontext->OMSetRenderTargets(1, &mSrZiel[ziel], nullptr);
+			ID3D11RenderTargetView* rt[2] = { mSrZiel[ziel], ps == mPsSrInit ? mSrZiel[3] : nullptr };
+			mKontext->OMSetRenderTargets(rt[1] ? 2 : 1, rt, maske ? mTiZiel[breite == mKlarB ? 0 : 1] : nullptr);
 			D3D11_VIEWPORT vp{ 0, 0, float(breite), float(hoehe), 0, 1 };
 			mKontext->RSSetViewports(1, &vp);
 			mKontext->PSSetShader(ps, nullptr, 0);
@@ -12696,7 +13017,7 @@ private:
 			if (t4 >= 0) mKontext->PSSetShaderResources(4, 1, &mSrSicht[t4]);
 			if (t8 >= 0) mKontext->PSSetShaderResources(8, 1, &mSrSicht[t8]);
 			if (t9 >= 0) mKontext->PSSetShaderResources(9, 1, &mSrSicht[t9]);
-			zeichneGeschert(breite == mKlarB ? 1 : SR_S);
+			stufeZeichnen(ps == mPsSrT ? "srT" : ps == mPsSrInit ? "srInit" : ps == mPsSrFehler ? "srFehler" : ps == mPsSrUpdate ? "srUpdate" : "srGlaetten", breite == mKlarB ? 1 : SR_S);
 		};
 		const int rb = mKlarB, rh = mKlarH, gb = mKlarB * SR_S, gh = mKlarH * SR_S;
 		// Zur Fehlersuche: FREIELUPE_KS_SR="n,push0,push1,lam,blur,eps,nEnde,pushEnde,lamEnde,nBin,glattBin,lamBin,pushBin0,pushBin1" (Zahlen mit Punkt, durch Komma getrennt;
@@ -12716,6 +13037,8 @@ private:
 		const int n = int(par[0]), nEnde = int(par[6]);
 		durchgang(mPsSrT, 0, rb, rh, true, -1, -1, -1);
 		durchgang(mPsSrInit, 2, gb, gh, false, 0, -1, -1);
+		{ ID3D11RenderTargetView* keins[2] = {}; mKontext->OMSetRenderTargets(2, keins, nullptr); }
+		maske = rasterMaske(); if (maske) mKontext->OMSetDepthStencilState(mTsGleich, 0);
 		const int gesamt = std::max(n + nEnde, int(par[9]));   // Graustufen-Pixel rechnen nur in den ersten n und den letzten nEnde Durchgängen, zweitönige in allen
 		for (int it = 0; it < gesamt; it++) {
 			const bool ende = it >= gesamt - nEnde, grau = it < n || ende;
@@ -12725,6 +13048,7 @@ private:
 			durchgang(mPsSrUpdate, 3, gb, gh, false, 0, 2, 1);
 			durchgang(mPsSrGlaetten, 2, gb, gh, false, 0, 3, -1);
 		}
+		mKontext->OMSetDepthStencilState(nullptr, 0);
 		{ D3D11_MAPPED_SUBRESOURCE ms; if (SUCCEEDED(mKontext->Map(mKonstanten, 0, D3D11_MAP_WRITE_DISCARD, 0, &ms))) { memcpy(ms.pData, &mLetzteK, sizeof(mLetzteK)); mKontext->Unmap(mKonstanten, 0); } }
 		mKontext->PSSetShaderResources(2, 8, nix);
 		{ ID3D11RenderTargetView* keins[2] = {}; mKontext->OMSetRenderTargets(2, keins, nullptr); }
@@ -13217,7 +13541,7 @@ private:
 			klein[i] = 1;
 			char t[120]; snprintf(t, sizeof t, "{klein %d,%d %zux%zu %.0f%% h%.0f b%.0f} ", br.xa, br.ya, rb, rh, 100.0 * double(br.anzahl) / double(rb * rh), hell, bunt); mFuellInfo += t;
 		}
-		// 18.12.2026 (Rückmeldung: Flickenteppich bei smart invertiert, rechteckige Blöcke und Streifen mal invertiert, mal nicht): entschieden wird je
+		// 18.12.2026 (Rückmeldung Heike: Flickenteppich bei smart invertiert, rechteckige Blöcke und Streifen mal invertiert, mal nicht): entschieden wird je
 		// zusammenhängendem Bereich als GANZES. Foto nur, wenn der Bereich mindestens SM_FOTO_MIN Blöcke (48 Pixel) breit und hoch ist, dicht genug und NICHT flach
 		// (flach = fast alle Blockfarben im Rechteck liegen nahe beieinander: einfarbige Fläche, leichter Verlauf, Grund mit Schrift). Alles andere wird ganz
 		// invertiert (Füllmaske a = 85 "kein Foto" über das ganze Rechteck) statt blockweise der Rohmaske zu folgen. Gegenprobe: mTestRegionAlt (Bit 8388608 / FREIELUPE_VOR_18DEZ).
@@ -13644,10 +13968,10 @@ private:
 	}
 
 	void abbauen() {
-	d2dAbbauen(); wissenFreigeben();
+		d2dAbbauen(); wissenFreigeben();
 		freigeben(mRsSchere); mKlarSchmutz.clear(); mKlarScheren.clear();
 		for (int i = 0; i < KLAR_N; i++) { freigeben(mKlarZiel[i]); freigeben(mKlarSicht[i]); freigeben(mKlarTex[i]); }
-		freigeben(mPsKlar); freigeben(mPsMasse); freigeben(mPsExt); freigeben(mPsModell); klarUngueltig(); mKlarEntfaerben = -1;
+		freigeben(mPsKlar); freigeben(mPsExtZ); freigeben(mPsSrRuhe); freigeben(mPsSrMaske); freigeben(mTsMaske); freigeben(mTsGleich); freigeben(mPsMasse); freigeben(mPsExt); freigeben(mPsModell); klarUngueltig(); mKlarEntfaerben = -1;
 		srFreigeben(); freigeben(mPsSrT); freigeben(mPsSrInit); freigeben(mPsSrFehler); freigeben(mPsSrUpdate); freigeben(mPsSrGlaetten);
 		freigeben(mMischen); freigeben(mLinear); freigeben(mPunkt); freigeben(mKonstanten);
 		freigeben(mPsRahmen); freigeben(mVsRahmen); freigeben(mPsZeiger); freigeben(mPsLupe); freigeben(mVsZeiger); freigeben(mVsVoll);
@@ -13659,8 +13983,8 @@ private:
 		drehenFreigeben(); freigeben(mPsDrehen); freigeben(mZeigerSicht); freigeben(mZeiger); freigeben(mKopieSicht); freigeben(mKopie); freigeben(mZlGrundSicht); freigeben(mZlGrund); mZlGrundB = mZlGrundH = 0;
 		if (mWartbar) { CloseHandle(mWartbar); mWartbar = nullptr; } mGeradePresent = false;
 		freigeben(mZiel); freigeben(mKette); freigeben(mDuplikat); freigeben(mAusgang);
-		if (mKontext) mKontext->ClearState();
-		freigeben(mKontext); freigeben(mGeraet);
+		if (mKontext) mKontext->ClearState();   // kein Flush: er wartet auf den Treiber
+		freigeben(mKontext); freigeben(mGeraet); shaderJetztFrei();
 		mEinfach = false; mSoftware = false; mFeatureLevel = D3D_FEATURE_LEVEL_11_0;   // das nächste Gerät entscheidet neu (geraetErzeugen)
 		griffAbbauen(); lokatorAbbauen(); leisteAbbauen(); auflageAbbauen(); mRuhe = false; mAlphaNachPresent = false; mAlphaBereit = false; gRuheJetzt = 0;
 		{ std::lock_guard<std::mutex> g(gTeilungSperre); gTeilungStand = TeilungStand{}; }
@@ -13693,6 +14017,7 @@ LM_API int lm_start(float zoom) {
 	gFaden = std::thread([&ergebnis] {
 		// Ohne DPI-Bewusstsein bekäme die Lupe auf 150 % Skalierung falsche Koordinaten.
 		SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+		gShaderSpaeter = true;
 		Maschine m;
 		gLaeuft = true;
 		ergebnis = 0;

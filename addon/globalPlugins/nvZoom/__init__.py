@@ -7,6 +7,7 @@
 
 import atexit
 import ctypes
+import ctypes.wintypes
 import os
 import time
 
@@ -35,6 +36,7 @@ from . import komfort
 from . import kontext
 from . import lesewerkzeuge
 from . import logik
+from . import mausruhe
 from . import melden
 from . import lupenbild
 from . import mitlesen
@@ -45,6 +47,7 @@ from . import taktprotokoll
 from . import teilungzustand
 from . import textansicht
 from . import umbenennung
+from . import webschrift
 
 from .sprache import _, N_, ngettext, pgettext  # noqa: F401  (Quelltexte deutsch = msgid; Englisch als Rückfall, siehe sprache.py)
 
@@ -869,6 +872,9 @@ def _ladeDll() -> ctypes.CDLL | None:
 			try:  # Stand nur nachsehen, ohne das Abbild zu verschieben (09.11.; ältere DLL: es bleibt beim alten Weg)
 				dll.lm_holeBildStandNur.argtypes = []
 				dll.lm_holeBildStandNur.restype = ctypes.c_uint64
+				if hasattr(dll, "lm_holeTextNeuGerollt"):
+					dll.lm_holeTextNeuGerollt.argtypes = []
+					dll.lm_holeTextNeuGerollt.restype = ctypes.c_int
 			except AttributeError:
 				pass
 			dll.lm_holeAusschnitt.argtypes = [ctypes.POINTER(ctypes.c_int)] * 4
@@ -1916,7 +1922,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 
 	def _uiAccessWarnen(self) -> None:
 		"""NVDA ohne UIAccess (nicht installiert): die Lupe kann nicht über Startmenü, Taskleisten-Vorschau und QuickInfos liegen - einmal sagen, was hilft.
-		Rückmeldung 18.12.2026, Ursache und Messung in uiaccess.py."""
+		Rückmeldung Heike 18.12.2026, Ursache und Messung in uiaccess.py."""
 		try:
 			from . import uiaccess
 
@@ -1938,7 +1944,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		except Exception:
 			log.debugWarning("NVZoom: UIAccess nicht geprüft", exc_info=True)
 
-	# --- Startmenü-Umweg (0.2.34): NVDA ohne Installation (Installation nicht erlaubt), siehe startumweg.py ---
+	# --- Startmenü-Umweg (0.2.34): NVDA ohne Installation (Heike darf nicht installieren), siehe startumweg.py ---
 
 	_umweg = None  # startumweg.Umweg, sobald gebraucht
 	_umwegErlaubt = None  # None = noch nicht geprüft
@@ -3562,6 +3568,9 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			pass
 		return None
 
+	_schreibmarkeStand = None  # Bildstand bei der letzten Frage
+	_schreibmarkeNeu = True  # NVDA hat seither ein Ereignis gemeldet
+
 	def _aktualisiereSchreibmarke(self, erzwingen: bool = False) -> None:
 		"""Schickt das Rechteck der Schreibmarke an die DLL (höchstens alle 100 ms, nur bei Änderung).
 		Art "aus" oder keine echte Schreibmarke: (0, 0, 0, 0) = keine."""
@@ -3572,6 +3581,14 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			jetzt = time.monotonic()
 			if not erzwingen and self._letzteSchreibmarke is not None and jetzt - self._letzteSchreibmarkenZeit < _SCHREIBMARKE_ABSTAND_S:
 				return
+			# Die Frage geht in die Anwendung (in Edge ~5 ms, gemessen 24.12.2026: 5-7 % eines Kerns auch in Ruhe). Ohne Ereignis von NVDA und ohne neuen
+			# Bildinhalt kann sich die Schreibmarke nicht bewegt haben: dann nur zur Sicherheit einmal je Sekunde fragen.
+			nurNachsehen = getattr(self._dll, "lm_holeBildStandNur", None)
+			stand = int(nurNachsehen()) if nurNachsehen is not None else None
+			if not erzwingen and self._letzteSchreibmarke is not None and stand is not None and stand == self._schreibmarkeStand and not self._schreibmarkeNeu \
+				and jetzt - self._letzteSchreibmarkenZeit < 1.0:
+				return
+			self._schreibmarkeStand, self._schreibmarkeNeu = stand, False
 			self._letzteSchreibmarkenZeit = jetzt
 			try:
 				rechteck = self._holeSchreibmarkenRechteck()
@@ -3609,8 +3626,16 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		self._timer = wx.Timer()
 		self._timer.Bind(wx.EVT_TIMER, self._beiTimer)
 		self._timer.Start(_TIMER_MS)
+		try:
+			mausruhe.an()  # NVDAs Abfragen unter der Maus bündeln (Prozessor)
+		except Exception:
+			log.debugWarning("NVZoom: Mausabfragen nicht gebündelt", exc_info=True)
 
 	def _stoppeTimer(self) -> None:
+		try:
+			mausruhe.aus()
+		except Exception:
+			log.debugWarning("NVZoom: Mausabfragen nicht zurückgestellt", exc_info=True)
 		if self._timer is not None:
 			if self._timer.IsRunning():
 				self._timer.Stop()
@@ -3624,6 +3649,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 	def _wecke(self) -> None:
 		"""Nach einem NVDA-Ereignis sofort nachsehen und wieder schnell takten."""
 		self._ruheSeit = None
+		self._schreibmarkeNeu = True
 		self._tnDraengt = True  # Schrift neu zeichnen: bald neu lesen
 		self._fokusNeu = True  # Fokus-/Schreibmarkenposition beim nächsten Takt neu abfragen
 		if getattr(self, "_weckZeit", None) is None:
@@ -5224,7 +5250,80 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 
 	def _textNeuSoll(self) -> bool:
 		"""Soll Text neu schreiben laufen? Nein, solange es ruht (TEXT_NEU_FREIGEGEBEN); gespeicherte Werte werden ignoriert."""
-		return TEXT_NEU_FREIGEGEBEN and bool(self._einstellungen["textNeu"])
+		return (TEXT_NEU_FREIGEGEBEN and bool(self._einstellungen["textNeu"])) or self._webSchriftSoll()
+
+	_webFaden = None
+	_webFenster = 0  # Fenster unter der Ansicht, dessen Text gelesen wird (0 = keines)
+	_webUia = False  # über UI Automation fragen (Word, Editor ...) statt über die Schnittstelle der Browser
+	_webGeprueft = 0.0
+	_webNachlesen = 0.0
+	_webNachgelesen = False
+	_webVerspaetet = False
+	_webGerolltGesehen = 0
+	_webStandGelesen = None  # Bildstand beim letzten Lesen: unverändert = nur neue Fläche lesen
+	_webGerolltGelesen = 0
+	_webGerolltZuvor = 0
+
+	def _webSchriftSoll(self) -> bool:
+		"""Schrift im Browser neu zeichnen? Bei "Scharf" ab 2-fach, wenn unter der Ansicht ein Fenster liegt, das man nach seinem Text fragen kann (Browser, seit 0.2.39 auch andere Programme)."""
+		return bool(self._webFenster) and int(self._einstellungen["glaettung"]) == 3
+
+	def _pruefeWebFenster(self, jetzt: float) -> None:
+		if jetzt - self._webGeprueft < 0.1:
+			return
+		self._webGeprueft = jetzt
+		fenster, uia = 0, False
+		ausschnitt = self._holeAusschnitt() if float(self._dll.lm_holeZoom()) >= logik.TEXT_NEU_ZOOM_MIN and not self._uebersichtAn else None
+		if ausschnitt is not None:
+			punkt = ctypes.wintypes.POINT((ausschnitt[0] + ausschnitt[2]) // 2, (ausschnitt[1] + ausschnitt[3]) // 2)
+			h = ctypes.windll.user32.WindowFromPoint(punkt) or 0
+			name = ctypes.create_unicode_buffer(64)
+			ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(h), name, 64)
+			prozess = ctypes.wintypes.DWORD()
+			ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(prozess))
+			if h and prozess.value != os.getpid():  # NVDAs eigene Fenster nie fragen (es müsste sich selbst antworten)
+				fenster, uia = h, not name.value.startswith(("Chrome_", "Mozilla", "SAL"))
+		if fenster == self._webFenster:
+			return
+		vorher = self._webSchriftSoll()
+		self._webFenster, self._webUia = fenster, uia
+		if vorher != self._webSchriftSoll():
+			self._setzeTextNeu()
+		else:
+			self._tnDraengt = True
+
+	def _webLaeufe(self, ausschnitt, kern):
+		"""Generator wie _sammleLaeufe, liest aber im eigenen Faden direkt vom Browser (webschrift.py); gibt "warte", solange nichts Neues da ist."""
+		if self._webFaden is None:
+			self._webFaden = webschrift.Faden()
+		dpi = int(ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(self._webFenster))) or 96
+		fenster = ctypes.wintypes.RECT()
+		if not ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(self._webFenster), ctypes.byref(fenster)):
+			fenster = ctypes.wintypes.RECT(-32768, -32768, 32767, 32767)
+		nr, gemeldet = self._webFaden.auftrag(ausschnitt, kern, self._tnStandBeiStart != self._webStandGelesen, self._webGerolltGelesen != self._webGerolltZuvor, (self._webFenster, self._webUia, dpi)), None
+		self._webStandGelesen, self._webGerolltZuvor = self._tnStandBeiStart, self._webGerolltGelesen
+		while True:
+			fertigNr, fertig, zeilen = self._webFaden.stand()
+			if fertigNr == nr and (fertig or zeilen is not gemeldet):
+				gemeldet = zeilen
+				laeufe = []
+				for (l, o, r, u), text, f in zeilen:
+					if o < fenster.top or u > fenster.bottom or r <= fenster.left or l >= fenster.right:  # herausgescrollt: nicht zu sehen
+						continue
+					punkt = webschrift.punktgroesse(f.get("font-size", ""))
+					px = punkt * dpi / 72.0 if punkt else 0.0
+					if not f.get("font-family") or not logik.TEXT_NEU_MIN_PIXEL <= px <= logik.TEXT_NEU_MAX_PIXEL or logik.hatRechtsNachLinks(text):
+						continue
+					farbe = webschrift.farbe(f.get("color", ""))
+					art, dicke = webschrift.schriftart(f["font-family"], webschrift.gewicht(f.get("font-weight", "")))
+					laeufe.append(logik.TextLauf(
+						x=int(l), y=int(o), breite=int(r - l), hoehe=int(u - o), grundlinie=0, schriftPx=px, gewicht=dicke,
+						kursiv=1 if f.get("font-style") in ("italic", "oblique") else 0, farbe=0xFFFFFFFF if farbe is None else farbe, grund=0xFFFFFFFF,
+						schriftart=art, text=text))
+				if fertig:
+					return laeufe
+				yield ("zwischen", laeufe)
+			yield "warte"
 
 	def _textNeuZuruecksetzen(self) -> None:
 		self._tnGenerator = None
@@ -5274,6 +5373,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		"""Wird bei jedem Timer-Takt gerufen: entscheidet, ob ein Sammeln beginnt, und arbeitet ein laufendes Sammeln im Zeitbudget ab."""
 		if not self._textNeuVerfuegbar():
 			return
+		self._pruefeWebFenster(time.monotonic())
 		wissen = self._textWissenSoll()
 		if wissen != self._tnWissenGesetzt:  # Filter zweifarbig an oder aus gegangen
 			self._setzeTextWissen(wissen)
@@ -5304,6 +5404,17 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			if self._tnGenerator is None:
 				info = LmTextNeuInfo()
 				self._dll.lm_holeTextNeuInfo(ctypes.byref(info))
+				gerollt = int(self._dll.lm_holeTextNeuGerollt()) if self._webFenster and hasattr(self._dll, "lm_holeTextNeuGerollt") else 0
+				if gerollt != self._webGerolltGesehen and jetzt - self._tnBildStandSeit >= logik.TEXT_NEU_RUHE_S:
+					self._webGerolltGesehen = gerollt   # gescrollt und wieder ruhig: am Rand fehlen neue Zeilen
+					self._tnDraengt = True
+				if self._webFenster and self._tnBildStand != self._webStandGelesen and jetzt - self._tnBildStandSeit >= 0.5 and jetzt - self._tnLetzterStart >= 2.5:
+					self._tnDraengt = True   # etwas hat sich geändert, ohne bekannte Zeilen zu berühren: vielleicht steht dort neuer Text
+				if self._webFenster and self._webNachlesen and jetzt >= self._webNachlesen:
+					# Der Browser meldet Lagen nach dem Scrollen manchmal verspätet: die Maschine lehnt falsch liegende Zeilen ab - einmal nachlesen
+					self._webNachlesen = 0.0
+					if info.abgelehnt > 0 or self._webVerspaetet or gerollt != self._webGerolltGelesen:
+						self._tnDraengt, self._webNachgelesen = True, True
 				noetig = logik.textNeuSammelnNoetig(
 					jetzt, self._tnLetzterStart, self._tnPause, self._tnErstes, self._tnDraengt,
 					ausschnitt != self._tnAusschnittGesammelt, jetzt - self._tnAusschnittSeit >= logik.TEXT_NEU_RUHE_S,
@@ -5319,9 +5430,11 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 				self._tnLetzterStart, self._tnDraengt, self._tnErstes = jetzt, False, False
 				self._tnStandBeiStart = int(self._dll.lm_holeBildStand())  # fordert das Abbild zu genau diesem Stand an
 				self._tnAusschnittGesammelt = ausschnitt
+				self._webGerolltGelesen = gerollt
 				self._tnFokusBeiStart = api.getFocusObject()
 				self._tnDauer = 0.0
-				self._tnGenerator = self._sammleLaeufe(logik.erweiterterAusschnitt(ausschnitt) or ausschnitt, ausschnitt)
+				weit = logik.erweiterterAusschnitt(ausschnitt) or ausschnitt
+				self._tnGenerator = self._webLaeufe(webschrift.weiterAusschnitt(ausschnitt), ausschnitt) if self._webSchriftSoll() else self._sammleLaeufe(weit, ausschnitt)
 			self._tnSchritt(ausschnitt)
 		except Exception:
 			self._tnGenerator = None
@@ -5343,7 +5456,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 				return
 			if isinstance(wert, tuple) and wert and wert[0] == "zwischen":
 				self._tnZwischenstand(wert[1], ausschnitt)
-			if time.monotonic() - anfang >= logik.TEXT_NEU_BUDGET_S:
+			if wert == "warte" or time.monotonic() - anfang >= logik.TEXT_NEU_BUDGET_S:
 				self._tnDauer += time.monotonic() - anfang
 				return
 
@@ -5359,6 +5472,11 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		if logik.laeufeGeaendert(laeufe, self._tnGesendet) or info.veraltet > 0:
 			self._schickeTextLaeufe(laeufe, self._tnStandBeiStart)
 			self._tnGesendet = list(laeufe)
+		if self._webFenster:
+			# Der Browser meldet die Lagen nach dem Scrollen bis zu einer Sekunde verspätet: bald noch einmal nachsehen (kostet dann nur drei Fragen)
+			self._webVerspaetet = bool(self._webFaden is not None and self._webFaden.nochmal)  # der Leser begrenzt das selbst
+			self._webNachlesen = jetzt + 0.2 if self._webVerspaetet or not self._webNachgelesen else 0.0
+			self._webNachgelesen = False
 		if not laeufe:
 			self._tnPause = jetzt + 0.5  # nichts zu zeichnen (kein Text-Zugriff, anderes Programm): nicht dauernd nachsehen
 
@@ -5670,6 +5788,9 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		davor, brach terminate ab, die Maschine lief weiter (NVDA fängt die Ausnahme still ab und beendet sich trotzdem). Jetzt hat jeder Schritt
 		seinen eigenen Schutz und die Maschine wird IMMER angehalten (Ansicht, Teilung und Vergrößerung zurück, Fenster weg). Letztes Netz:
 		_notStopp beim Ende des Prozesses (atexit)."""
+		if self._webFaden is not None:
+			self._webFaden.beenden()
+			self._webFaden = None
 		global _plugin
 		for seite in _EINSTELLUNGSSEITEN:
 			try:

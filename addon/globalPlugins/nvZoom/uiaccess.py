@@ -1,11 +1,11 @@
 # Copyright (C) 2026 Johannes Weingartner
 # SPDX-License-Identifier: GPL-2.0-or-later
-# NVZoom - Hat NVDA UIAccess? (Rückmeldung 18.12.2026: Startmenü, Taskleisten-Vorschau und QuickInfos erschienen klein über der Lupe.)
+# NVZoom - Hat NVDA UIAccess? (Rückmeldung Heike 18.12.2026: Startmenü, Taskleisten-Vorschau und QuickInfos erschienen klein über der Lupe.)
 #
 # Das Lupenfenster liegt nur dann über Startmenü, Suche, Taskleisten-Vorschau und QuickInfos, wenn es im UIAccess-Band entsteht - und das darf nur ein
 # Prozess mit UIAccess: ein INSTALLIERTES NVDA (nvda.exe aus "Programme"). Läuft NVDA als vorübergehende Kopie (Installationsprogramm "Weiter ausführen"),
 # tragbar oder über nvda_noUIAccess.exe, landet die Lupe im normalen Fensterband (1); Windows legt dann Startmenü und Shell-Oberflächen (höhere Bänder)
-# und neu erscheinende "immer oben"-Fenster über sie. Gemessen am Laptop 18.12.: installiertes NVDA ->
+# und neu erscheinende "immer oben"-Fenster über sie. Gemessen am BBI-Laptop 18.12. (C:\FreieLupe\heike-18dez\baender.ps1): installiertes NVDA ->
 # Lupe Band 2 ganz oben, QuickInfo (Xaml PopupHost, Band 1) darunter; nvda_noUIAccess -> Lupe Band 1. Beheben kann das nur die Installation von NVDA;
 # NVZoom sagt es darum einmal je NVDA-Sitzung beim Einschalten der Lupe an und nennt es in der Systeminfo.
 import ctypes

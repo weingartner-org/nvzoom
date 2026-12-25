@@ -1736,7 +1736,7 @@ static int flackerMessung(const wchar_t* ordnerRoh, int sekunden)
 }
 
 // ---------- Alltags-Messung (21.12.2026): Pumpen auf einem fremden Rechner messen ----------
-// Video von einem Laptop (ThinkPad T15, Intel UHD 620): Schrift im Explorer wird alle ~0,3 s auf einen Schlag weich und dann langsam scharf. Kein Testfenster:
+// Video vom blista-Laptop (ThinkPad T15, Intel UHD 620): Schrift im Explorer wird alle ~0,3 s auf einen Schlag weich und dann langsam scharf. Kein Testfenster:
 // die Lupe vergrößert, was gerade unter der Maus liegt (der Nutzer stellt die Stelle aus dem Video ein). Vier Läufe nacheinander mit demselben Bild:
 // "neu" (heutiger Stand), "vor22" (FREIELUPE_VOR_22DEZ=1, Stand 0.2.34), "vor21" (FREIELUPE_VOR_21DEZ=1, Stand 0.2.32), "vor20" (FREIELUPE_VOR_20DEZ=1 + VOR_21DEZ, Stand 0.2.31). Je Lauf roh-<lauf>.csv
 // (alle Spalten des Takt-Protokolls, auch warum der Speicher verworfen wurde) und eine Zeile in alltag.csv. Für das Mess-Paket (werkzeug/messpaket-bauen.py).

@@ -295,6 +295,22 @@ public:
 			pruefe(!tnSchmutzTrifft(lauf, RECT{ 200, 100, 220, 120 }) && !tnSchmutzTrifft(lauf, RECT{ 100, 120, 200, 140 }) && !tnSchmutzTrifft(lauf, RECT{ 0, 0, 50, 50 }),
 				"Gegenprobe: Rechtecke daneben (rechts, darunter, weit weg) berühren den Lauf nicht");
 			{
+				const int b = 60, h = 20; std::vector<int> w(size_t(b) * h, 0);
+				for (int x = 0; x < b; x++) if (x < 20 || x > 24) w[size_t(16) * b + x] = w[size_t(17) * b + x] = 200;   // zwei Zeilen dick, Lücke für eine Unterlänge
+				const auto u = tnUnterstreichung(w, b, h, 14, 16.0f);
+				pruefe(u.size() == 2 && u[0].top == 16 && u[0].bottom == 18 && u[0].right == 20 && u[1].left == 25, "Unterstreichung: zwei Stücke mit Lücke für die Unterlänge, zwei Pixel dick");
+				std::fill(w.begin(), w.end(), 0); for (int x = 0; x < b; x++) if (x % 10 < 7) w[size_t(16) * b + x] = 200;
+				pruefe(tnUnterstreichung(w, b, h, 14, 16.0f).empty(), "Gegenprobe: die Bögen von \"ggg\" sind keine Unterstreichung");
+				std::vector<uint32_t> z(size_t(20) * 10, 0xFFFFFFu), feld(size_t(20) * 60, 0xFFFFFFu); for (int i = 0; i < 10; i++) z[size_t(i) * 20 + size_t(i)] = 0;   // eine "Zeile": Schrägstrich
+				auto lege = [&](int y0) { for (int i = 0; i < 200; i++) feld[size_t(y0) * 20 + size_t(i)] = z[size_t(i)]; };
+				lege(5); auto w1 = tnRollen(z, 20, 10, feld, 60, 25); lege(40); auto w2 = tnRollen(z, 20, 10, feld, 60, 25);
+				feld[size_t(5) * 20 + 3] = 0; auto w3 = tnRollen(z, 20, 10, feld, 60, 25);
+				pruefe(w1 == std::vector<int>{ -20 } && w2 == std::vector<int>{ 15, -20 }, "Rollen: die Zeile wird 20 Pixel weiter oben wiedergefunden; steht sie zweimal da, kommt die nähere zuerst");
+				pruefe(w3 == std::vector<int>{ 15 } && tnRollen(std::vector<uint32_t>(200, 0xFFFFFFu), 20, 10, feld, 60, 25).empty(), "Gegenprobe Rollen: ein anderer Bildpunkt genügt zum Verwerfen, ein leerer Streifen passt nirgends");
+				std::vector<float> a(24, 0.0f), s(24, 0.0f), leer(24, 0.0f); for (int i = 0; i < 6; i++) { a[size_t(8 + i)] = float(3 + i); s[size_t(10 + i)] = float(2 * (3 + i)); }
+				pruefe(tnVersatz(a, s, 2.5f) == 2.0f && tnVersatz(a, a, 2.5f) == 0.0f && tnVersatz(a, leer, 2.5f) == 0.0f, "Versatz: zwei Pixel verschoben wird erkannt, gleich und leer geben 0");
+			}
+			{
 				const int b = 40, h = 15; std::vector<uint32_t> a(size_t(b) * h, 0xFFFFFFFFu), n = a; RECT box{};
 				auto setze = [&](int x0, int y0, int x1, int y1) { for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) n[size_t(y) * b + x] = 0xFF000000u; };
 				pruefe(tnAenderung(a, n, b, h) == 0, "Änderung im Lauf: unverändert -> 0");
@@ -316,6 +332,22 @@ public:
 				const auto mit = tnMarkenMaske(px, b, h, weiss, schwarz, 20);
 				int imBand = 0, sonst = 0; for (int y = 0; y < h; y++) for (int x = 0; x < b; x++) { const int a = mit.empty() ? 0 : mit[size_t(y) * b + x]; if (a > 128) { if (y >= 24 && y <= 27) imBand++; else sonst++; } }
 				pruefe(ohne.empty() && imBand >= 150 && sonst == 0, "Markierung: rote Welle unter der Schrift erkannt (" + std::to_string(imBand) + " Pixel im Band, " + std::to_string(sonst) + " daneben); reine Schrift mit Graustufen-Kanten: keine");
+				{ // hohe geglättete Welle wie in LibreOffice (12 Pixel lang, 5 hoch, nie eine dichte Zeile); Gegenprobe: dieselben Pixel, aber von Spalte zu Spalte springend
+					auto male = [&](bool springt) {
+						std::vector<uint32_t> q(size_t(b) * h, 0xFFFFFFFFu);
+						for (int k = 0; k < 10; k++) for (int y = 4; y < 20; y++) q[size_t(y) * b + 6 + k * 11] = 0xFF000000u;
+						for (int x = 4; x < 100; x++) { const float mitte = 24.5f + 2.2f * std::sin(float(springt ? (x * 5) % 12 : x) * 6.2831853f / 12.0f);
+							for (int y = 20; y < h; y++) { const float d = 1.0f - std::fabs(float(y) - mitte) / 1.2f; if (d <= 0) continue; const int c = int(255.0f * (1.0f - d)); q[size_t(y) * b + x] = 0xFF000000u | (uint32_t(200 + c * 55 / 255) << 16) | (uint32_t(c) << 8) | uint32_t(c); } }
+						return q; };
+					const auto hoch = tnMarkenMaske(male(false), b, h, weiss, schwarz, 16), sprung = tnMarkenMaske(male(true), b, h, weiss, schwarz, 16);
+					int spalten = 0; for (int x = 4; x < 100 && !hoch.empty(); x++) { bool da = false; for (int y = 20; y < h; y++) da = da || hoch[size_t(y) * b + x] > 100; spalten += da; }
+					pruefe(spalten >= 90, "Markierung: hohe geglättete Welle (LibreOffice) bleibt erhalten (" + std::to_string(spalten) + " von 96 Spalten)");
+					auto geteilt = male(false); for (int y = 4; y < h; y++) for (int x = 20; x < 24; x++) geteilt[size_t(y) * b + x] = 0xFF000000u;   // Unterlänge eines p nach 16 Pixeln
+					const auto stuecke = tnMarkenMaske(geteilt, b, h, weiss, schwarz, 16);
+					int vorne = 0; for (int x = 4; x < 20 && !stuecke.empty(); x++) { bool da = false; for (int y = 20; y < h; y++) da = da || stuecke[size_t(y) * b + x] > 100; vorne += da; }
+					pruefe(vorne >= 15, "Markierung: das kurze Stück einer Welle vor einer Unterlänge bleibt auch erhalten (" + std::to_string(vorne) + " von 16 Spalten)");
+					pruefe(sprung.empty(), "Gegenprobe Markierung: dieselben Farben ohne durchgehenden Verlauf sind keine Welle");
+				}
 				std::vector<uint32_t> ct(size_t(b) * h, 0xFFFFFFFFu);
 				for (int k = 0; k < 10; k++) for (int y = 4; y < 27; y++) { ct[size_t(y) * b + 5 + k * 11] = 0xFFFF8040u; ct[size_t(y) * b + 6 + k * 11] = 0xFF000000u; ct[size_t(y) * b + 7 + k * 11] = 0xFF4060FFu; }   // ClearType-Säume über die ganze Höhe
 				pruefe(tnMarkenMaske(ct, b, h, weiss, schwarz, 20).empty(), "Gegenprobe Markierung: ClearType-Farbsäume über die ganze Schrifthöhe sind keine Welle");

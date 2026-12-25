@@ -53,9 +53,62 @@ std::atomic<int> gTnGanzOhneMeta{ 0 }, gTnGanzFehler{ 0 }, gTnBilderGezaehlt{ 0 
 std::string gQsWechselLog; std::string gTnGestaltInfo;   // Fehlersuche: Stufenwechsel des Wächters, Werte der Formprüfung   // Fehlersuche: die letzten Stufenwechsel des Leistungswächters
 std::mutex gTnGruendeSperre; std::string gTnGruende; // Ablehnungsgründe des letzten Durchgangs ("Grund: Anzahl; ..."), für lm_holeTextNeuGruende
 std::atomic<int> gTnInfoGesetzt{ 0 }, gTnInfoBereit{ 0 }, gTnInfoGezeichnet{ 0 }, gTnInfoVeraltet{ 0 }, gTnInfoAbgelehnt{ 0 };
+std::atomic<int> gTnGerollt{ 0 };                // zählt Läufe, die beim Scrollen mitgewandert sind (lm_holeTextNeuGerollt): dann fehlen am Rand neue Zeilen
 std::atomic<int> gTnInfoUs{ 0 };                  // Dauer des letzten Durchgangs (Prozessor-Seite) in Mikrosekunden
 
 // ---------- reine Funktionen (im Selbsttest einzeln geprüft) ----------
+
+// Um wie viele Pixel liegt das Bild (soll) gegen die Probezeichnung (ist) verschoben? Vergleicht die Tinte je Zeile bzw. Spalte in Viertelpixeln bis +-weit.
+// 0 bei zu wenig Tinte. Der Browser meldet Rechtecke nur auf ganze Pixel gerundet; ohne den Ausgleich sitzen Nachbarstücke bei 8-fach bis 8 Pixel versetzt.
+inline float tnVersatz(const std::vector<float>& ist, const std::vector<float>& soll, float weit) {
+	const int n = int(ist.size()); if (n < 4 || soll.size() != ist.size()) return 0;
+	double si = 0, ss = 0; for (int i = 0; i < n; i++) { si += ist[size_t(i)]; ss += soll[size_t(i)]; }
+	if (si < 1 || ss < 1) return 0;
+	const double k = ss / si; double best = 1e300; float wahl = 0;
+	auto wert = [&](float x) { const int i = int(std::floor(x)); const float f = x - float(i); auto g = [&](int j) { return j >= 0 && j < n ? ist[size_t(j)] : 0.0f; }; return g(i) * (1 - f) + g(i + 1) * f; };
+	for (int q = 0; q <= int(weit * 4); q++) for (int v : { q, -q }) {
+		const float d = float(v) * 0.25f; double fehler = 0;
+		for (int i = 0; i < n; i++) { const double e = wert(float(i) - d) * k - soll[size_t(i)]; fehler += e * e; }
+		if (fehler < best * 0.98) { best = fehler; wahl = d; }   // bei Gleichstand die kleinere Verschiebung
+	}
+	return wahl;
+}
+
+// Gerollt? Sucht den Streifen `alt` (b x h, eine Textzeile) Punkt für Punkt gleich in `neu` (b x hn, dessen Zeile 0 liegt um `oben` Zeilen über der alten Lage).
+// Liefert alle passenden Verschiebungen (nach unten positiv, ohne 0), die kleinste zuerst. Leere oder fast leere Streifen passen überall und zählen nicht.
+inline std::vector<int> tnRollen(const std::vector<uint32_t>& alt, int b, int h, const std::vector<uint32_t>& neu, int hn, int oben) {
+	std::vector<int> aus; if (b < 8 || h < 6 || hn < h || alt.size() != size_t(b) * h || neu.size() != size_t(b) * hn) return aus;
+	auto reihe = [&](const std::vector<uint32_t>& v, int y) { uint64_t q = 14695981039346656037ull; for (int x = 0; x < b; x++) { q ^= v[size_t(y) * b + x] & 0xFFFFFFu; q *= 1099511628211ull; } return q; };
+	std::vector<uint64_t> a(static_cast<size_t>(h)), n(static_cast<size_t>(hn));
+	for (int y = 0; y < h; y++) a[size_t(y)] = reihe(alt, y);
+	int wechsel = 0; for (int y = 1; y < h; y++) wechsel += a[size_t(y)] != a[size_t(y - 1)];
+	if (wechsel < 5) return aus;
+	for (int y = 0; y < hn; y++) n[size_t(y)] = reihe(neu, y);
+	for (int y = 0; y + h <= hn; y++) if (y != oben && std::equal(a.begin(), a.end(), n.begin() + y)) aus.push_back(y - oben);
+	std::sort(aus.begin(), aus.end(), [](int x, int y) { return std::abs(x) < std::abs(y); });
+	return aus;
+}
+
+// Unterstreichung (Verweise im Browser): Bildzeilen ab der Grundlinie, in denen lange waagrechte Stücke stehen. weg = Abstand je Pixel zum Grund (b x h).
+// Ein Stück zählt ab 0,6 Schrifthöhen (Unterlängen wie bei "ggg" sind kürzer), eine Zeile ab 55 % ihrer Breite (Browser lassen bei p und g Lücken).
+inline std::vector<RECT> tnUnterstreichung(const std::vector<int>& weg, int b, int h, int abZeile, float px) {
+	std::vector<RECT> aus; const int mindest = std::max(4, std::min(b * 55 / 100, int(px * 0.6f)));
+	for (int y = std::max(0, abZeile); y < h; y++) {
+		std::vector<RECT> zeile; int summe = 0;
+		for (int x = 0; x < b;) {
+			if (weg[size_t(y) * b + x] < 24) { x++; continue; }
+			int e = x; while (e < b && weg[size_t(y) * b + e] >= 24) e++;
+			if (e - x >= mindest) { zeile.push_back(RECT{ x, y, e, y + 1 }); summe += e - x; }
+			x = e;
+		}
+		if (summe * 100 >= b * 55) for (const RECT& z : zeile) {
+			bool dran = false;
+			for (RECT& a : aus) if (a.left == z.left && a.right == z.right && a.bottom == z.top) { a.bottom = z.bottom; dran = true; break; }
+			if (!dran) aus.push_back(z);
+		}
+	}
+	return aus;
+}
 
 // Berührt ein Änderungs-Rechteck (Quell-Koordinaten) das Rechteck eines Laufs?
 inline bool tnSchmutzTrifft(const RECT& lauf, const RECT& s) {
@@ -181,14 +234,36 @@ inline std::vector<uint8_t> tnMarkenMaske(const std::vector<uint32_t>& px, int b
 				dichteste = std::max(dichteste, n);
 				if (n >= std::max(2, len * 15 / 100)) { if (bandO < 0) bandO = y; bandU = y; }
 			}
-			if (bandO < 0 || dichteste * 2 < len) continue;   // eine Linie ist dicht: in ihrer dichtesten Zeile mindestens die Hälfte der Spalten (Säume an Buchstaben: ein Drittel)
+			// 25.12.2026 (LibreOffice): Eine hohe Welle (5 Zeilen) hat keine dichte Zeile und wurde übermalt. Sie zählt auch, wenn sie lang ist, fast jede Spalte berührt und
+			// ohne Sprünge weiterläuft - ClearType-Säume springen von Buchstabe zu Buchstabe.
+			bool welle = false;
+			if (len >= int(1.5f * schriftPx)) {
+				int belegt = 0, paare = 0, glatt = 0; float vor = -1.0f;
+				for (int kk = x0; kk < x1; kk++) {
+					int n = 0, sy = 0; for (int y = unten0; y < h; y++) if (m(kk, y)) { n++; sy += y; }
+					if (n == 0) { vor = -1.0f; continue; }
+					const float mitte = float(sy) / n; belegt++;
+					if (vor >= 0) { paare++; glatt += std::fabs(mitte - vor) <= 1.25f ? 1 : 0; }
+					vor = mitte;
+				}
+				welle = belegt * 10 >= len * 8 && glatt * 10 >= paare * 9;
+			}
+			if (bandO < 0 || (dichteste * 2 < len && !welle)) continue;   // eine Linie ist dicht: in ihrer dichtesten Zeile mindestens die Hälfte der Spalten (Säume an Buchstaben: ein Drittel)
 			if (bandU - bandO + 1 > std::max(4, int(h * 0.3f))) continue;   // zu hoch für eine Linie: Schrift (Farbsäume)
 			for (int y = bandO; y <= bandU; y++) for (int kk = x0; kk < x1; kk++) imBand += m(kk, y);
 			for (int y = 0; y < unten0; y++) for (int kk = x0; kk < x1; kk++) oben += m(kk, y);
 			if (oben * 2 > imBand) continue;   // dieselbe Farbe oben genauso häufig: Schrift (Säume), keine Linie
 			if (imBand < len) continue;        // im Mittel mindestens ein Pixel je Spalte
 			if (aus.empty()) aus.assign(px.size(), 0);
-			for (int y = std::max(0, bandO - 1); y <= std::min(h - 1, bandU + 1); y++) for (int kk = x0; kk < x1; kk++) {
+			// Unterlängen (p, g) teilen eine hohe Welle in Stücke, die allein zu kurz wären: vom erkannten Stück aus über kleine Lücken weitergehen
+			int m0 = x0, m1 = x1;
+			if (welle) {
+				const int sprungMax = std::max(4, int(0.35f * schriftPx));
+				auto imStreifen = [&](int kk) { for (int y = std::max(0, bandO - 1); y <= std::min(h - 1, bandU + 1); y++) if (m(kk, y)) return true; return false; };
+				for (int kk = x1, l = 0; kk < b && l <= sprungMax; kk++) { if (imStreifen(kk)) { m1 = kk + 1; l = 0; } else l++; }
+				for (int kk = x0 - 1, l = 0; kk >= 0 && l <= sprungMax; kk--) { if (imStreifen(kk)) { m0 = kk; l = 0; } else l++; }
+			}
+			for (int y = std::max(0, bandO - 1); y <= std::min(h - 1, bandU + 1); y++) for (int kk = m0; kk < m1; kk++) {
 				if (!m(kk, y)) continue;
 				const float a = (ab[size_t(y) * b + kk] - 35.0f) / 45.0f;
 				aus[size_t(y) * b + kk] = std::max(aus[size_t(y) * b + kk], uint8_t(255.0f * (a < 0 ? 0 : a > 1 ? 1 : a)));
@@ -235,7 +310,7 @@ struct TnKontext {
 
 class TextNeu {
 public:
-	~TextNeu() { geraetWeg(); }
+	~TextNeu() { geraetWeg(); if (mFertig) CloseHandle(mFertig); }
 
 	// Der Bildschirm hat sich geändert (neues Bild): Änderungs-Rechtecke in Quell-Koordinaten (Bildschirm-relativ). n = 0 und alles = true: ganzer Bildschirm.
 	void schmutz(const RECT* r, int n, bool alles, int breite, int hoehe) {
@@ -337,6 +412,18 @@ public:
 			c.kontext->OMSetRenderTargets(0, nullptr, nullptr);   // Direct2D braucht das Ziel für sich
 			c.d2d->BeginDraw();
 			c.d2d->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);   // nie ClearType im vergrößerten Bild
+			if (!mSchriftArt || mSchriftArtDw != c.dw) {   // auch senkrecht glätten: die Voreinstellung lässt waagrechte Kanten kleiner Schrift treppig (24.12.2026)
+				if (mSchriftArt) { mSchriftArt->Release(); mSchriftArt = nullptr; }
+				// Ohne den Zusatzkontrast, den Windows grauer Schrift ab Werk gibt (1,0): er macht die Buchstaben fetter als das Original (Formtreue bei 4-fach 0,841 statt 0,865)
+				IDWriteFactory2* f2 = nullptr; IDWriteRenderingParams2* art = nullptr;
+				if (SUCCEEDED(c.dw->QueryInterface(__uuidof(IDWriteFactory2), reinterpret_cast<void**>(&f2)))) {
+					if (SUCCEEDED(f2->CreateCustomRenderingParams(1.8f, 0.5f, 0.0f, 0.0f, DWRITE_PIXEL_GEOMETRY_FLAT, DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC, DWRITE_GRID_FIT_MODE_DEFAULT, &art))) mSchriftArt = art;
+					f2->Release();
+				}
+				if (!mSchriftArt && FAILED(c.dw->CreateCustomRenderingParams(1.8f, 0.5f, 0.0f, DWRITE_PIXEL_GEOMETRY_FLAT, DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC, &mSchriftArt))) mSchriftArt = nullptr;
+				mSchriftArtDw = c.dw;
+			}
+			c.d2d->SetTextRenderingParams(mSchriftArt);
 			for (const Z& e : zl) {
 				const Lauf& l = *e.l;
 				float g[3], t[3], og[3], ot[3];
@@ -350,11 +437,19 @@ public:
 				const float sx = l.d.b / l.layoutB;
 				const float obenQuell = l.d.grundlinie > 0 ? float(l.d.grundlinie - c.bildschirm.top) - l.grundlinie1x
 				                                          : float(l.quell.top) + (float(l.quell.bottom - l.quell.top) - l.zeileH) * 0.5f;
-				const float lx = (float(l.quell.left) - ox) * z, ly = (obenQuell - oy) * z;
+				const float lx = (float(l.quell.left) + l.versatzX - ox) * z, ly = (obenQuell + l.versatzY - oy) * z;
 				c.d2d->SetTransform(D2D1::Matrix3x2F::Scale(z * sx, z) * D2D1::Matrix3x2F::Translation(lx, ly));
 				c.pinsel->SetColor(D2D1::ColorF(ot[0], ot[1], ot[2], 1.0f));
 				c.d2d->DrawTextLayout(D2D1::Point2F(0, 0), l.layout, c.pinsel, D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
 				c.d2d->SetTransform(D2D1::Matrix3x2F::Identity());
+				for (const auto& u : l.strich) {
+					float in[3] = { u.second[0], u.second[1], u.second[2] }, o[3];
+					tnFilter(in, f, umg, o, l.grund);
+					c.pinsel->SetColor(D2D1::ColorF(o[0], o[1], o[2], 1.0f));
+					auto rund = [](float v) { return std::floor(v + 0.5f); };
+					c.d2d->FillRectangle(D2D1::RectF(rund((float(l.quell.left + u.first.left) - ox) * z), rund((float(l.quell.top + u.first.top) - oy) * z),
+						rund((float(l.quell.left + u.first.right) - ox) * z), rund((float(l.quell.top + u.first.bottom) - oy) * z)), c.pinsel);
+				}
 				if (l.markeH > 0) markeZeichnen(c, l, f, umg, ox, oy, z);   // Rechtschreib-Welle über den neuen Text legen
 				// Schreibmarke (sichtbar gerade): wie Windows sie zeichnet - umkehrend: Balken in umgekehrter Grundfarbe, der Text darin in umgekehrter Schriftfarbe,
 				// scharf neu gezeichnet. (Früher wurde das Pixelbild zurückkopiert: bei breiter Marke - Windows-Einstellung Textcursor-Stärke - ein grauer,
@@ -377,6 +472,7 @@ public:
 				c.d2d->PopAxisAlignedClip();
 				gezeichnet++;
 			}
+			c.d2d->SetTextRenderingParams(nullptr);
 			c.d2d->EndDraw();
 		}
 		int bereit = 0, veraltet = 0, abgelehnt = 0;
@@ -415,11 +511,14 @@ private:
 	struct Verlauf { uint64_t gen = 0; std::vector<RECT> r; };
 	struct Lauf {
 		TnLaufDaten d;
+		std::wstring textRoh;          // Text wie geliefert (d.text ist für das Layout bereinigt)
 		RECT quell{};                  // Quell-Koordinaten (Bildschirm-relativ)
 		bool bereit = false, veraltet = false, abgelehnt = false;
 		bool formAbgelehnt = false;    // abgelehnt NUR für das Neuzeichnen (Schriftart fehlt, Breite, Buchstabenform); Grund und Farben sind geprüft, der Lauf dient dem Textwissen von "zweifarbig"
+		std::vector<std::pair<RECT, std::array<float, 3>>> strich;   // Unterstreichung: Stücke im Lauf (Quellpixel ab quell) mit Farbe
 		std::vector<uint32_t> marke; int markeH = 0;   // Markierungen (Rechtschreib-Welle) zum Überlagern: Farbe | Deckung << 24, b x markeH Quellpixel ab quell.top
 		mutable ID2D1Bitmap* markeBmp = nullptr; mutable float markeSchluessel = -1;   // daraus gebaute Direct2D-Bitmap (gefiltert) und ihr Filter-Schlüssel
+		float versatzX = 0, versatzY = 0;     // Lage gegen die Bildpixel ausgerichtet (tnVersatz), Quellpixel
 		float gestalt = -1;                   // Formvergleich mit dem Bild (tnGestaltWert), -1 = nicht geprüft
 		bool schnappPruefen = false;          // beim Aufnehmen: seit dem Stand gemeldete Änderung - Pixel gegen das Abbild vom Stand vergleichen
 		bool pruefen = false;                 // ein Änderungs-Rechteck hat den Lauf berührt: vor dem nächsten Zeichnen die Pixel mit der Referenz vergleichen
@@ -440,6 +539,8 @@ private:
 	ID3D11Texture2D* mSchnapp = nullptr; uint64_t mSchnappGen = 0;   // Abbild des Bildschirms zum Stand mSchnappGen (siehe vorNeuemBild)
 	std::string mVeraltetGrund; // für lm_holeTextNeuGruende: was den letzten Lauf beim Aufnehmen veralten ließ
 	std::map<std::wstring, CacheEintrag> mCache; IDWriteFactory* mDw = nullptr;
+	int mBreitenArt = 0;   // Browser: > 0 = genaue Buchstabenbreiten, < 0 = auf Pixel gerundet. Lange Zeilen zeigen es, bei kurzen Wörtern passt oft beides
+	IDWriteRenderingParams* mSchriftArt = nullptr; IDWriteFactory* mSchriftArtDw = nullptr;
 	ID3D11Texture2D* mLager = nullptr; int mLagerB = 0, mLagerH = 0;
 	size_t mRefSumme = 0;                  // Pixel aller Referenzkopien
 	ID3D11Texture2D* mScratch = nullptr;   // Kopie der Ausgabe-Größe zum Sichern der Schreibmarke
@@ -448,6 +549,8 @@ private:
 	// besser passende gewinnt. Größe in Quell-Pixeln (em). Rückgabe false: Schriftart fehlt oder Layout nicht baubar.
 	bool layoutHolen(IDWriteFactory* dw, const TnLaufDaten& d, CacheEintrag& aus) {
 		std::wstring schluessel = d.art + L"\x1f" + std::to_wstring(int(d.px * 100)) + L"\x1f" + std::to_wstring(d.gewicht) + L"\x1f" + std::to_wstring(d.kursiv) + L"\x1f" + std::to_wstring(d.b) + L"\x1f" + d.text;
+		const bool browser = d.grundlinie <= 0, kurz = browser && d.text.size() < 16;
+		if (kurz) schluessel += mBreitenArt > 0 ? L"\x1fn" : mBreitenArt < 0 ? L"\x1fg" : L"\x1f?";
 		auto it = mCache.find(schluessel);
 		if (it != mCache.end()) { aus = it->second; return aus.layout != nullptr; }
 		if (mCache.size() > 1200) { for (auto& e : mCache) if (e.second.layout) e.second.layout->Release(); mCache.clear(); }
@@ -466,7 +569,10 @@ private:
 				auto breite = [](IDWriteTextLayout* l) { DWRITE_TEXT_METRICS m{}; return (l && SUCCEEDED(l->GetMetrics(&m))) ? m.widthIncludingTrailingWhitespace : 0.0f; };
 				const float b1 = breite(l1), b2 = breite(l2);
 				IDWriteTextLayout* wahl = nullptr; float bw = 0;
-				if (l1 && l2) { if (std::fabs(b2 - d.b) <= std::fabs(b1 - d.b)) { wahl = l2; bw = b2; l1->Release(); } else { wahl = l1; bw = b1; l2->Release(); } }
+				const float f1 = std::fabs(b1 - d.b), f2 = std::fabs(b2 - d.b);
+				if (l1 && l2 && browser && !kurz && std::fabs(f1 - f2) >= 1.0f) mBreitenArt = std::max(-8, std::min(8, mBreitenArt + (f1 < f2 ? 1 : -1)));
+				const bool gdi = kurz && mBreitenArt != 0 && f1 <= 1.5f && f2 <= 1.5f ? mBreitenArt < 0 : f2 <= f1;
+				if (l1 && l2) { if (gdi) { wahl = l2; bw = b2; l1->Release(); } else { wahl = l1; bw = b1; l2->Release(); } }
 				else if (l1) { wahl = l1; bw = b1; } else if (l2) { wahl = l2; bw = b2; }
 				if (wahl) {
 					DWRITE_LINE_METRICS lm{}; UINT32 n = 0;
@@ -491,9 +597,33 @@ private:
 		std::vector<TnLaufDaten> liste; uint64_t stand;
 		{ std::lock_guard<std::mutex> g(gTnSperre); liste = gTnListe; stand = gTnListeStand; }
 		mGesehen = zaehler; mStand = stand; mVeraltetGrund.clear(); mEinmaligTeuer = true;
-		markenFreigeben(); mLaeufe.clear(); mLaeufe.reserve(liste.size());
+		markenFreigeben();
+		// Was bisher gilt und am Bild noch stimmt, bleibt, bis die neue Liste dort etwas Gültiges hat: der Browser meldet die Lagen nach dem Scrollen verspätet,
+		// die neue Liste ist dann kurz falsch (24.12.2026). Eine leere Liste (Lupe aus, anderes Fenster) räumt alles. Layouts gehören dem Zwischenspeicher.
+		std::vector<Lauf> bisher;
+		if (!liste.empty() && mCache.size() + liste.size() * 2 < 1100) for (Lauf& l : mLaeufe) if (l.bereit && !l.abgelehnt && !l.veraltet && !l.ref.empty() && l.d.grundlinie <= 0) bisher.push_back(std::move(l));
+		mLaeufe.clear(); mLaeufe.reserve(liste.size() + bisher.size());
+		mRefSumme = 0;
+		for (const TnLaufDaten& d : liste) if (d.grundlinie <= 0 && d.text.size() >= 16) { CacheEintrag e; layoutHolen(c.dw, d, e); }   // lange Zeilen zuerst: sie bestimmen mBreitenArt
+		// Hinkt die ganze Liste hinterher? Mitgewanderte Zeilen (am Bild bestätigt) mit gleichem Text zeigen, um wie viel: die Mehrheit gilt für alle.
+		if (!bisher.empty()) {
+			std::map<int, int> stimmen; int alle = 0;
+			for (const Lauf& a : bisher) {
+				int treffer = 0, dy = 0;
+				for (const TnLaufDaten& d : liste) if (d.x == a.d.x && d.b == a.d.b && d.h == a.d.h && d.text == a.textRoh) { treffer++; dy = a.d.y - d.y; }
+				if (treffer == 1) { stimmen[dy]++; alle++; }   // mehrfach gleicher Text sagt nichts
+			}
+			for (const auto& v : stimmen) if (v.first != 0 && v.second * 2 > alle) { for (TnLaufDaten& d : liste) d.y += v.first; gTnGerollt++; break; }   // gTnGerollt: später noch einmal lesen
+		}
 		for (auto& d : liste) {
-			Lauf l; l.d = d;
+			bool doppelt = false;   // zweimal dieselbe Zeile in der Liste: übereinander gezeichnet würde sie fetter
+			for (const Lauf& a : mLaeufe) if (a.d.y == d.y && a.d.x == d.x && a.d.b == d.b && a.d.h == d.h && a.textRoh == d.text) { doppelt = true; break; }
+			if (doppelt) continue;
+			{ // unverändert dabei und am Bild noch gültig: nicht noch einmal auslesen und prüfen
+				size_t i = 0; for (; i < bisher.size(); i++) { const TnLaufDaten& a = bisher[i].d; if (a.y == d.y && a.x == d.x && a.b == d.b && a.h == d.h && a.farbe == d.farbe && a.gewicht == d.gewicht && a.kursiv == d.kursiv && a.art == d.art && bisher[i].textRoh == d.text) break; }
+				if (i < bisher.size()) { mRefSumme += bisher[i].ref.size(); mLaeufe.push_back(std::move(bisher[i])); bisher.erase(bisher.begin() + long(i)); continue; }
+			}
+			Lauf l; l.d = d; l.textRoh = d.text;
 			l.quell = RECT{ d.x - c.bildschirm.left, d.y - c.bildschirm.top, d.x - c.bildschirm.left + d.b, d.y - c.bildschirm.top + d.h };
 			auto ablehnen = [&](const char* grund) { l.abgelehnt = true; l.ablehnung = grund; };
 			auto formAblehnen = [&](const char* grund) { l.abgelehnt = true; l.formAbgelehnt = true; l.ablehnung = grund; };
@@ -530,10 +660,15 @@ private:
 			}
 			mLaeufe.push_back(std::move(l));
 		}
-		mRefSumme = 0;
 		auslesen(c);
 		pruefeGestalt(c);
 		pruefeGegenAbbild(c);
+		const size_t neue = mLaeufe.size();
+		for (Lauf& a : bisher) {
+			bool ersetzt = mLaeufe.size() >= size_t(TN_MAX_LAEUFE);
+			for (size_t i = 0; i < neue && !ersetzt; i++) { const Lauf& l = mLaeufe[i]; if (l.bereit && !l.abgelehnt && !l.veraltet && tnSchmutzTrifft(a.quell, l.quell)) ersetzt = true; }
+			if (!ersetzt) mLaeufe.push_back(std::move(a));
+		}
 	}
 
 	// Formprüfung: alle neu bereiten Läufe in Originalgröße in eine Probe-Fläche zeichnen (Direct2D, ein Rücklesen), mit den Bildpixeln vergleichen.
@@ -586,13 +721,28 @@ private:
 		for (const Tl& t : ts) {
 			Lauf& l = mLaeufe[t.i];
 			std::vector<uint8_t> r(size_t(t.b) * t.h), s(r.size());
-			for (int y = 0; y < t.h; y++) for (int x = 0; x < t.b; x++) r[size_t(y) * t.b + x] = m.bits[size_t(t.y + y) * m.pitch + size_t(t.x + x) * 4 + 3] > 128;
 			const int gr = int(l.grund[0] * 255 + 0.5f), gg = int(l.grund[1] * 255 + 0.5f), gb = int(l.grund[2] * 255 + 0.5f);
 			int dmax = 0; std::vector<int> ab(r.size());
 			for (size_t k = 0; k < ab.size(); k++) { const uint32_t p = l.ref[k]; ab[k] = std::max({ std::abs(int((p >> 16) & 255) - gr), std::abs(int((p >> 8) & 255) - gg), std::abs(int(p & 255) - gb) }); dmax = std::max(dmax, ab[k]); }
 			const int schwelle = std::max(40, dmax * 45 / 100);
 			for (size_t k = 0; k < ab.size(); k++) s[k] = ab[k] >= schwelle;
+			for (const auto& u : l.strich) for (int y = u.first.top; y < u.first.bottom && y < t.h; y++) for (int x = u.first.left; x < u.first.right; x++) s[size_t(y) * t.b + x] = 0;   // Unterstreichung auch nicht
 			for (int y = 0; y < t.h && l.markeH > 0; y++) for (int x = 0; x < t.b; x++) if ((l.marke[size_t(y) * t.b + x] >> 24) > 0) s[size_t(y) * t.b + x] = 0;   // Rechtschreib-Welle ist keine Schrift
+			auto alpha = [&](int x, int y) { return x >= 0 && x < t.b && y >= 0 && y < t.h ? int(m.bits[size_t(t.y + y) * m.pitch + size_t(t.x + x) * 4 + 3]) : 0; };
+			if (l.d.grundlinie <= 0) {   // Lage an den Bildpixeln ausrichten; die Grundlinie sitzt bei Windows und Browsern auf ganzen Pixeln
+				std::vector<float> zi(size_t(t.h), 0.0f), zs(size_t(t.h), 0.0f), si(size_t(t.b), 0.0f), ss(size_t(t.b), 0.0f);
+				std::vector<uint8_t> ohne(ab.size(), 0);
+				for (const auto& u : l.strich) for (int y = u.first.top; y < u.first.bottom && y < t.h; y++) for (int x = u.first.left; x < u.first.right; x++) ohne[size_t(y) * t.b + x] = 1;
+				for (int y = 0; y < t.h; y++) for (int x = 0; x < t.b; x++) {
+					const float a = float(alpha(x, y)) / 255.0f, w = ohne[size_t(y) * t.b + x] ? 0.0f : std::min(1.0f, float(ab[size_t(y) * t.b + x]) / float(std::max(1, dmax)));
+					zi[size_t(y)] += a; zs[size_t(y)] += w; si[size_t(x)] += a; ss[size_t(x)] += w;
+				}
+				const float oben = (float(t.h) - l.zeileH) * 0.5f;
+				l.versatzY = std::floor(oben + l.grundlinie1x + tnVersatz(zi, zs, 2.5f) + 0.5f) - (oben + l.grundlinie1x);
+				l.versatzX = tnVersatz(si, ss, 1.0f);
+			}
+			const int vx = int(std::floor(l.versatzX + 0.5f)), vy = int(std::floor(l.versatzY + 0.5f));
+			for (int y = 0; y < t.h; y++) for (int x = 0; x < t.b; x++) r[size_t(y) * t.b + x] = alpha(x - vx, y - vy) > 128;
 			l.gestalt = tnGestaltWert(r, s, t.b, t.h);
 			if (l.gestalt < TN_GESTALT_MIN) formAbweisen(t.i, "Text passt nicht zum Bild (Buchstabenform)");
 			else { mGestaltMin = std::min(mGestaltMin, l.gestalt); mGestaltSumme += l.gestalt; mGestaltAnzahl++; }
@@ -604,7 +754,7 @@ private:
 	// Läufe mit gemeldeter Änderung seit dem Stand: ihre Pixel im Abbild (Stand) gegen jetzt (Referenz aus dem Auslesen). Gleich oder nur die blinkende
 	// Schreibmarke: gültig. Sonst (oder nicht vergleichbar) veraltet - NVDA hat dann etwas gelesen, das nicht mehr zu sehen ist.
 	void pruefeGegenAbbild(const TnKontext& c) {
-		std::vector<Teil> teile; std::vector<size_t> weg;
+		std::vector<Teil> teile; std::vector<size_t> weg, gerollt;
 		for (size_t i = 0; i < mLaeufe.size(); i++) {
 			Lauf& l = mLaeufe[i]; if (!l.schnappPruefen) continue;
 			l.schnappPruefen = false;
@@ -618,13 +768,30 @@ private:
 			const int b = int(l.quell.right - l.quell.left), h = int(l.quell.bottom - l.quell.top);
 			std::vector<uint32_t> damals(size_t(b) * h);
 			for (int y = 0; y < h; y++) memcpy(&damals[size_t(y) * b], daten + size_t(t.dy + y) * pitch + size_t(t.dx) * 4, size_t(b) * 4);
-			if (tnAenderung(damals, l.ref, b, h) == 2) { l.veraltet = true; mVeraltetGrund = "Pixel seit dem Stand geändert"; }
+			if (tnAenderung(damals, l.ref, b, h) == 2) { l.veraltet = true; mVeraltetGrund = "Pixel seit dem Stand geändert"; gerollt.push_back(t.idx); }
 		}, mSchnapp);
 		if (!ok) for (const Teil& t : teile) mLaeufe[t.idx].veraltet = true;
 		for (size_t i : weg) mLaeufe[i].veraltet = true;
+		if (!gerollt.empty()) rolleMit(c, gerollt, mSchnapp);   // während des Lesens gescrollt: stand die Zeile im Abbild genauso, nur woanders, ist sie nicht veraltet
 	}
 
 	struct Teil { size_t idx; RECT g; int dx = 0, dy = 0; };
+
+	// Zurücklesen ohne Leerlauf: ein gewöhnliches Map wartet beim Scrollen je Bild rund 11 ms auf die Grafikkarte (gemessen 24.12.2026) und fragt dabei ständig nach.
+	// Hier schläft der Faden, bis die Grafikkarte sich meldet (EnqueueSetEvent); geht das nicht oder dauert es über 100 ms, wartet der Treiber wie bisher.
+	HANDLE mFertig = nullptr;
+	HRESULT mapGeduldig(ID3D11DeviceContext* kontext, ID3D11Resource* was, D3D11_MAPPED_SUBRESOURCE* ms) {
+		if (!mFertig) mFertig = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+		ID3D11Device* g = nullptr; kontext->GetDevice(&g);
+		IDXGIDevice2* d = nullptr;
+		if (mFertig && g && SUCCEEDED(g->QueryInterface(__uuidof(IDXGIDevice2), reinterpret_cast<void**>(&d)))) {
+			ResetEvent(mFertig);
+			if (SUCCEEDED(d->EnqueueSetEvent(mFertig)) && WaitForSingleObject(mFertig, 100) == WAIT_TIMEOUT) { CloseHandle(mFertig); mFertig = nullptr; }   // die späte Meldung darf kein späteres Warten verkürzen
+			d->Release();
+		}
+		if (g) g->Release();
+		return kontext->Map(was, 0, D3D11_MAP_READ, 0, ms);
+	}
 
 	// Liest die Rechtecke teile[i].g (Quell-Koordinaten) in EINEM Durchgang von der Grafikkarte: sie werden in eine Staging-Textur gepackt, einmal abgeholt.
 	// fn(Teil, daten, pitch) wird je Teil aufgerufen. Rückgabe false: nichts lesbar (dann ist fn nicht aufgerufen worden); zu große Teile werden in `weg` gemeldet.
@@ -656,7 +823,7 @@ private:
 			c.kontext->CopySubresourceRegion(mLager, 0, UINT(t.dx), UINT(t.dy), 0, quelle ? quelle : c.kopie, 0, &box);
 		}
 		D3D11_MAPPED_SUBRESOURCE ms;
-		if (FAILED(c.kontext->Map(mLager, 0, D3D11_MAP_READ, 0, &ms))) { for (auto& t : ok) weg.push_back(t.idx); return false; }
+		if (FAILED(mapGeduldig(c.kontext, mLager, &ms))) { for (auto& t : ok) weg.push_back(t.idx); return false; }
 		for (const Teil& t : ok) fn(t, (const uint8_t*)ms.pData, ms.RowPitch);
 		c.kontext->Unmap(mLager, 0);
 		return true;
@@ -676,7 +843,7 @@ private:
 
 	// Läufe, die ein Änderungs-Rechteck berührt hat: Pixel gegen die Referenz. Unverändert oder nur die Schreibmarke: Lauf bleibt gültig. Sonst veraltet.
 	void pruefeVeraenderte(const TnKontext& c) {
-		std::vector<Teil> teile; std::vector<size_t> weg;
+		std::vector<Teil> teile; std::vector<size_t> weg, gerollt;
 		for (size_t i = 0; i < mLaeufe.size(); i++) {
 			Lauf& l = mLaeufe[i]; if (!l.pruefen) continue;
 			l.pruefen = false;
@@ -692,7 +859,7 @@ private:
 			for (int y = 0; y < h; y++) memcpy(&neu[size_t(y) * b], daten + size_t(t.dy + y) * pitch + size_t(t.dx) * 4, size_t(b) * 4);
 			RECT box{};
 			const int art = tnAenderung(l.ref, neu, b, h, &box);
-			if (art == 2) { l.veraltet = true; return; }
+			if (art == 2) { l.veraltet = true; gerollt.push_back(t.idx); return; }
 			if (art == 1) l.caretBox = RECT{ l.quell.left + box.left, l.quell.top + box.top, l.quell.left + box.right, l.quell.top + box.bottom };
 			if (l.caretBox.right > l.caretBox.left) {
 				// Schreibmarke sichtbar? Dann liegt im Kasten die Umkehrung des Grundes (weit vom Grund), sonst der Grund selbst bzw. Schrift.
@@ -708,6 +875,55 @@ private:
 		});
 		(void)ok;
 		for (size_t i : weg) mLaeufe[i].veraltet = true;
+		if (!gerollt.empty()) rolleMit(c, gerollt);
+	}
+
+	// Beim Scrollen wandern die Läufe mit, statt bis zum nächsten Lesen als Pixelbild zu erscheinen (24.12.2026). Bis zu drei Zeilen dienen als Anker:
+	// steht ihr Bild unverändert weiter oben oder unten? Dann jeden Lauf an der neuen Stelle ganz vergleichen - nur wer Punkt für Punkt gleich ist, gilt weiter.
+	// Mit quelle (Abbild vom Lesebeginn) wird nur nachgesehen, ob die Zeile dort schon genauso stand; der Lauf bleibt, wo er ist.
+	void rolleMit(const TnKontext& c, const std::vector<size_t>& kandidaten, ID3D11Texture2D* quelle = nullptr) {
+		constexpr int STREIFEN = 160, WEIT = 700;
+		std::vector<size_t> k = kandidaten; std::vector<size_t> weg;
+		k.erase(std::remove_if(k.begin(), k.end(), [&](size_t i) { const Lauf& l = mLaeufe[i]; return l.ref.empty() || l.abgelehnt; }), k.end());
+		if (k.empty()) return;
+		std::vector<size_t> anker = k;
+		std::stable_sort(anker.begin(), anker.end(), [&](size_t a, size_t b) { return mLaeufe[a].quell.right - mLaeufe[a].quell.left > mLaeufe[b].quell.right - mLaeufe[b].quell.left; });
+		if (anker.size() > 3) anker.resize(3);
+		std::vector<Teil> teile;
+		for (size_t i : anker) {
+			const RECT& q = mLaeufe[i].quell;
+			teile.push_back({ i, RECT{ q.left, std::max<LONG>(0, q.top - WEIT), std::min<LONG>(q.right, q.left + STREIFEN), std::min<LONG>(c.hoehe, q.bottom + WEIT) } });
+		}
+		std::map<int, int> stimmen;
+		leseTeile(c, teile, weg, [&](const Teil& t, const uint8_t* daten, UINT pitch) {
+			const Lauf& l = mLaeufe[t.idx];
+			const int b = int(t.g.right - t.g.left), hn = int(t.g.bottom - t.g.top), h = int(l.quell.bottom - l.quell.top), lb = int(l.quell.right - l.quell.left);
+			std::vector<uint32_t> neu(size_t(b) * hn), alt(size_t(b) * h);
+			for (int y = 0; y < hn; y++) memcpy(&neu[size_t(y) * b], daten + size_t(t.dy + y) * pitch + size_t(t.dx) * 4, size_t(b) * 4);
+			for (int y = 0; y < h; y++) memcpy(&alt[size_t(y) * b], &l.ref[size_t(y) * lb], size_t(b) * 4);
+			for (int d : tnRollen(alt, b, h, neu, hn, int(l.quell.top - t.g.top))) stimmen[d]++;
+		}, quelle);
+		int dy = 0, meiste = 0;
+		for (const auto& s : stimmen) if (s.second > meiste || (s.second == meiste && std::abs(s.first) < std::abs(dy))) { meiste = s.second; dy = s.first; }
+		if (!meiste) return;
+		teile.clear(); weg.clear();
+		for (size_t i : k) {
+			RECT q = mLaeufe[i].quell; q.top += dy; q.bottom += dy;
+			if (q.top >= 0 && q.bottom <= c.hoehe) teile.push_back({ i, q });
+		}
+		if (teile.empty()) return;
+		leseTeile(c, teile, weg, [&](const Teil& t, const uint8_t* daten, UINT pitch) {
+			Lauf& l = mLaeufe[t.idx];
+			const int b = int(t.g.right - t.g.left), h = int(t.g.bottom - t.g.top);
+			for (int y = 0; y < h; y++) {
+				const uint32_t* z = (const uint32_t*)(daten + size_t(t.dy + y) * pitch + size_t(t.dx) * 4);
+				for (int x = 0; x < b; x++) if ((z[x] ^ l.ref[size_t(y) * b + x]) & 0xFFFFFFu) return;   // anders: bleibt veraltet
+			}
+			if (quelle) { l.veraltet = false; return; }
+			l.quell = t.g; l.d.y += dy; if (l.d.grundlinie > 0) l.d.grundlinie += dy;
+			if (l.caretBox.right > l.caretBox.left) { l.caretBox.top += dy; l.caretBox.bottom += dy; }
+			l.veraltet = false; gTnGerollt++;
+		}, quelle);
 	}
 
 	// Die Markierungen eines Laufs vergrößert (weich) über den neu gezeichneten Text legen; Farben durch denselben Filter wie Text und Pixelbild.
@@ -819,6 +1035,17 @@ private:
 			const float gf[3] = { ((l.d.farbe >> 16) & 255) / 255.0f, ((l.d.farbe >> 8) & 255) / 255.0f, (l.d.farbe & 255) / 255.0f };
 			const float lg = tnLum(grund), dg = tnLum(gf) - lg, dp = tnLum(probe) - lg;
 			if (std::fabs(dg) >= 0.15f && (dg > 0) == (dp > 0)) { for (int i = 0; i < 3; i++) tinte[i] = gf[i]; nvdaFarbe = true; }
+		}
+		{ // Unterstreichung (Verweise): das Neuzeichnen übermalt sie sonst
+			const int b = int(q.right - q.left), hh = int(q.bottom - q.top);
+			std::vector<int> weg(size_t(b) * hh);
+			for (int y = 0; y < hh; y++) for (int x = 0; x < b; x++) weg[size_t(y) * b + x] = abstand(pix(q.left + x, q.top + y));
+			const float oben = l.d.grundlinie > 0 ? 0.0f : (float(hh) - l.zeileH) * 0.5f;
+			l.strich.clear();
+			if (l.layout) for (const RECT& u : tnUnterstreichung(weg, b, hh, int(oben + l.grundlinie1x) + 1, l.d.px)) {
+				const uint32_t p = pix(q.left + (u.left + u.right) / 2, q.top + u.top);
+				l.strich.push_back({ u, { ((p >> 16) & 255) / 255.0f, ((p >> 8) & 255) / 255.0f, (p & 255) / 255.0f } });
+			}
 		}
 		// Markierungen (Rechtschreib-Welle) suchen: im Rechteck plus der Zeile darunter, die das Neuzeichnen mit übermalt. Gemessen gegen die Schriftfarbe von NVDA, wenn
 		// sie gilt - die abgetastete ist durch eine rote Welle auf Weiß selbst rötlich (die Welle ist so "weit vom Grund" wie schwarze Schrift); dann wird sie ohne

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Johannes Weingartner
 # SPDX-License-Identifier: GPL-2.0-or-later
-# NVZoom - Startmenü-Umweg für NVDA ohne Installation (0.2.34, Rückmeldung 21.12.2026: Installation nicht erlaubt).
+# NVZoom - Startmenü-Umweg für NVDA ohne Installation (0.2.34, Rückmeldung Heike 21.12.2026: sie darf NVDA nicht installieren).
 #
 # Ohne UIAccess liegt das Lupenfenster im normalen Fensterband; Windows legt Startmenü, Suche, Infocenter, Schnelleinstellungen und die
 # Taskleisten-Vorschau darüber - unvergrößert (siehe uiaccess.py). Die eingebaute Vollbild-Vergrößerung von Windows (MagSetFullscreenTransform,
