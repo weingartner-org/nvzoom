@@ -3,19 +3,41 @@
 # NVZoom - Schrift aus Programmen lesen, die UI Automation sprechen (24.12.2026): Text, Schriftart, Größe, Farbe und Lage der Zeilen in der Ansicht.
 # Gleiches Vorgehen wie webschrift.Leser (Browser, IAccessible2); hier fragt _frage das Textmuster der Windows-Schnittstelle. Die Maschine prüft jede Zeile am
 # Bild: falsche Angaben eines Programms geben kein falsches Bild, dort bleibt das vergrößerte Pixelbild.
+import collections
 import ctypes
 import ctypes.wintypes
+import os
 
 from . import webschrift
 
 _FAMILIE, _GROESSE, _GEWICHT, _FARBE, _KURSIV = 40005, 40006, 40007, 40008, 40014   # UIA_FontName/FontSize/FontWeight/ForegroundColor/IsItalic-AttributeId
+_GRUND, _GROSS, _TIEF, _HOCH = 40001, 40003, 40016, 40017   # BackgroundColor/CapStyle/IsSubscript/IsSuperscript-AttributeId
+_FRAGEN = (_FAMILIE, _GROESSE, _GEWICHT, _FARBE, _KURSIV, _GRUND, _GROSS, _TIEF, _HOCH)
 _ZEICHEN, _FORMAT, _WORT, _ZEILE = 0, 1, 2, 3   # TextUnit
 _ANFANG, _ENDE = 0, 1   # TextPatternRangeEndpoint
 ZEILEN_MAX = 120   # je Richtung
 
 
+_office = set()   # Schriftarten, nach denen im Ordner von Office schon gesucht wurde
+
+
+def officeSchrift(art: str) -> None:
+	"""Office lädt seine Hausschriften (Aptos) nur für sich selbst; für das Messen der Breite macht NVDA sie sich ebenso bekannt (nur im eigenen Prozess)."""
+	if art in _office:
+		return
+	_office.add(art)
+	ordner = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "FontCache", "4", "CloudFonts")
+	if not art or art[0] == "." or any(z in art for z in '\\/:*?"<>|') or not os.path.isdir(os.path.join(ordner, art)):
+		return
+	g = ctypes.WinDLL("gdi32")
+	for name in os.listdir(os.path.join(ordner, art)):
+		if name.lower().endswith(".ttf"):
+			g.AddFontResourceExW(ctypes.c_wchar_p(os.path.join(ordner, art, name)), 0x10, None)   # FR_PRIVATE
+
+
 def naturBreite(art: str, dicke: int, kursiv: bool, text: str) -> float:
 	"""Breite des Texts bei 100 Pixel Schriftgröße (GDI)."""
+	officeSchrift(art)
 	u, g = ctypes.WinDLL("user32"), ctypes.WinDLL("gdi32")
 	u.GetDC.restype = g.CreateFontW.restype = g.SelectObject.restype = ctypes.c_void_p
 	dc = ctypes.c_void_p(u.GetDC(None))
@@ -33,11 +55,9 @@ def tinte(daten, b: int, h: int) -> tuple[int, int] | None:
 	"""Erste und letzte Spalte mit Schrift in einer Zelle (BGRX): Spalten, die nicht einfarbig im Ton des Grunds sind; der Rand (2 Pixel, Gitterlinien) zählt nicht."""
 	if b < 8 or h < 8:
 		return None
-	mitte = (h // 2 * b + b - 4) * 4   # Grund: rechts in der Mitte; steht dort Schrift, links
-	grund = daten[mitte:mitte + 3]
-	links = (h // 2 * b + 3) * 4
-	if daten[links:links + 3] != grund and daten[(3 * b + b - 4) * 4:(3 * b + b - 4) * 4 + 3] != grund:
-		grund = daten[links:links + 3]
+	# Grund: die häufigste Farbe der linken Hälfte. Ein einzelnes Pixel (rechts in der Mitte) traf bei Zahlen die Schrift der Nachbarzelle (25.12.2026).
+	zaehler = collections.Counter(daten[(y * b + x) * 4:(y * b + x) * 4 + 3] for y in range(3, h - 3) for x in range(2, b // 2))
+	grund = zaehler.most_common(1)[0][0]
 	voll = []
 	for x in range(2, b - 2):
 		n = sum(max(abs(daten[(y * b + x) * 4 + k] - grund[k]) for k in range(3)) > 24 for y in range(3, h - 3))
@@ -46,6 +66,21 @@ def tinte(daten, b: int, h: int) -> tuple[int, int] | None:
 		if n:
 			voll.append(x)
 	return (voll[0], voll[-1] + 1) if voll else None
+
+
+def tinteLinks(daten, b: int, h: int, luecke: int) -> int:
+	"""Wie viele Spalten links vom rechten Rand gehört noch Schrift dazu? Bis zur Gitterlinie oder einer Lücke. Excel nennt bei rechtsbündigen Zahlen auch die linke Kante falsch (25.12.2026)."""
+	if b < 2 or h < 8:
+		return 0
+	grund = daten[(3 * b + b - 1) * 4:(3 * b + b - 1) * 4 + 3]   # oben rechts, über der Schrift
+	weit = 0
+	for i in range(1, b + 1):
+		n = sum(max(abs(daten[(y * b + b - i) * 4 + k] - grund[k]) for k in range(3)) > 24 for y in range(3, h - 3))
+		if n >= h - 7 or i - weit > luecke:
+			break
+		if n:
+			weit = i
+	return weit
 
 
 class _Format:
@@ -67,6 +102,11 @@ class _Stueck:
 		return 0, 0, self._l.format(self.bereich)
 
 
+def zellenBleiben(zellen, mitten) -> list:
+	"""Gelesene Zellen, in denen noch eine unveränderte Zeile steht; die anderen werden neu befragt (Text geändert, gescrollt)."""
+	return [z for z in zellen if any(z[0] <= x < z[2] and z[1] <= y < z[3] for x, y in mitten)]
+
+
 class UiaLeser(webschrift.Leser):
 	def __init__(self, ausschnitt, dpi: int = 96) -> None:
 		import UIAHandler
@@ -77,8 +117,16 @@ class UiaLeser(webschrift.Leser):
 		self._h = _Format
 		self.dpi = dpi
 		self._massstaebe = []   # gemessene Größe / gemeldete Größe (Word meldet Punkte ohne seinen eigenen Zoom)
+		self.zellen = []   # Rechtecke fertig gelesener Tabellenzellen
 		self._zelle = False   # Tabellenzelle (Excel): das Rechteck passt nicht zur Schrift
 		self._grund(ausschnitt)
+
+	def nachfuehren(self) -> None:
+		vorher = {z[0] for z in self.zeilen}
+		super().nachfuehren()
+		mitten = [((r[0] + r[2]) // 2, (r[1] + r[3]) // 2) for r, _t, _f in self.zeilen if r in vorher]
+		self.zellen = zellenBleiben(self.zellen, mitten)
+		self.flaechen += self.zellen
 
 	def _rechteck(self, t, _i):
 		self.aufrufe += 1
@@ -92,17 +140,24 @@ class UiaLeser(webschrift.Leser):
 			return None
 		return (round(min(x[0] for x in r)), round(min(x[1] for x in r)), round(max(x[2] for x in r)), round(max(x[3] for x in r)))
 
-	def _wert(self, bereich, nr):
+	def _werte(self, bereich) -> list:
+		"""Alle Angaben auf einmal (eine Frage statt neun), wo Windows das kann."""
 		self.aufrufe += 1
-		v = bereich.GetAttributeValue(nr)
-		return None if v is None or isinstance(v, (tuple, list)) or not isinstance(v, (int, float, str, bool)) else v
+		try:
+			return list(bereich.QueryInterface(self._u.IUIAutomationTextRange3).GetAttributeValues((ctypes.c_int * len(_FRAGEN))(*_FRAGEN), len(_FRAGEN)))
+		except Exception:
+			self.aufrufe += len(_FRAGEN)
+			return [bereich.GetAttributeValue(nr) for nr in _FRAGEN]
 
 	def format(self, bereich) -> dict:
-		"""Format in den Namen des Browsers; leer, wenn gemischt oder unbekannt."""
-		art, punkt = self._wert(bereich, _FAMILIE), self._wert(bereich, _GROESSE)
-		if not art or not punkt:
+		"""Format in den Namen des Browsers; leer, wenn gemischt oder unbekannt. Gemischt zählt JEDE Angabe: Word meldet Schriftart und Größe einer Zeile auch dann,
+		wenn darin ein Wort fett, rot oder markiert ist - die ganze Zeile wurde dann in einer Farbe und ohne Fettschrift gezeichnet (25.12.2026)."""
+		werte = self._werte(bereich)
+		if any(not isinstance(v, (int, float, str, tuple, list)) and v is not None and v == self._gemischt for v in werte):
 			return {}
-		dicke, farbe, kursiv = self._wert(bereich, _GEWICHT), self._wert(bereich, _FARBE), self._wert(bereich, _KURSIV)
+		art, punkt, dicke, farbe, kursiv, _grund, gross, tief, hoch = (v if isinstance(v, (int, float, str)) else None for v in werte)
+		if not art or not punkt or gross or tief or hoch:   # Kapitälchen, Hoch- und Tiefgestelltes: Größe und Lage stehen nicht in den Angaben
+			return {}
 		f = {"font-family": str(art), "roh-pt": round(float(punkt), 2), "font-weight": str(int(dicke or 400))}
 		if isinstance(farbe, int) and farbe >= 0:   # negativ = automatische Farbe: die Maschine bestimmt sie am Bild
 			f["color"] = "rgb(%d, %d, %d)" % (farbe & 255, farbe >> 8 & 255, farbe >> 16 & 255)
@@ -156,7 +211,14 @@ class UiaLeser(webschrift.Leser):
 				daten = webschrift.bildschirm(lage[0], lage[1], b, h)
 				spalten = tinte(daten, b, h) if daten else None
 				if spalten:
-					lage = (lage[0] + max(0, spalten[0] - 1), lage[1], lage[0] + min(b, spalten[1] + 1), lage[3])
+					links, rechts = lage[0] + max(0, spalten[0] - 1), lage[0] + min(b, spalten[1] + 1)
+					if rechts - links < natur:   # vielleicht fehlt der Anfang: nach links weitersuchen
+						mehr = max(0, round(natur - (rechts - links))) + 8
+						daten = webschrift.bildschirm(links + 1 - mehr, lage[1], mehr, h)
+						dazu = tinteLinks(daten, mehr, h, max(4, h // 5)) if daten else 0
+						if dazu and rechts - links + dazu <= natur + 2:   # Schrift ist nie breiter als ihr Vorschub; sonst war es ein Rest der Gitterlinie
+							links -= dazu
+					lage = (links, lage[1], rechts, lage[3])
 		if (lage, kern) in self.schonDa:
 			return
 		anker = _Stueck(self, bereich, len(kern))
@@ -201,6 +263,19 @@ class UiaLeser(webschrift.Leser):
 				break
 		return None, None
 
+	def _leiste(self, ding):
+		"""Menüband oder Statusleiste von Office: die ganze Fläche auf einmal auslassen. Sonst gingen alle Fragen für Symbole drauf, und die Zellen darunter kamen nie dran (25.12.2026)."""
+		gang = self._client.RawViewWalker
+		for _i in range(14):
+			self.aufrufe += 1
+			if ding.CurrentClassName == "NetUIHWNDElement":
+				r = ding.CurrentBoundingRectangle
+				return (r.left, r.top, r.right, r.bottom)
+			ding = gang.GetParentElement(ding)
+			if not ding:
+				break
+		return None
+
 	def _frage(self, x, y):
 		self.aufrufe += 2
 		ding = self._client.ElementFromPoint(ctypes.wintypes.POINT(x, y))
@@ -212,6 +287,10 @@ class UiaLeser(webschrift.Leser):
 		besitzer, muster = self._textmuster(ding)
 		if muster is None:
 			self.objekte.add(nr)
+			leiste = self._leiste(ding)
+			if leiste:
+				self.flaechen.append(leiste)
+				return
 			r = ding.CurrentBoundingRectangle
 			if (r.right - r.left) * (r.bottom - r.top) < 40000:   # Symbol, Schaltfläche ohne Textmuster: nicht weiter befragen
 				self.flaechen.append((r.left, r.top, r.right, r.bottom))
@@ -239,6 +318,10 @@ class UiaLeser(webschrift.Leser):
 				yield None
 				if zeile.Move(_ZEILE, richtung) == 0:
 					break
+		if self._zelle:   # die ganze Zelle ist gelesen: Excel nennt den Text schmaler, als er ist - der Rest der Zelle wurde sonst immer wieder befragt, bis das Fragenlimit erreicht war
+			r = besitzer.CurrentBoundingRectangle
+			self.zellen = [z for z in self.zellen if z != (r.left, r.top, r.right, r.bottom)][-600:] + [(r.left, r.top, r.right, r.bottom)]
+			self.flaechen.append(self.zellen[-1])
 		if len(self.zeilen) == vorher:
 			self._leer = getattr(self, "_leer", {})
 			self._leer[nr] = self._leer.get(nr, 0) + 1
@@ -247,6 +330,8 @@ class UiaLeser(webschrift.Leser):
 
 
 def _selbstpruefung() -> None:
+	assert zellenBleiben([(0, 0, 10, 10), (10, 0, 20, 10)], [(12, 5)]) == [(10, 0, 20, 10)]
+	assert zellenBleiben([(0, 0, 10, 10)], []) == []
 	b, h = 40, 20
 	bild = bytearray(b"\xff\xff\xff\0" * (b * h))
 	for y in range(6, 14):
@@ -255,4 +340,15 @@ def _selbstpruefung() -> None:
 	for y in range(h):   # Gitterlinie am rechten Rand zählt nicht
 		bild[(y * b + b - 1) * 4] = 0
 	assert tinte(bytes(bild), b, h) == (5, 22) and tinte(b"\xff\xff\xff\0" * (b * h), b, h) is None
+	assert tinteLinks(b"\xff\xff\xff\0" * (b * h), b, h, 9) == 0
+	nachbar = bytearray(bild)   # Schrift der Nachbarzelle rechts in der Mitte und Schrift links in der Mitte: der Grund bleibt weiß
+	nachbar[(h // 2 * b + 3) * 4] = nachbar[(h // 2 * b + b - 4) * 4] = 0
+	assert tinte(bytes(nachbar), b, h) == (3, 37)
+	zahl = bytearray(b"\xff\xff\xff\0" * (b * h))
+	for y in range(h):
+		zahl[(y * b + 10) * 4] = 0   # Gitterlinie, davor die Nachbarzelle
+		if 5 < y < 14:
+			for x in (4, 18, 25, 33):
+				zahl[(y * b + x) * 4] = 0
+	assert tinteLinks(bytes(zahl), b, h, 9) == 22 and tinteLinks(bytes(zahl), b, h, 6) == 0, "bis zur Gitterlinie; große Lücke beendet"
 	print("uiaschrift: alle Prüfungen bestanden")

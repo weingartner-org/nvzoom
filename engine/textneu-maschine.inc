@@ -352,6 +352,66 @@ public:
 				for (int k = 0; k < 10; k++) for (int y = 4; y < 27; y++) { ct[size_t(y) * b + 5 + k * 11] = 0xFFFF8040u; ct[size_t(y) * b + 6 + k * 11] = 0xFF000000u; ct[size_t(y) * b + 7 + k * 11] = 0xFF4060FFu; }   // ClearType-Säume über die ganze Höhe
 				pruefe(tnMarkenMaske(ct, b, h, weiss, schwarz, 20).empty(), "Gegenprobe Markierung: ClearType-Farbsäume über die ganze Schrifthöhe sind keine Welle");
 			}
+			{ // 25.12.2026 (Calc): Gitterlinien am Rand des Laufs und Tinte je Farbkanal
+				const int b = 14, h = 24, weiss[3] = { 255, 255, 255 }; std::vector<uint32_t> z(size_t(b + 2) * (h + 2), 0xFFFFFFFFu);
+				for (int x = 0; x < b + 2; x++) z[size_t(h + 1) * (b + 2) + x] = z[size_t(1) * (b + 2) + x] = 0xFFCCCCCCu;
+				for (int y = 0; y < h + 2; y++) z[size_t(y) * (b + 2) + b] = 0xFFCCCCCCu;
+				const auto li = tnGitter(z, b, h, weiss);
+				pruefe(li.size() == 3 && li[0].top == 0 && li[1].top == h && li[2].left == b - 1 && li[2].bottom == h, "Tabelle: Gitterlinien oben, unter dem Lauf und rechts gefunden (" + std::to_string(li.size()) + ")");
+				for (int y = 0; y < h + 2; y++) z[size_t(y) * (b + 2)] = 0xFFFFFFFFu;
+				const auto kurz = tnGitter(z, b, h, weiss); pruefe(kurz.size() == 1, "Gegenprobe Tabelle: eine Linie, die am Rand des Laufs endet, ist keine Gitterlinie");
+				const float gw[3] = { 1, 1, 1 }; float t1[3] = { 0.25f, 0.12f, 0.2f }, t2[3] = { 0.2f, 0.25f, 0.45f };
+				std::vector<uint32_t> ct, blau;
+				for (int k = 0; k < 8; k++) { ct.push_back(0xFF500000u); ct.push_back(0xFF000060u); ct.push_back(0xFF303030u); blau.push_back(0xFF1F5080u); blau.push_back(0xFF404070u); blau.push_back(0xFF1F3864u); }
+				tnTinteJeKanal(ct, gw, t1); tnTinteJeKanal(blau, gw, t2);
+				pruefe(t1[0] < 0.02f && t1[1] < 0.02f && t1[2] < 0.02f, "Tinte: schwarze ClearType-Ziffer ohne reines Pixel wird schwarz, nicht violett");
+				pruefe(std::fabs(t2[0] - 0x1F / 255.0f) < 0.02f && std::fabs(t2[2] - 0x64 / 255.0f) < 0.02f, "Gegenprobe Tinte: dunkelblaue Schrift bleibt dunkelblau");
+			}
+			{ // 25.12.2026 (Word): was außer dem Text im Lauf steht. "Text": 12 Striche mit einer Lücke (Leerzeichen) in der Mitte, Zeile 8 bis 22
+				const int b = 160, h = 32; const float px = 24; const size_t N = size_t(b) * h;
+				std::vector<uint8_t> probe(N, 0), ohne(N, 0);
+				for (int k = 0; k < 12; k++) for (int y = 8; y < 22; y++) for (int x = 0; x < 3; x++) probe[size_t(y) * b + (k < 6 ? 4 : 18) + k * 11 + x] = 255;
+				std::vector<int> grundbild(N, 0); for (size_t i = 0; i < N; i++) grundbild[i] = probe[i];
+				auto mitKasten = [&](int x0, int y0, int x1, int y1, int wert) { auto w = grundbild; for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) w[size_t(y) * b + x] = std::max(w[size_t(y) * b + x], wert); return w; };
+				auto pr = [&](const std::vector<int>& w) { return tnRest(w, probe, ohne, b, h, px, 255); };
+				const TnRest nur = pr(grundbild);
+				pruefe(!nur.fremd && !nur.fehlt && nur.striche.empty() && nur.punkte.empty() && nur.schreibmarke.right == 0, "Rest im Lauf: reiner Text - nichts Zusätzliches gefunden");
+				{ std::vector<int> w(N, 0); for (int y = 1; y < h; y++) for (int x = 2; x < b; x++) w[size_t(y) * b + x] = grundbild[size_t(y - 1) * b + x - 2];
+				  const TnRest r = pr(w); pruefe(!r.fremd && !r.fehlt && r.striche.empty(), "Rest im Lauf: derselbe Text um 2 und 1 Pixel versetzt gilt noch als gleich"); }
+				{ const TnRest r = pr(mitKasten(4, 15, 62, 17, 255)); pruefe(!r.fremd && r.striche.size() == 2 && r.striche[0].left == 4 && r.striche[0].right == 62 && r.striche[0].top == 15, "Rest im Lauf: durchgestrichenes Wort - zwei Bildzeilen Linie gefunden (" + std::to_string(r.striche.size()) + ")"); }
+				{ // zwei Querstriche nebeneinander ("gt"), im Bild verbunden und eine Zeile höher als im gerechneten Text; Gegenprobe: dieselbe Linie drei Zeilen höher
+					auto p2 = probe; for (int x = 4; x < 32; x++) if (x < 17 || x > 18) for (int y = 11; y < 13; y++) p2[size_t(y) * b + x] = 255;
+					auto bild = [&](int y0) { std::vector<int> w(N, 0); for (size_t i = 0; i < N; i++) w[i] = probe[i]; for (int x = 4; x < 32; x++) for (int y = y0; y < y0 + 2; y++) w[size_t(y) * b + x] = 255; return w; };
+					const TnRest r = tnRest(bild(10), p2, ohne, b, h, px, 255), g = tnRest(bild(3), p2, ohne, b, h, px, 255);
+					pruefe(r.striche.empty() && !r.fremd, "Rest im Lauf: verbundene Querstriche zweier Buchstaben (gt) sind keine Linie (" + std::to_string(r.striche.size()) + ")");
+					pruefe(g.striche.size() == 2, "Gegenprobe Rest im Lauf: dieselbe Linie abseits der Buchstaben wird gefunden (" + std::to_string(g.striche.size()) + ")"); }
+				{ const TnRest r = pr(mitKasten(4, 25, 62, 26, 255)); pruefe(!r.fremd && r.striche.size() == 1 && r.striche[0].top == 25, "Rest im Lauf: nur ein Wort der Zeile unterstrichen - Linie gefunden"); }
+				{ const TnRest r = pr(mitKasten(2, 2, 64, 30, 90)); pruefe(r.fremd, "Rest im Lauf: farbig markiertes Wort - Lauf bleibt Pixelbild"); }
+				{ const TnRest r = pr(mitKasten(70, 14, 74, 18, 255)); pruefe(!r.fremd && r.punkte.size() == 1 && std::fabs(r.punkte[0].x - 72) < 0.1f && std::fabs(r.punkte[0].y - 16) < 0.1f && r.punkte[0].r > 1.8f && r.punkte[0].r < 2.8f, "Rest im Lauf: Leerzeichen-Punkt in der Lücke gefunden, Lage und Größe stimmen"); }
+				{ const TnRest r = pr(mitKasten(66, 8, 76, 22, 255)); pruefe(r.fremd && r.punkte.empty(), "Rest im Lauf: ein Zeichen, das im Text nicht vorkommt - Lauf bleibt Pixelbild"); }
+				{ auto w = grundbild; for (int y = 0; y < h; y++) for (int x = 0; x < b; x++) if (x >= 80 && x < 105) w[size_t(y) * b + x] = 0; const TnRest r = pr(w); pruefe(r.fehlt, "Rest im Lauf: im Bild fehlen Zeichen des Texts - Lauf bleibt Pixelbild"); }
+				{ auto w = grundbild; for (int y = 0; y < h; y++) for (int x = 0; x < 11; x++) w[size_t(y) * b + x] = 255 - w[size_t(y) * b + x];
+				  const TnRest r = pr(w); pruefe(!r.fremd && !r.fehlt && r.schreibmarke.left == 0 && r.schreibmarke.right == 11, "Rest im Lauf: breite umkehrende Schreibmarke über dem ersten Buchstaben erkannt (0 bis 11: " + std::to_string(r.schreibmarke.left) + " bis " + std::to_string(r.schreibmarke.right) + ")"); }
+				{ // geglättete rote Welle wie in Word bei 200 %: Deckung statt Mischfarbe, keine Lücken
+					const float weiss[3] = { 1, 1, 1 }, schwarz[3] = { 0, 0, 0 }; std::vector<uint32_t> px2(N, 0xFFFFFFu), farbe;
+					for (int x = 4; x < 150; x++) { const float mitte = 25.5f + 1.5f * std::fabs(float((x + 40) % 8) - 4.0f) / 2.0f - 1.5f;
+						for (int y = 20; y < h; y++) { const float d = 1.0f - std::fabs(float(y) - mitte) / 1.1f; if (d <= 0) continue; const uint32_t c = uint32_t(255.0f * (1.0f - d)); px2[size_t(y) * b + x] = 0xFF0000u | c << 8 | c; } }
+					const auto m = tnMarkenMaske(px2, b, h, weiss, schwarz, px, &farbe); int voll = 0; bool rein = true;
+					for (int x = 4; x < 150 && !m.empty(); x++) { int s = 0; for (int y = 20; y < h; y++) { const size_t i = size_t(y) * b + x; s += m[i]; if (m[i] > 0) rein = rein && ((farbe[i] >> 8) & 255) < 70; } voll += s > 200; }
+					pruefe(voll >= 140 && rein, "Markierung: geglättete Word-Welle in jeder Spalte mit voller Deckung und reiner Farbe (" + std::to_string(voll) + " von 146 Spalten)"); }
+				{ // große Schrift (Word bei 140 %): dieselbe Welle, durch Wortlücke und Unterlängen in Stücke geteilt
+					const int bb = 420, hh = 100; const float weiss[3] = { 1, 1, 1 }, schwarz[3] = { 0, 0, 0 }; std::vector<uint32_t> px2(size_t(bb) * hh, 0xFFFFFFu), farbe; int soll = 0, ist = 0;
+					auto frei = [&](int x) { return (x >= 200 && x < 224) || (x >= 262 && x < 270) || (x >= 300 && x < 308); };
+					for (int x = 4; x < 410; x++) { if (x >= 200 && x < 224) continue; const float mitte = 87.0f + 1.5f * std::fabs(float((x + 40) % 8) - 4.0f) / 2.0f - 1.5f;
+						for (int y = 60; y < hh; y++) { if (frei(x)) { if (y < 92) px2[size_t(y) * bb + x] = 0; continue; } const float d = 1.0f - std::fabs(float(y) - mitte) / 1.1f; if (d <= 0) continue; const uint32_t c = uint32_t(255.0f * (1.0f - d)); px2[size_t(y) * bb + x] = 0xFF0000u | c << 8 | c; } }
+					const auto m = tnMarkenMaske(px2, bb, hh, weiss, schwarz, 81.0f, &farbe);
+					for (int x = 4; x < 410; x++) if (!frei(x)) { soll++; int s = 0; for (int y = 60; y < hh && !m.empty(); y++) s += m[size_t(y) * bb + x]; ist += s > 200; }
+					pruefe(ist >= soll - 6, "Markierung: Welle bei großer Schrift, geteilt durch Wortlücke und Unterlängen, bleibt ganz (" + std::to_string(ist) + " von " + std::to_string(soll) + " Spalten)"); }
+				{ // Schreibmarke über einem senkrechten Strich mit geglätteter Kante (N am Zeilenanfang)
+					auto w = grundbild; auto p2 = probe; for (int y = 8; y < 22; y++) p2[size_t(y) * b + 3] = 140;
+					for (int y = 0; y < h; y++) for (int x = 0; x < 11; x++) w[size_t(y) * b + x] = 255 - (x == 3 && y >= 8 && y < 22 ? 100 : w[size_t(y) * b + x]);
+					const TnRest r = tnRest(w, p2, ohne, b, h, px, 255); pruefe(r.schreibmarke.left == 0 && r.schreibmarke.right == 11, "Rest im Lauf: Schreibmarke über einer geglätteten Kante bleibt ein Stück (" + std::to_string(r.schreibmarke.left) + " bis " + std::to_string(r.schreibmarke.right) + ")"); }
+			}
 			pruefe(tnBreitePasst(100, 100) && tnBreitePasst(100, 108) && tnBreitePasst(108, 100) && !tnBreitePasst(100, 112) && !tnBreitePasst(100, 90) && !tnBreitePasst(0, 10) && !tnBreitePasst(10, 0),
 				"Laufbreite gegen Layoutbreite: bis 8 % Abweichung passt, darüber nicht (Gegenprobe 112 und 90 von 100)");
 			const TnAusschnitt a = tnAusschnitt(RECT{ 1920, 0, 3840, 1080 }, 20.0f, 10.5f, 4.0f, 1920, 1080, 1920, 1080);

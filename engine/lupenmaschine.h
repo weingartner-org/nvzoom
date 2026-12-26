@@ -519,7 +519,7 @@ typedef struct LmTaktBild {
 	int32_t vgVerworfen;         // ... davon ohne geänderte Pixel verworfen
 	int32_t vgZuSpaet;           // ... ohne Antwort in der Wartezeit (bleiben als geändert)
 	int32_t vgWarteUs;           // (14.12.2026) so lange (Mikrosekunden) hat der Zeichenfaden in diesem Bild auf die Antworten der Prüfung gewartet
-	// 20.12.2026 (Flimmern weich/scharf aus Heikes Videos): warum der Kachelspeicher seit dem letzten Bild ganz ungültig wurde (neue Generation), Bits:
+	// 20.12.2026 (Flimmern weich/scharf aus Videos eines Nutzers): warum der Kachelspeicher seit dem letzten Bild ganz ungültig wurde (neue Generation), Bits:
 	// 1 Shader-Fassung, 2 Konstanten (Einstellung), 4 Zusatz (Foto-Maske, Textwissen, Bildschirm, Shader-Stufe, Kopie), 8 Zoom, 16 Erfassung "alles" (Inhalt unbekannt),
 	// 32 Ring neu angelegt, 64 neue Erfassung mit der alten Kopie verglichen (statt alles), 0 = keine neue Generation
 	int32_t ungueltigGrund;

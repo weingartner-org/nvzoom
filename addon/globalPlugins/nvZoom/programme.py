@@ -380,7 +380,7 @@ def schreibeBasis(conf, schluessel: str, wert) -> None:
 # ---------------------------------------------------------------------------------------------------------------------------------
 # Startassistent: Seiten, Auswahl, Werte (ohne wx)
 
-ASSISTENT_ZOOM = (2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 16.0)  # bis 16-fach wie Einstellungsseite und Schnellwahl (Heike 18.12.: "über das Menü nur bis 8x")
+ASSISTENT_ZOOM = (2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 12.0, 16.0)  # bis 16-fach wie Einstellungsseite und Schnellwahl (Rückmeldung 18.12.: "über das Menü nur bis 8x")
 ASSISTENT_FARBEN = (  # (Name in logik.FILTER_NAMEN, Anzeige)
 	("normal", N_("Normal (Farben bleiben, wie sie sind)")),
 	("invertiert", N_("Invertiert (Hell wird dunkel und umgekehrt)")),

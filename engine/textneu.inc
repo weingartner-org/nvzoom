@@ -110,6 +110,34 @@ inline std::vector<RECT> tnUnterstreichung(const std::vector<int>& weg, int b, i
 	return aus;
 }
 
+// Gitterlinien einer Tabelle am Rand des Laufs (LibreOffice Calc, 25.12.2026): einfarbige Zeilen oder Spalten, die außerhalb des Laufs weitergehen. Das Neuzeichnen übermalte sie.
+// px: (b + 2) x (h + 2) Pixel, der Lauf mit einem Pixel Rand; g: Grund (0..255). Gesucht wird nur in den äußersten drei Zeilen/Spalten und der Zeile darunter (sie wird mit übermalt).
+inline std::vector<RECT> tnGitter(const std::vector<uint32_t>& px, int b, int h, const int g[3]) {
+	std::vector<RECT> aus; const int B = b + 2; if (b < 1 || h < 8 || px.size() != size_t(B) * size_t(h + 2)) return aus;
+	auto weit = [](uint32_t p, int r, int gg, int bb) { return std::max({ std::abs(int((p >> 16) & 255) - r), std::abs(int((p >> 8) & 255) - gg), std::abs(int(p & 255) - bb) }); };
+	auto linie = [&](int x, int y, int dx, int dy, int n) {
+		const uint32_t c = px[size_t(y) * B + x]; if (weit(c, g[0], g[1], g[2]) < 24) return false;
+		for (int k = 1; k < n; k++) if (weit(px[size_t(y + dy * k) * B + x + dx * k], int((c >> 16) & 255), int((c >> 8) & 255), int(c & 255)) > 10) return false;
+		return true; };
+	for (int y : { 0, 1, 2, h - 3, h - 2, h - 1, h }) if (linie(0, y + 1, 1, 0, b + 2)) aus.push_back(RECT{ 0, y, b, y + 1 });
+	if (b >= 6) for (int x : { 0, 1, 2, b - 3, b - 2, b - 1 }) if (linie(x + 1, 0, 0, 1, h + 2)) aus.push_back(RECT{ x, 0, x + 1, h });
+	return aus;
+}
+
+// Tinte aus den Pixeln, wenn das Programm keine Farbe nennt: je Farbkanal der Wert mit der vollsten Deckung. Bei ClearType erreicht oft kein einzelnes Pixel alle drei Kanäle,
+// das Mittel der dunkelsten machte einzelne Ziffern violett (Calc, 25.12.2026). werte: Pixel der Schrift ohne Markierungen; tinte: bisherige Schätzung.
+inline void tnTinteJeKanal(const std::vector<uint32_t>& werte, const float grund[3], float tinte[3]) {
+	if (werte.size() < 12) return;
+	for (int i = 0; i < 3; i++) {
+		const bool dunkler = tinte[i] < grund[i]; std::vector<int> v; v.reserve(werte.size());
+		for (uint32_t p : werte) v.push_back(int((p >> (16 - 8 * i)) & 255));
+		const size_t k = std::min<size_t>(2, v.size() - 1);   // das drittstärkste: ein einzelner Ausreißer zählt nicht
+		if (dunkler) std::nth_element(v.begin(), v.begin() + k, v.end()); else std::nth_element(v.begin(), v.begin() + k, v.end(), [](int a, int b) { return a > b; });
+		const float neu = float(v[k]) / 255.0f;
+		if (std::fabs(neu - tinte[i]) < 0.35f) tinte[i] = neu;
+	}
+}
+
 // Berührt ein Änderungs-Rechteck (Quell-Koordinaten) das Rechteck eines Laufs?
 inline bool tnSchmutzTrifft(const RECT& lauf, const RECT& s) {
 	if (s.right <= s.left || s.bottom <= s.top) return false;
@@ -181,13 +209,103 @@ inline float tnGestaltWert(const std::vector<uint8_t>& r, const std::vector<uint
 	return vereinigungSumme > 0 ? float(schnittSumme) / float(vereinigungSumme) : 0.0f;
 }
 
+inline float tnKlemme(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 inline float tnLum(const float c[3]) { return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2]; }
+
+// Was steht im Lauf AUSSER dem Text? (25.12.2026, Word: durchgestrichen, teilweise unterstrichen, Marker, Leerzeichen-Punkte - alles wurde übermalt.)
+// weg = Abstand je Pixel zum Grund, probe = Deckung des neu gezeichneten Texts (0..255) in Originalgröße, ohne = schon erklärte Pixel (Welle, Unterstreichung).
+struct TnRest {
+	std::vector<RECT> striche;                       // lange waagrechte Linien, je Bildzeile ein Stück: werden über den Text gelegt
+	struct Punkt { float x, y, r; };
+	std::vector<Punkt> punkte;                       // Formatierungszeichen: der Punkt, mit dem Word ein Leerzeichen zeigt
+	RECT schreibmarke{ 0, 0, 0, 0 };
+	bool fremd = false, fehlt = false;               // etwas Unbekanntes steht da / vom Text ist etwas nicht zu sehen: nicht neu zeichnen
+};
+// Schreibmarke im Bild (umkehrender Balken): Spalten, in denen Bild und Text fast überall verschieden sind.
+inline RECT tnSchreibmarke(const std::vector<int>& weg, const std::vector<uint8_t>& probe, int b, int h) {
+	auto voll = [&](int x) { int n = 0; for (int y = 0; y < h; y++) n += (weg[size_t(y) * b + x] >= 100) != (probe[size_t(y) * b + x] > 128); return n * 100 >= h * 78; };
+	for (int x = 0; x < b;) {
+		if (!voll(x)) { x++; continue; }
+		int e = x + 1; for (int k = e; k < b && k - e <= 2; k++) if (voll(k)) e = k + 1;   // bis zwei Spalten unklar: geglättete Kante eines senkrechten Strichs unter der Marke
+		if (e - x <= 64 && (e - x) * 100 <= b * 60) return RECT{ x, 0, e, h };
+		x = e;
+	}
+	return RECT{ 0, 0, 0, 0 };
+}
+inline TnRest tnRest(const std::vector<int>& weg, const std::vector<uint8_t>& probe, const std::vector<uint8_t>& ohne, int b, int h, float px, int dmax) {
+	TnRest aus; const size_t N = size_t(b) * size_t(h);
+	if (b <= 0 || h <= 0 || weg.size() != N || probe.size() != N || ohne.size() != N || dmax <= 0) return aus;
+	aus.schreibmarke = tnSchreibmarke(weg, probe, b, h);
+	const RECT& sm = aus.schreibmarke;
+	std::vector<uint8_t> bild(N, 0), weit(N, 0), text(N, 0);
+	for (int y = 0; y < h; y++) for (int x = 0; x < b; x++) {
+		const size_t i = size_t(y) * b + x; if (sm.right > sm.left && x >= sm.left - 1 && x <= sm.right) continue;
+		bild[i] = weg[i] >= 28 && !ohne[i]; text[i] = probe[i] > 60;
+	}
+	auto breiter = [&](const std::vector<uint8_t>& v, int dx, int dy) {
+		std::vector<uint8_t> a(N, 0), c(N, 0);
+		for (int y = 0; y < h; y++) for (int x = 0; x < b; x++) if (v[size_t(y) * b + x]) for (int k = std::max(0, x - dx); k <= std::min(b - 1, x + dx); k++) a[size_t(y) * b + k] = 1;
+		for (int y = 0; y < h; y++) for (int x = 0; x < b; x++) if (a[size_t(y) * b + x]) for (int k = std::max(0, y - dy); k <= std::min(h - 1, y + dy); k++) c[size_t(k) * b + x] = 1;
+		return c; };
+	// Linien: lange lückenlose Stücke, die der Text dort nicht hat
+	const int lang = std::max(8, int(px * 0.9f));
+	for (int y = 0; y < h; y++) for (int x = 0; x < b;) {
+		if (!bild[size_t(y) * b + x] || weg[size_t(y) * b + x] < 40) { x++; continue; }
+		int e = x, imText = 0, nahe = 0;
+		while (e < b && bild[size_t(y) * b + e] && weg[size_t(y) * b + e] >= 40) {
+			const size_t i = size_t(y) * b + e; imText += text[i]; nahe += text[i] || (y > 0 && text[i - b]) || (y + 1 < h && text[i + b]); e++; }
+		// nahe: Der Text darf eine Zeile höher oder tiefer liegen als im Bild. Bei "gt" berühren sich die Querstriche und sahen dann wie eine Linie aus (Editor, 150 %).
+		if (e - x >= lang && imText * 100 < (e - x) * 70 && nahe * 100 < (e - x) * 85) aus.striche.push_back(RECT{ x, y, e, y + 1 });
+		x = e;
+	}
+	{ // zu viele Zeilen übereinander: eine Fläche (Marker, Schattierung), keine Linie
+		int dicht = 0; for (int x = 0; x < b; x += std::max(1, lang / 3)) { int n = 0; for (const RECT& s : aus.striche) n += x >= s.left && x < s.right; dicht = std::max(dicht, n); }
+		if (dicht > std::max(4, int(px * 0.3f))) { aus.fremd = true; return aus; }
+	}
+	for (const RECT& s : aus.striche) for (int y = std::max<int>(0, s.top - 1); y <= std::min<int>(h - 1, s.top + 1); y++) for (int x = std::max<int>(0, s.left - 1); x < std::min<int>(b, s.right + 1); x++) weit[size_t(y) * b + x] = 1;
+	// zusammenhängende Stücke einer Maske
+	struct Stueck { int l, o, r, u, n; double s, sx, sy; std::vector<int> wo; };
+	auto stuecke = [&](const std::vector<uint8_t>& v) {
+		std::vector<Stueck> liste; std::vector<uint8_t> da(N, 0); std::vector<int> stapel;
+		for (size_t i0 = 0; i0 < N; i0++) {
+			if (!v[i0] || da[i0]) continue;
+			Stueck k{ b, h, -1, -1, 0, 0, 0, 0, {} }; stapel.assign(1, int(i0)); da[i0] = 1;
+			while (!stapel.empty()) {
+				const int i = stapel.back(); stapel.pop_back(); const int x = i % b, y = i / b; const double w = std::min(1.0, double(weg[size_t(i)]) / dmax);
+				k.l = std::min(k.l, x); k.r = std::max(k.r, x + 1); k.o = std::min(k.o, y); k.u = std::max(k.u, y + 1); k.n++; k.s += w; k.sx += w * (x + 0.5); k.sy += w * (y + 0.5); k.wo.push_back(i);
+				for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { const int xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= b || yy >= h) continue; const size_t j = size_t(yy) * b + xx; if (v[j] && !da[j]) { da[j] = 1; stapel.push_back(int(j)); } }
+			}
+			liste.push_back(std::move(k));
+		}
+		return liste; };
+	// Punkte in den Leerzeichen: kleine runde Flecken in Spalten, in denen der Text nichts hat
+	std::vector<uint8_t> spalte(size_t(b), 0); for (int y = 0; y < h; y++) for (int x = 0; x < b; x++) if (text[size_t(y) * b + x]) spalte[size_t(x)] = 1;
+	for (const Stueck& k : stuecke(bild)) {
+		const int bw = k.r - k.l, bh = k.u - k.o; if (k.s <= 0 || std::max(bw, bh) > std::max(3, int(px * 0.35f)) || k.o * 100 < h * 25 || k.u * 100 > h * 88) continue;
+		const int mx = int(k.sx / k.s); bool links = false, rechts = false;
+		if (mx < 0 || mx >= b || spalte[size_t(mx)] || k.s < 0.4 * bw * bh || std::abs(bw - bh) > 2) continue;
+		for (int x = 0; x < mx; x++) links = links || spalte[size_t(x)]; for (int x = mx; x < b; x++) rechts = rechts || spalte[size_t(x)];
+		if (!links || !rechts) continue;
+		aus.punkte.push_back({ float(k.sx / k.s), float(k.sy / k.s), float(std::sqrt(k.s / 3.14159265)) });
+		for (int i : k.wo) weit[size_t(i)] = 1;
+	}
+	auto auffaellig = [&](const std::vector<uint8_t>& v) { for (const Stueck& k : stuecke(v)) if ((k.n >= std::max(8, int(px * px * 0.04f)) && std::max(k.r - k.l, k.u - k.o) >= int(px * 0.3f)) || k.n >= int(px * px * 0.25f)) return true; return false; };
+	const auto nahText = breiter(text, 3, 2); std::vector<uint8_t> v(N);
+	for (size_t i = 0; i < N; i++) v[i] = bild[i] && !nahText[i] && !weit[i];
+	aus.fremd = auffaellig(v);
+	for (size_t i = 0; i < N; i++) v[i] = weg[i] >= 28;
+	const auto nahBild = breiter(v, 3, 2);
+	for (size_t i = 0; i < N; i++) v[i] = text[i] && probe[i] > 128 && !nahBild[i];
+	aus.fehlt = auffaellig(v);
+	return aus;
+}
 
 // Markierungen im Lauf, die das Neuzeichnen sonst übermalen würde (rote Rechtschreib-Welle, blaue Grammatik-Linie): Pixel weit weg von der Linie Grund-Tinte
 // (also weder Grund noch Schrift noch Kantenmischung), die ein BREITES, FLACHES Band im unteren Teil des Laufs bilden. ClearType-Farbsäume an den Buchstaben
 // liegen über die ganze Schrifthöhe verteilt und fallen damit heraus. px: b x h Pixel (0xAARRGGBB), g/t: Grund und Tinte (0..1).
 // Rückgabe: Deckung je Pixel (0..255), leer = keine Markierung.
-inline std::vector<uint8_t> tnMarkenMaske(const std::vector<uint32_t>& px, int b, int h, const float g[3], const float t[3], float schriftPx) {
+// farbe (falls gewünscht): je Pixel die reine Farbe der Linie. Word zeichnet die Welle geglättet; mit den Mischfarben und nur den kräftigen Pixeln wurde sie zu losen Punkten (25.12.2026).
+inline std::vector<uint8_t> tnMarkenMaske(const std::vector<uint32_t>& px, int b, int h, const float g[3], const float t[3], float schriftPx, std::vector<uint32_t>* farbe = nullptr) {
 	std::vector<uint8_t> aus;
 	if (b <= 0 || h <= 3 || px.size() != size_t(b) * size_t(h)) return aus;
 	const float G[3] = { g[0] * 255, g[1] * 255, g[2] * 255 }, D[3] = { (t[0] - g[0]) * 255, (t[1] - g[1]) * 255, (t[2] - g[2]) * 255 };
@@ -263,10 +381,47 @@ inline std::vector<uint8_t> tnMarkenMaske(const std::vector<uint32_t>& px, int b
 				for (int kk = x1, l = 0; kk < b && l <= sprungMax; kk++) { if (imStreifen(kk)) { m1 = kk + 1; l = 0; } else l++; }
 				for (int kk = x0 - 1, l = 0; kk >= 0 && l <= sprungMax; kk--) { if (imStreifen(kk)) { m0 = kk; l = 0; } else l++; }
 			}
-			for (int y = std::max(0, bandO - 1); y <= std::min(h - 1, bandU + 1); y++) for (int kk = m0; kk < m1; kk++) {
+			// Ist die Linie einmal sicher, gehören auch die übrigen Stücke derselben Farbe auf derselben Höhe dazu (nächstes Wort, Rest nach einer Unterlänge); Farbsäume sind nur ein, zwei Spalten breit.
+			for (int kk = 0; kk < b;) {
+				auto da = [&](int k2) { for (int y = std::max(0, bandO - 1); y <= std::min(h - 1, bandU + 1); y++) if (m(k2, y)) return true; return false; };
+				if (!da(kk)) { kk++; continue; }
+				int e = kk + 1; for (int k2 = e; k2 < b && k2 - e <= 2; k2++) if (da(k2)) e = k2 + 1;
+				if (e - kk >= std::max(6, minLaenge / 2)) { m0 = std::min(m0, kk); m1 = std::max(m1, e); }
+				kk = e;
+			}
+			const int y0 = std::max(0, bandO - 1), y1 = std::min(h - 1, bandU + 1);
+			for (int y = y0; y <= y1; y++) for (int kk = m0; kk < m1; kk++) {
 				if (!m(kk, y)) continue;
 				const float a = (ab[size_t(y) * b + kk] - 35.0f) / 45.0f;
 				aus[size_t(y) * b + kk] = std::max(aus[size_t(y) * b + kk], uint8_t(255.0f * (a < 0 ? 0 : a > 1 ? 1 : a)));
+			}
+			if (farbe) {
+				if (farbe->empty()) { *farbe = px; for (uint32_t& p : *farbe) p &= 0xFFFFFFu; }
+				auto nahe = [&](int kk, int y) { for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { const int xx = kk + dx, yy = y + dy; if (xx >= 0 && xx < b && yy >= unten0 && yy < h && m(xx, yy)) return true; } return false; };
+				// Reine Linienfarbe: die kräftigsten Pixel in RICHTUNG der gefundenen Farbe. Die häufigste Farbe ist oft schon eine Mischung mit dem Grund; die vollen Pixel an den Spitzen der Welle fehlten dann.
+				const float R[3] = { kr - G[0], kg - G[1], kb - G[2] }; const float rl = std::sqrt(R[0] * R[0] + R[1] * R[1] + R[2] * R[2]);
+				const int f0 = std::max(unten0, y0 - 1), f1 = std::min(h - 1, y1 + 1);
+				auto weitIn = [&](int kk, int y) {   // Abstand vom Grund entlang der Linienfarbe, -1 = andere Farbe
+					const uint32_t p = px[size_t(y) * b + kk]; const float P[3] = { float((p >> 16) & 255) - G[0], float((p >> 8) & 255) - G[1], float(p & 255) - G[2] };
+					const float w = (P[0] * R[0] + P[1] * R[1] + P[2] * R[2]) / rl; float rest = 0; for (int i = 0; i < 3; i++) rest += (P[i] - w * R[i] / rl) * (P[i] - w * R[i] / rl);
+					return w > 0 && rest <= 45.0f * 45.0f ? w : -1.0f;
+				};
+				float wMax = 0; for (int y = f0; y <= f1 && rl > 1; y++) for (int kk = m0; kk < m1; kk++) if (nahe(kk, y)) wMax = std::max(wMax, weitIn(kk, y));
+				float K[3] = { 0, 0, 0 }; int n = 0;
+				for (int y = f0; y <= f1 && wMax > 1; y++) for (int kk = m0; kk < m1; kk++) if (nahe(kk, y) && weitIn(kk, y) >= wMax * 0.9f) { const uint32_t p = px[size_t(y) * b + kk]; K[0] += float((p >> 16) & 255); K[1] += float((p >> 8) & 255); K[2] += float(p & 255); n++; }
+				if (n > 0) {
+					for (float& v : K) v /= float(n);
+					const float V[3] = { K[0] - G[0], K[1] - G[1], K[2] - G[2] }; const float vv = V[0] * V[0] + V[1] * V[1] + V[2] * V[2];
+					const uint32_t rein = uint32_t(std::lround(K[0])) << 16 | uint32_t(std::lround(K[1])) << 8 | uint32_t(std::lround(K[2]));
+					for (int y = f0; y <= f1 && vv > 1; y++) for (int kk = m0; kk < m1; kk++) {
+						if (!nahe(kk, y)) continue;
+						const uint32_t p = px[size_t(y) * b + kk]; const float P[3] = { float((p >> 16) & 255) - G[0], float((p >> 8) & 255) - G[1], float(p & 255) - G[2] };
+						const float a = tnKlemme((P[0] * V[0] + P[1] * V[1] + P[2] * V[2]) / vv);
+						float rest = 0; for (int i = 0; i < 3; i++) rest += (P[i] - a * V[i]) * (P[i] - a * V[i]);
+						if (rest > 45.0f * 45.0f || a < 0.04f) continue;   // Schrift unter der Linie: bleibt wie oben
+						aus[size_t(y) * b + kk] = uint8_t(std::lround(255.0f * a)); (*farbe)[size_t(y) * b + kk] = rein;
+					}
+				}
 			}
 		}
 	}
@@ -328,7 +483,7 @@ public:
 	// neu aufgenommen; da die Änderungs-Rechtecke des alten Bildschirms nichts mehr bedeuten, gilt alles Ältere als veraltet.
 	void geraetWeg() {
 		for (auto& e : mCache) if (e.second.layout) e.second.layout->Release();
-		mCache.clear();
+		mCache.clear(); officeFreigeben();
 		if (mLager) { mLager->Release(); mLager = nullptr; }
 		if (mScratch) { mScratch->Release(); mScratch = nullptr; }
 		if (mSchnapp) { mSchnapp->Release(); mSchnapp = nullptr; }
@@ -450,6 +605,10 @@ public:
 					c.d2d->FillRectangle(D2D1::RectF(rund((float(l.quell.left + u.first.left) - ox) * z), rund((float(l.quell.top + u.first.top) - oy) * z),
 						rund((float(l.quell.left + u.first.right) - ox) * z), rund((float(l.quell.top + u.first.bottom) - oy) * z)), c.pinsel);
 				}
+				if (!l.punkte.empty()) {
+					c.pinsel->SetColor(D2D1::ColorF(ot[0], ot[1], ot[2], 1.0f));
+					for (const auto& p : l.punkte) c.d2d->FillEllipse(D2D1::Ellipse(D2D1::Point2F((float(l.quell.left) + p.x - ox) * z, (float(l.quell.top) + p.y - oy) * z), p.r * z, p.r * z), c.pinsel);
+				}
 				if (l.markeH > 0) markeZeichnen(c, l, f, umg, ox, oy, z);   // Rechtschreib-Welle über den neuen Text legen
 				// Schreibmarke (sichtbar gerade): wie Windows sie zeichnet - umkehrend: Balken in umgekehrter Grundfarbe, der Text darin in umgekehrter Schriftfarbe,
 				// scharf neu gezeichnet. (Früher wurde das Pixelbild zurückkopiert: bei breiter Marke - Windows-Einstellung Textcursor-Stärke - ein grauer,
@@ -516,8 +675,9 @@ private:
 		bool bereit = false, veraltet = false, abgelehnt = false;
 		bool formAbgelehnt = false;    // abgelehnt NUR für das Neuzeichnen (Schriftart fehlt, Breite, Buchstabenform); Grund und Farben sind geprüft, der Lauf dient dem Textwissen von "zweifarbig"
 		std::vector<std::pair<RECT, std::array<float, 3>>> strich;   // Unterstreichung: Stücke im Lauf (Quellpixel ab quell) mit Farbe
+		std::vector<TnRest::Punkt> punkte;   // Leerzeichen-Punkte (Formatierungszeichen), Quellpixel ab quell
 		std::vector<uint32_t> marke; int markeH = 0;   // Markierungen (Rechtschreib-Welle) zum Überlagern: Farbe | Deckung << 24, b x markeH Quellpixel ab quell.top
-		mutable ID2D1Bitmap* markeBmp = nullptr; mutable float markeSchluessel = -1;   // daraus gebaute Direct2D-Bitmap (gefiltert) und ihr Filter-Schlüssel
+		mutable ID2D1Bitmap* markeBmp = nullptr; mutable float markeSchluessel = -1; mutable int markeOben = 0, markeUnten = 0;   // daraus gebaute Direct2D-Bitmap (gefiltert) und ihr Filter-Schlüssel
 		float versatzX = 0, versatzY = 0;     // Lage gegen die Bildpixel ausgerichtet (tnVersatz), Quellpixel
 		float gestalt = -1;                   // Formvergleich mit dem Bild (tnGestaltWert), -1 = nicht geprüft
 		bool schnappPruefen = false;          // beim Aufnehmen: seit dem Stand gemeldete Änderung - Pixel gegen das Abbild vom Stand vergleichen
@@ -545,6 +705,39 @@ private:
 	size_t mRefSumme = 0;                  // Pixel aller Referenzkopien
 	ID3D11Texture2D* mScratch = nullptr;   // Kopie der Ausgabe-Größe zum Sichern der Schreibmarke
 
+	// Office lädt seine Hausschriften (Aptos, seit 2023 Vorgabe in Word, Excel und Outlook) nur für sich selbst in einen eigenen Ordner; Windows kennt sie nicht.
+	// Fehlt eine Schriftart, wird sie dort gesucht (nur gelesen).
+	struct OfficeSchrift { IDWriteFontCollection* sammlung = nullptr; std::wstring familie; DWRITE_FONT_STRETCH dehnung = DWRITE_FONT_STRETCH_NORMAL; };
+	std::map<std::wstring, OfficeSchrift> mOffice;
+	void officeFreigeben() { for (auto& o : mOffice) if (o.second.sammlung) o.second.sammlung->Release(); mOffice.clear(); }
+	const OfficeSchrift& officeSchrift(IDWriteFactory* dw, const std::wstring& art) {
+		auto it = mOffice.find(art); if (it != mOffice.end()) return it->second;
+		OfficeSchrift& o = mOffice[art];
+		wchar_t lokal[MAX_PATH]; const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", lokal, MAX_PATH);
+		if (n == 0 || n >= MAX_PATH || art.empty() || art.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos || art[0] == L'.') return o;
+		const std::wstring ordner = std::wstring(lokal) + L"\\Microsoft\\FontCache\\4\\CloudFonts\\" + art + L"\\";
+		IDWriteFactory5* f5 = nullptr; IDWriteFontSetBuilder1* bau = nullptr; IDWriteFontSet* satz = nullptr; IDWriteFontCollection1* sammlung = nullptr;
+		WIN32_FIND_DATAW fd; HANDLE suche = FindFirstFileW((ordner + L"*.ttf").c_str(), &fd);
+		if (suche == INVALID_HANDLE_VALUE) return o;
+		if (SUCCEEDED(dw->QueryInterface(__uuidof(IDWriteFactory5), reinterpret_cast<void**>(&f5))) && SUCCEEDED(f5->CreateFontSetBuilder(&bau))) {
+			do {
+				IDWriteFontFile* datei = nullptr;
+				if (SUCCEEDED(f5->CreateFontFileReference((ordner + fd.cFileName).c_str(), nullptr, &datei))) { bau->AddFontFile(datei); datei->Release(); }
+			} while (FindNextFileW(suche, &fd));
+			if (SUCCEEDED(bau->CreateFontSet(&satz)) && SUCCEEDED(f5->CreateFontCollectionFromFontSet(satz, &sammlung)) && sammlung->GetFontFamilyCount() > 0) {
+				UINT32 idx = 0; BOOL da = FALSE; if (FAILED(sammlung->FindFamilyName(art.c_str(), &idx, &da)) || !da) idx = 0;   // schmale Schnitte stehen unter dem Namen der Stammfamilie
+				IDWriteFontFamily* fam = nullptr; IDWriteLocalizedStrings* namen = nullptr; IDWriteFont* erste = nullptr; wchar_t name[128];
+				if (SUCCEEDED(static_cast<IDWriteFontCollection*>(sammlung)->GetFontFamily(idx, &fam)) && SUCCEEDED(fam->GetFamilyNames(&namen)) && SUCCEEDED(namen->GetString(0, name, 128)) && SUCCEEDED(fam->GetFont(0, &erste))) {
+					o.familie = name; o.dehnung = erste->GetStretch(); o.sammlung = sammlung; sammlung = nullptr;
+				}
+				if (erste) erste->Release(); if (namen) namen->Release(); if (fam) fam->Release();
+			}
+		}
+		FindClose(suche);
+		if (sammlung) sammlung->Release(); if (satz) satz->Release(); if (bau) bau->Release(); if (f5) f5->Release();
+		return o;
+	}
+
 	// Layout zu einem Lauf: zwei Fassungen (GDI-kompatibel = Breiten wie Windows-GDI sie rundet; natürlich = DirectWrite), die zur Laufbreite
 	// besser passende gewinnt. Größe in Quell-Pixeln (em). Rückgabe false: Schriftart fehlt oder Layout nicht baubar.
 	bool layoutHolen(IDWriteFactory* dw, const TnLaufDaten& d, CacheEintrag& aus) {
@@ -557,11 +750,13 @@ private:
 		CacheEintrag neu;
 		IDWriteFontCollection* sammlung = nullptr; UINT32 idx = 0; BOOL da = FALSE;
 		if (SUCCEEDED(dw->GetSystemFontCollection(&sammlung, FALSE)) && sammlung) { sammlung->FindFamilyName(d.art.c_str(), &idx, &da); sammlung->Release(); }
+		const OfficeSchrift* office = da ? nullptr : &officeSchrift(dw, d.art);
+		if (office && office->sammlung) da = TRUE;
 		if (da) {
 			IDWriteTextFormat* fmt = nullptr;
 			const int gew = std::max(100, std::min(900, d.gewicht));
-			if (SUCCEEDED(dw->CreateTextFormat(d.art.c_str(), nullptr, DWRITE_FONT_WEIGHT(gew), d.kursiv ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
-				DWRITE_FONT_STRETCH_NORMAL, d.px, L"de-de", &fmt)) && fmt) {
+			if (SUCCEEDED(dw->CreateTextFormat(office ? office->familie.c_str() : d.art.c_str(), office ? office->sammlung : nullptr, DWRITE_FONT_WEIGHT(gew), d.kursiv ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
+				office ? office->dehnung : DWRITE_FONT_STRETCH_NORMAL, d.px, L"de-de", &fmt)) && fmt) {
 				fmt->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
 				IDWriteTextLayout* l1 = nullptr; IDWriteTextLayout* l2 = nullptr;
 				dw->CreateTextLayout(d.text.c_str(), UINT32(d.text.size()), fmt, 100000.0f, 1000.0f, &l1);
@@ -590,7 +785,7 @@ private:
 	void aufnehmen(const TnKontext& c) {
 		if (mDw != c.dw) { // andere Fabrik: Layouts gehören der alten
 			for (auto& e : mCache) if (e.second.layout) e.second.layout->Release();
-			mCache.clear(); mDw = c.dw; mGesehen = 0xFFFFFFFFu;
+			mCache.clear(); officeFreigeben(); mDw = c.dw; mGesehen = 0xFFFFFFFFu;
 		}
 		const uint32_t zaehler = gTnZaehler.load();
 		if (zaehler == mGesehen) return;
@@ -742,13 +937,52 @@ private:
 				l.versatzX = tnVersatz(si, ss, 1.0f);
 			}
 			const int vx = int(std::floor(l.versatzX + 0.5f)), vy = int(std::floor(l.versatzY + 0.5f));
-			for (int y = 0; y < t.h; y++) for (int x = 0; x < t.b; x++) r[size_t(y) * t.b + x] = alpha(x - vx, y - vy) > 128;
+			std::vector<uint8_t> probe(ab.size());
+			for (int y = 0; y < t.h; y++) for (int x = 0; x < t.b; x++) { const int a = alpha(x - vx, y - vy); probe[size_t(y) * t.b + x] = uint8_t(a); r[size_t(y) * t.b + x] = a > 128; }
+			const RECT sm = tnSchreibmarke(ab, probe, t.b, t.h);   // unter der Schreibmarke ist nichts zu vergleichen
+			for (int y = 0; y < t.h; y++) for (int x = sm.left; x < sm.right; x++) r[size_t(y) * t.b + x] = s[size_t(y) * t.b + x] = 0;
 			l.gestalt = tnGestaltWert(r, s, t.b, t.h);
 			if (l.gestalt < TN_GESTALT_MIN) formAbweisen(t.i, "Text passt nicht zum Bild (Buchstabenform)");
+			else if (!restPruefen(l, ab, probe, t.b, t.h, dmax)) formAbweisen(t.i, "Im Bild steht mehr oder weniger als der Text (Marker, Zeichen)");
 			else { mGestaltMin = std::min(mGestaltMin, l.gestalt); mGestaltSumme += l.gestalt; mGestaltAnzahl++; }
 		}
 		mGestaltLesen->Unmap();
 		{ std::lock_guard<std::mutex> g(gTnGruendeSperre); gTnGestaltInfo = gestaltStatus() + "; "; }
+	}
+
+	// Linien, Leerzeichen-Punkte und Schreibmarke des Laufs übernehmen; false: im Bild steht noch etwas anderes, dann bleibt das Pixelbild.
+	bool restPruefen(Lauf& l, const std::vector<int>& ab, const std::vector<uint8_t>& probe, int b, int h, int dmax) {
+		std::vector<uint8_t> ohne(ab.size(), 0);
+		auto weg = [&](int x0, int y0, int x1, int y1) { for (int y = std::max(0, y0); y < std::min(h, y1); y++) for (int x = std::max(0, x0); x < std::min(b, x1); x++) ohne[size_t(y) * b + x] = 1; };
+		for (const auto& u : l.strich) weg(u.first.left - 1, u.first.top - 1, u.first.right + 1, u.first.bottom + 1);
+		for (int y = 0; y < std::min(h, l.markeH); y++) for (int x = 0; x < b; x++) if ((l.marke[size_t(y) * b + x] >> 24) > 0) weg(x - 2, y - 2, x + 3, y + 3);
+		// Eine "Unterstreichung", die im gerechneten Text selbst steht, ist der Querstrich eines Buchstabens (die 4 in einer Tabellenzelle)
+		l.strich.erase(std::remove_if(l.strich.begin(), l.strich.end(), [&](const auto& u) {
+			const RECT& s = u.first; if (s.right - s.left <= s.bottom - s.top || s.top < 1 || s.bottom >= h) return false;
+			int im = 0; for (int x = s.left; x < s.right; x++) { bool da = false; for (int y = s.top - 1; y <= s.bottom; y++) da = da || probe[size_t(y) * b + x] > 60; im += da; }
+			return im * 100 >= (s.right - s.left) * 70; }), l.strich.end());
+		const TnRest rest = tnRest(ab, probe, ohne, b, h, l.d.px, dmax);
+		if (rest.fremd || rest.fehlt) return false;
+		for (const RECT& s : rest.striche) {
+			double f[3] = { 0, 0, 0 }; int n = 0;
+			for (int runde = 0; runde < 2 && n == 0; runde++) for (int x = s.left; x < s.right; x++) {   // Farbe neben den Buchstaben messen
+				const size_t i = size_t(s.top) * b + x; if (runde == 0 && probe[i] > 20) continue;
+				const uint32_t p = l.ref[i]; f[0] += (p >> 16) & 255; f[1] += (p >> 8) & 255; f[2] += p & 255; n++;
+			}
+			if (n > 0) l.strich.push_back({ s, { float(f[0] / n / 255), float(f[1] / n / 255), float(f[2] / n / 255) } });
+		}
+		l.punkte = rest.punkte;
+		if (!l.punkte.empty() && l.layout && l.layoutB > 0) {   // in die Mitte der Lücke, wie sie neu gezeichnet wird (Word verteilt die Buchstaben etwas anders: der Punkt klebte sonst am Wort)
+			const float sx = l.d.b / l.layoutB; std::vector<float> mitten;
+			for (size_t i = 0; i < l.d.text.size(); i++) if (l.d.text[i] == L' ') {
+				float x0 = 0, x1 = 0, y = 0; DWRITE_HIT_TEST_METRICS m{};
+				if (SUCCEEDED(l.layout->HitTestTextPosition(UINT32(i), FALSE, &x0, &y, &m)) && SUCCEEDED(l.layout->HitTestTextPosition(UINT32(i), TRUE, &x1, &y, &m))) mitten.push_back((x0 + x1) * 0.5f * sx + l.versatzX);
+			}
+			for (auto& p : l.punkte) { float best = p.x, weit = l.d.px * 0.3f; for (float v : mitten) if (std::fabs(v - p.x) < weit) { weit = std::fabs(v - p.x); best = v; } p.x = best; }
+		}
+		const RECT& m = rest.schreibmarke;
+		if (m.right > m.left) { l.caretBox = RECT{ l.quell.left + m.left, l.quell.top + m.top, l.quell.left + m.right, l.quell.top + m.bottom }; l.caretAn = true; }
+		return true;
 	}
 
 	// Läufe mit gemeldeter Änderung seit dem Stand: ihre Pixel im Abbild (Stand) gegen jetzt (Referenz aus dem Auslesen). Gleich oder nur die blinkende
@@ -933,21 +1167,34 @@ private:
 		const int b = int(l.quell.right - l.quell.left);
 		if (l.markeBmp && l.markeSchluessel != schluessel) { l.markeBmp->Release(); l.markeBmp = nullptr; }
 		if (!l.markeBmp) {
-			std::vector<uint32_t> bgra(l.marke.size());
-			for (size_t i = 0; i < l.marke.size(); i++) {
-				const uint32_t p = l.marke[i]; const float a = float(p >> 24) / 255.0f;
-				if (a <= 0) { bgra[i] = 0; continue; }
-				float in[3] = { ((p >> 16) & 255) / 255.0f, ((p >> 8) & 255) / 255.0f, (p & 255) / 255.0f }, o[3];
+			// Vierfach vergrößert mit scharfer Kante: nur weich vergrößert wirkte die dünne geglättete Welle von Word blass neben der scharfen Schrift (25.12.2026).
+			int y0 = l.markeH, y1 = 0;
+			for (int y = 0; y < l.markeH; y++) for (int x = 0; x < b; x++) if (l.marke[size_t(y) * b + x] >> 24) { y0 = std::min(y0, y); y1 = std::max(y1, y + 1); }
+			if (y1 <= y0) return;
+			y0 = std::max(0, y0 - 1); y1 = std::min(l.markeH, y1 + 1); l.markeOben = y0; l.markeUnten = y1;
+			const int n = b * 4 <= 16000 ? 4 : 1, bb = b * n, bh = (y1 - y0) * n;
+			std::vector<uint32_t> bgra(size_t(bb) * bh, 0);
+			for (int y = 0; y < bh; y++) for (int x = 0; x < bb; x++) {
+				const float qx = (float(x) + 0.5f) / n - 0.5f, qy = (float(y) + 0.5f) / n - 0.5f + float(y0); const int ix = int(std::floor(qx)), iy = int(std::floor(qy));
+				float a = 0, in[3] = { 0, 0, 0 };
+				for (int k = 0; k < 4; k++) {
+					const int xx = std::clamp(ix + (k & 1), 0, b - 1), yy = std::clamp(iy + (k >> 1), 0, l.markeH - 1); const uint32_t p = l.marke[size_t(yy) * b + xx]; if (!(p >> 24)) continue;
+					const float w = ((k & 1) ? qx - ix : 1 - qx + ix) * ((k >> 1) ? qy - iy : 1 - qy + iy) * float(p >> 24) / 255.0f;
+					a += w; in[0] += w * float((p >> 16) & 255); in[1] += w * float((p >> 8) & 255); in[2] += w * float(p & 255);
+				}
+				if (a <= 0.01f) continue;
+				float o[3]; for (float& v : in) v /= a * 255.0f;
 				tnFilter(in, f, umg, o, l.grund);
+				if (n > 1) a = tnSmooth(0.15f, 0.5f, a);
 				auto k = [&](float v) { return uint32_t(std::lround(tnSat(v) * a * 255.0f)); };
-				bgra[i] = (uint32_t(std::lround(a * 255.0f)) << 24) | (k(o[0]) << 16) | (k(o[1]) << 8) | k(o[2]);
+				bgra[size_t(y) * bb + x] = (uint32_t(std::lround(a * 255.0f)) << 24) | (k(o[0]) << 16) | (k(o[1]) << 8) | k(o[2]);
 			}
 			const D2D1_BITMAP_PROPERTIES bp = D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
-			const HRESULT hr = c.d2d->CreateBitmap(D2D1::SizeU(UINT32(b), UINT32(l.markeH)), bgra.data(), UINT32(b) * 4, &bp, &l.markeBmp);
+			const HRESULT hr = c.d2d->CreateBitmap(D2D1::SizeU(UINT32(bb), UINT32(bh)), bgra.data(), UINT32(bb) * 4, &bp, &l.markeBmp);
 			if (FAILED(hr)) { mMarkenHr = hr; l.markeBmp = nullptr; return; }
 			l.markeSchluessel = schluessel;
 		}
-		const D2D1_RECT_F ziel = D2D1::RectF((float(l.quell.left) - ox) * z, (float(l.quell.top) - oy) * z, (float(l.quell.right) - ox) * z, (float(l.quell.top + l.markeH) - oy) * z);
+		const D2D1_RECT_F ziel = D2D1::RectF((float(l.quell.left) - ox) * z, (float(l.quell.top + l.markeOben) - oy) * z, (float(l.quell.right) - ox) * z, (float(l.quell.top + l.markeUnten) - oy) * z);
 		c.d2d->DrawBitmap(l.markeBmp, &ziel, 1.0f, D2D1_INTERPOLATION_MODE_LINEAR, nullptr, nullptr);
 		mMarkenGezeichnet++;
 	}
@@ -1047,6 +1294,16 @@ private:
 				l.strich.push_back({ u, { ((p >> 16) & 255) / 255.0f, ((p >> 8) & 255) / 255.0f, (p & 255) / 255.0f } });
 			}
 		}
+		if (g.left < q.left && g.top < q.top && g.right > q.right && g.bottom > q.bottom) {
+			const int b = int(q.right - q.left), hh = int(q.bottom - q.top); std::vector<uint32_t> mr(size_t(b + 2) * (hh + 2)); const int gf[3] = { gr, gg, gb };
+			for (int y = 0; y < hh + 2; y++) for (int x = 0; x < b + 2; x++) mr[size_t(y) * (b + 2) + x] = pix(q.left - 1 + x, q.top - 1 + y);
+			for (const RECT& u : tnGitter(mr, b, hh, gf)) {
+				bool da = false; for (const auto& v : l.strich) da = da || (v.first.top <= u.top && v.first.bottom >= u.bottom && v.first.left <= u.left && v.first.right >= u.right);
+				if (da) continue;
+				const uint32_t p = pix(q.left + (u.left + u.right) / 2, q.top + (u.top + u.bottom) / 2);
+				l.strich.push_back({ u, { ((p >> 16) & 255) / 255.0f, ((p >> 8) & 255) / 255.0f, (p & 255) / 255.0f } });
+			}
+		}
 		// Markierungen (Rechtschreib-Welle) suchen: im Rechteck plus der Zeile darunter, die das Neuzeichnen mit übermalt. Gemessen gegen die Schriftfarbe von NVDA, wenn
 		// sie gilt - die abgetastete ist durch eine rote Welle auf Weiß selbst rötlich (die Welle ist so "weit vom Grund" wie schwarze Schrift); dann wird sie ohne
 		// die Markierungs-Pixel neu gemittelt.
@@ -1054,7 +1311,7 @@ private:
 			const int b = int(q.right - q.left), mh = int(std::min<LONG>(q.bottom + 1, g.bottom) - q.top);
 			std::vector<uint32_t> px(size_t(b) * mh);
 			for (int y = 0; y < mh; y++) for (int x = 0; x < b; x++) px[size_t(y) * b + x] = pix(q.left + x, q.top + y);
-			std::vector<uint8_t> maske = tnMarkenMaske(px, b, mh, grund, tinte, l.d.px);
+			std::vector<uint32_t> farbe; std::vector<uint8_t> maske = tnMarkenMaske(px, b, mh, grund, tinte, l.d.px, &farbe);
 			l.marke.clear(); l.markeH = 0;
 			if (!maske.empty() && !nvdaFarbe) {
 				long sr = 0, sg = 0, sb = 0; int n = 0; const int schwelle = std::max(40, dmax * 9 / 10);
@@ -1062,9 +1319,19 @@ private:
 					if (maske[size_t(y) * b + x]) continue;
 					const uint32_t p = px[size_t(y) * b + x]; if (abstand(p) >= schwelle) { sr += (p >> 16) & 255; sg += (p >> 8) & 255; sb += p & 255; n++; }
 				}
-				if (n > 0) { tinte[0] = float(sr) / n / 255.0f; tinte[1] = float(sg) / n / 255.0f; tinte[2] = float(sb) / n / 255.0f; maske = tnMarkenMaske(px, b, mh, grund, tinte, l.d.px); }
+				if (n > 0) { tinte[0] = float(sr) / n / 255.0f; tinte[1] = float(sg) / n / 255.0f; tinte[2] = float(sb) / n / 255.0f; farbe.clear(); maske = tnMarkenMaske(px, b, mh, grund, tinte, l.d.px, &farbe); }
 			}
-			if (!maske.empty()) { l.marke.resize(px.size()); l.markeH = mh; for (size_t i = 0; i < px.size(); i++) l.marke[i] = (px[i] & 0xFFFFFFu) | (uint32_t(maske[i]) << 24); }
+			if (!maske.empty()) { l.marke.resize(px.size()); l.markeH = mh; for (size_t i = 0; i < px.size(); i++) l.marke[i] = (farbe[i] & 0xFFFFFFu) | (uint32_t(maske[i]) << 24); }
+		}
+		if (!nvdaFarbe) {
+			const int b = int(q.right - q.left), hh = int(q.bottom - q.top); std::vector<uint32_t> werte; const int schwelle = std::max(40, dmax / 2);
+			std::vector<uint8_t> weg(size_t(b) * hh, 0);
+			for (const auto& u : l.strich) for (int y = std::max<int>(0, u.first.top); y < std::min<int>(hh, u.first.bottom); y++) for (int x = std::max<int>(0, u.first.left); x < std::min<int>(b, u.first.right); x++) weg[size_t(y) * b + x] = 1;
+			for (int y = 0; y < hh; y++) for (int x = 0; x < b; x++) {
+				if (weg[size_t(y) * b + x] || (y < l.markeH && (l.marke[size_t(y) * b + x] >> 24))) continue;
+				const uint32_t p = pix(q.left + x, q.top + y); if (abstand(p) >= schwelle) werte.push_back(p);
+			}
+			tnTinteJeKanal(werte, grund, tinte);
 		}
 		for (int i = 0; i < 3; i++) { l.grund[i] = grund[i]; l.tinte[i] = tinte[i]; }
 		l.bereit = true;

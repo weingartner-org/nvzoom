@@ -1922,7 +1922,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 
 	def _uiAccessWarnen(self) -> None:
 		"""NVDA ohne UIAccess (nicht installiert): die Lupe kann nicht über Startmenü, Taskleisten-Vorschau und QuickInfos liegen - einmal sagen, was hilft.
-		Rückmeldung Heike 18.12.2026, Ursache und Messung in uiaccess.py."""
+		Rückmeldung vom 18.12.2026, Ursache und Messung in uiaccess.py."""
 		try:
 			from . import uiaccess
 
@@ -1944,7 +1944,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		except Exception:
 			log.debugWarning("NVZoom: UIAccess nicht geprüft", exc_info=True)
 
-	# --- Startmenü-Umweg (0.2.34): NVDA ohne Installation (Heike darf nicht installieren), siehe startumweg.py ---
+	# --- Startmenü-Umweg (0.2.34): NVDA ohne Installation (nicht jeder darf installieren), siehe startumweg.py ---
 
 	_umweg = None  # startumweg.Umweg, sobald gebraucht
 	_umwegErlaubt = None  # None = noch nicht geprüft

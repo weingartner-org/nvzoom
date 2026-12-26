@@ -26,7 +26,7 @@
 #include <d2d1_1.h>
 #include <array>
 #include <dwrite.h>
-#include <dwrite_2.h>
+#include <dwrite_3.h>
 #include <algorithm>
 #include <functional>
 #include <map>
@@ -2564,6 +2564,36 @@ float4 ksGegenstand(int2 q, float vz, float grund, float stark, float nahHell) {
 	}
 	return float4(quelle.Load(int3(wo, 0)).rgb, 1.0);
 }
+#ifndef KS_BUNT
+#define KS_BUNT 1
+#endif
+#define KS_BUNT_MIN 0.35     // so bunt (größter minus kleinster Kanal) muss die Farbe sein
+#define KS_BUNT_GLEICH 0.25  // bis zu diesem Abstand ist es dieselbe Farbe
+#define KS_BUNT_MAX 60       // mehr Pixel dieser Farbe im 17 x 17-Umkreis: eine bunte Fläche, keine Linie - nichts ändern
+#define KS_BUNT_QUER 0.12    // so weit muss der ruhige Ton neben der Strecke bunt - Gegenfarbe liegen (geglättete Ränder der bunten Schrift liegen darauf)
+float ksBuntheit(float3 c) { return max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)); }
+float ksAbstand(float3 x, float3 y) { const float3 d = abs(x - y); return max(d.r, max(d.g, d.b)); }
+float ksNebenStrecke(float3 c, float3 von, float3 bis) { const float3 s = bis - von; return length(c - (von + saturate(dot(c - von, s) / max(dot(s, s), 1e-4)) * s)); }
+// Der dunkelste (vz 1) bzw. hellste (vz -1) Ton, der als 2 x 2 gleiche Pixel vorkommt. a = 1: er ersetzt die bunte Farbe. a = -1: die bunte Farbe liegt direkt an der Stelle,
+// dann gilt er für beide Tonfarben: ohne Strecke zeichnet kantenscharf() dort das weiche Bild (sonst bliebe um die Linie ein feiner Umriss stehen). a = 0: nichts ändern.
+float4 ksRuhigerTon(int2 q, float vz, float3 bunt, float3 gegen) {
+	const int2 gr = int2(quellGroesse) - 1; bool nah = false;
+	[loop] for (int y = -1; y <= 1; y++) [loop] for (int x = -1; x <= 1; x++)
+		nah = nah || ksAbstand(klarAt(clamp(q + int2(x, y), int2(0, 0), gr)), bunt) < KS_BUNT_GLEICH;
+	const float hg = helligkeit(gegen); float best = 9.0; float3 ton = 0.0; int viele = 0;
+	[loop] for (int v = -KS_ER; v < KS_ER; v++) [loop] for (int u = -KS_ER; u < KS_ER; u++) {
+		const int2 p = clamp(q + int2(u, v), int2(0, 0), gr - 1);
+		const float3 c = klarAt(p); const float h = vz * helligkeit(c); const bool anders = ksAbstand(c, bunt) >= KS_BUNT_GLEICH;
+		viele += anders ? 0 : 1;
+		[branch] if (anders && h < best && vz * hg - h > 0.1) {
+			const float un = max(ksAbstand(c, klarAt(p + int2(1, 0))), max(ksAbstand(c, klarAt(p + int2(0, 1))), ksAbstand(c, klarAt(p + int2(1, 1)))));
+			if (un < 0.02) { best = h; ton = c; }
+		}
+	}
+	[branch] if (best > 8.0 || viele > KS_BUNT_MAX) return 0.0;
+	[branch] if (ksNebenStrecke(ton, bunt, gegen) <= KS_BUNT_QUER) return 0.0;
+	return float4(ton, nah ? -1.0 : 1.0);
+}
 // Tempo (25.12.2026): Die Tonfarben des 17 x 17-Umkreises in zwei Schritten - psExtZ sucht je Pixel in seiner Zeile (17), psExt in der Spalte der Ergebnisse (17).
 // Gleiche Reihenfolge und gleiche Vergleiche wie die alte Suche über alle 289 Pixel, also dieselben Farben. KS_ZEILEN 0 = alte Suche (Gegenprobe).
 #ifndef KS_ZEILEN
@@ -2680,6 +2710,12 @@ ZweiAus psExt(VsAus e) {
 		const float4 du = ksGegenstand(q, 1.0, hb, ha, nd);
 		[branch] if (du.a > 0.5) a = du.rgb;
 		else { const float4 he = ksGegenstand(q, -1.0, ha, hb, nh); if (he.a > 0.5) b = he.rgb; }
+		// 25.12.2026 (türkise Punkte): Unter weißer Schrift auf Grau liegt eine rote Wellenlinie. Rot ist dunkler als das Grau, galt also 8 Pixel weit als "dunkle Farbe" der Schrift,
+		// und die Buchstaben zerfielen. Eine bunte Farbe, die nicht direkt an der Stelle liegt, weicht darum dem ruhigen Ton, der gar nicht auf der Strecke zwischen beiden liegt.
+#if KS_BUNT
+		[branch] if (ksBuntheit(a) > KS_BUNT_MIN) { const float4 r = ksRuhigerTon(q, 1.0, a, b); if (abs(r.a) > 0.5) a = r.rgb; if (r.a < -0.5) b = r.rgb; }
+		else { [branch] if (ksBuntheit(b) > KS_BUNT_MIN) { const float4 r2 = ksRuhigerTon(q, -1.0, b, a); if (abs(r2.a) > 0.5) b = r2.rgb; if (r2.a < -0.5) a = r2.rgb; } }
+#endif
 	}
 	[branch] if (KS_LAUF > 0 && fmod(ksTon.w, 0.25) < 0.03125) {
 		// ksTon.w + 0,0625: Gegenprobe ohne diese Regel (FREIELUPE_VOR_14DEZ)
@@ -7886,6 +7922,26 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 				pruefe(rahmenPunkte > 100000 && ueber * 500 < rahmenPunkte, "Kantenscharf: grauer Rahmen neben einem schwarzen (weißen) Zeichen bleibt, wie er ohne Zeichen ist (" + std::to_string(ueber) + " von " + std::to_string(rahmenPunkte) + " Rahmenpunkten anders)");
 			}
 
+			// --- 25.12.2026: helle Schrift auf Grau über einer roten Wellenlinie (Rechtschreibung) zerfiel in türkise Punkte, weil Rot dunkler ist als das Grau (KS_BUNT).
+			//     Die Schrift muss mit und ohne Wellenlinie gleich aussehen. ---
+			{
+				long long anders = 0, schriftPunkte = 0;
+				const COLORREF gruende[] = { RGB(0x66, 0x66, 0x66), RGB(0x80, 0x80, 0x80), RGB(0x2B, 0x57, 0x9A) };
+				for (COLORREF gr : gruende) for (float z : { 4.0f, 8.0f }) {
+					const auto ohne = gdiBild(gr, [&](HDC dc) { schriftArt(dc, 13, L"Segoe UI", CLEARTYPE_QUALITY, RGB(255, 255, 255), 4, 4, L"Fehler"); });
+					auto mit = ohne;
+					for (int x = 4; x < 40; x++) mit[size_t(23 + ((x & 1) ? 0 : (x & 2) ? 1 : -1)) * B + x] = 0xFFFF0000;
+					neueQuelle(ohne); const auto a = lauf(0, 0, z, 0, 3, 0, keineMaus, nullptr);
+					neueQuelle(mit); const auto b = lauf(0, 0, z, 0, 3, 0, keineMaus, nullptr);
+					for (int y = 0; y < std::min(H, int(20 * z)); y++) for (int x = 0; x < std::min(B, int(44 * z)); x++) {
+						const uint32_t pa = a[size_t(y) * B + x], pb = b[size_t(y) * B + x];
+						if (kanal(pa, 0) > 220 && kanal(pa, 1) > 220) schriftPunkte++;
+						if (std::max({ abs(kanal(pa, 0) - kanal(pb, 0)), abs(kanal(pa, 1) - kanal(pb, 1)), abs(kanal(pa, 2) - kanal(pb, 2)) }) > 24) anders++;
+					}
+				}
+				pruefe(schriftPunkte > 5000 && anders * 200 < schriftPunkte, "Kantenscharf: weiße Schrift auf Grau und Blau bleibt über einer roten Wellenlinie, wie sie ohne Linie ist (" + std::to_string(anders) + " von " + std::to_string(schriftPunkte) + " Schriftpunkten anders)");
+			}
+
 			// --- 11.12.2026 (Befund Rand-Treppen, NVZoom-Bedienfenster bei kantenscharf): Knopf mit runden Ecken, 2,9 Pixel breiter grauer (141) Rand auf Weiß,
 			//     senkrechte Kante auf Teilpixel-Lage (Spalten 212 | 141 141 | 198 wie in der Aufnahme). Die gerade Kante muss gleich hell bleiben, ob nahe an der
 			//     Rundung oder weit weg - vorher war sie weit weg heller (weiche Tonfarben) als nahe der Rundung (Stufe von ~13). ---
@@ -8236,7 +8292,7 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 					pruefe(aNeu >= 0.85, "Smart: Text mit weichem Schatten wird wie normal invertiert, kein Foto-Rechteck (" + txt(aNeu * 100) + " % gleich)");
 					pruefe(aAlt < 0.9, "Gegenprobe Smart: ohne Schatten-Regel bleibt ein Teil der Zeilen als Foto stehen (nur " + txt(aAlt * 100) + " % gleich invertiert)");
 				}
-				{ // Flickenteppich (18.12.2026, Rückmeldung Heike): dunkellila Grund mit weichem Rauschen (kein Foto, kein flacher Grund) mit großer weißer Schrift und eine
+				{ // Flickenteppich (18.12.2026, Rückmeldung eines Nutzers): dunkellila Grund mit weichem Rauschen (kein Foto, kein flacher Grund) mit großer weißer Schrift und eine
 				  // einfarbige blaue Kachel. Entschieden wird je Bereich als Ganzes: alles wird wie normal invertiert. Gegenprobe mTestRegionAlt: der ganze Grund gilt als Foto-Rechteck.
 					auto hsh = [](int ix, int iy) { return float((uint32_t(ix) * 73856093u ^ uint32_t(iy) * 19349663u) & 255u) / 255.0f; };
 					std::vector<uint32_t> szH(size_t(B) * H);
@@ -12588,7 +12644,7 @@ private:
 		return true;
 	}
 	void gpuAbfragenFreigeben() { for (int i = 0; i < 4; i++) { freigeben(mQD[i]); freigeben(mQ0[i]); freigeben(mQ1[i]); freigeben(mQK0[i]); freigeben(mQKM[i]); freigeben(mQK1[i]); mQKAnzahl[i] = 0; mQBelegt[i] = false; } }
-	// 22.12.2026: Intel (Laptop, Heikes ThinkPad) liefert zu "disjoint"-Bildern keine Frequenz (0) - gpuMs blieb -1 und das Zeitbudget der Kacheln rechnete mit festen
+	// 22.12.2026: Intel (Laptop, ThinkPad) liefert zu "disjoint"-Bildern keine Frequenz (0) - gpuMs blieb -1 und das Zeitbudget der Kacheln rechnete mit festen
 	// Schätzwerten statt mit Messungen. Ersatz: die zuletzt gemeldete Frequenz, sonst aus zwei Zeitstempeln mit mindestens 1 s Abstand gegen die Uhr des Prozessors.
 	double mGtFrequenz = 0, mGtBasisMs = 0, mQEndeMs[4] = {}; UINT64 mGtBasis = 0; bool mGtGemeldet = false;
 	void grafiktakt(int k, D3D11_QUERY_DATA_TIMESTAMP_DISJOINT& dj) {
@@ -12783,6 +12839,14 @@ private:
 	// in ihre Nachbarschaft). Das spart Speicher und Rechenzeit gegenüber dem ganzen Bildschirm. Die Größe hängt nur von Zoom und Ausgabegröße ab
 	// (so werden die Texturen beim Verschieben der Ansicht nicht neu angelegt), die Lage wird nur geändert, wenn die Ansicht den Rand erreicht.
 	static constexpr int KS_RAND = 64, KS_RAND_BAU = 88;   // KS_RAND: Neubau Kern 27.11. von 48 auf 64 - gemessen (Vorstufen mit Unsinn vorbelegt, Kachel-Prüfung): erst ab 64 ist das Innere richtig (die Teilpixel-Durchgänge reichen weiter)
+	// Über und unter 2-fach rechnen die Vorstufen verschieden (Raster bzw. Kantenmodell): beim Wechsel alles neu rechnen, die großen Raster-Texturen aber behalten -
+	// sie bei jedem Wechsel freizugeben und neu anzulegen hielt das Bild an (25.12.2026).
+	bool mSrKlasse = false;
+	void srKlasseWechsel(float z) {
+		const bool k = z >= 2.0f;
+		if (k == mSrKlasse) return;
+		mSrKlasse = k; klarUngueltig();
+	}
 	void gebietPlanen(float ox, float oy, float z) {
 		auto auf = [](int v, int m) { return (v + m - 1) / m * m; };
 		const float sichtB = float(mAusB) / z, sichtH = float(mAusH) / z;
@@ -12793,7 +12857,7 @@ private:
 			srFreigeben();
 			klarUngueltig();
 		}
-		if (z < 2.0f && mSrTex[0]) { srFreigeben(); klarUngueltig(); }   // das Kantenmodell fehlt dort, wo es erst unter 2-fach gelesen wird (modellNoetig): neu rechnen
+		srKlasseWechsel(z);   // das Kantenmodell fehlt dort, wo es erst unter 2-fach gelesen wird (modellNoetig): neu rechnen
 		const int vx0 = std::max(0, int(std::floor(ox)) - KS_RAND), vy0 = std::max(0, int(std::floor(oy)) - KS_RAND);
 		const int vx1 = std::min(mBreite, int(std::ceil(ox + sichtB)) + KS_RAND), vy1 = std::min(mHoehe, int(std::ceil(oy + sichtH)) + KS_RAND);
 		const bool deckt = mKlarTex[0] && mRegX <= vx0 && mRegY <= vy0 && mRegX + mKlarB >= vx1 && mRegY + mKlarH >= vy1;
@@ -12991,18 +13055,26 @@ private:
 		for (int i = 0; i < 4; i++) { freigeben(mSrZiel[i]); freigeben(mSrSicht[i]); freigeben(mSrTex[i]); }
 	}
 
+	// Texturen des Teilpixel-Rasters anlegen. true = sie sind da; neu = eben erst angelegt (Inhalt leer). 25.12.2026: Der Kachelweg legt sie VOR seinen Stücken an -
+	// sonst rechnete das erste Stück nach dem Zoomsprung über 2-fach den ganzen Bildschirm (250 bis 390 ms Stillstand) und verwarf fast alles davon.
+	bool srTexturenSicher(bool& neu) {
+		neu = false;
+		if (mSrTex[0]) return true;
+		D3D11_TEXTURE2D_DESC td{}; td.MipLevels = 1; td.ArraySize = 1; td.SampleDesc.Count = 1; td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+		for (int i = 0; i < 4; i++) {
+			td.Format = i <= 1 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R16_FLOAT;   // T: Deckung + Anteil "ungeglättet" + Eckenmaß
+			td.Width = UINT(i >= 2 ? mKlarB * SR_S : mKlarB); td.Height = UINT(i >= 2 ? mKlarH * SR_S : mKlarH);
+			if (FAILED(mGeraet->CreateTexture2D(&td, nullptr, &mSrTex[i])) || FAILED(mGeraet->CreateShaderResourceView(mSrTex[i], nullptr, &mSrSicht[i])) ||
+				FAILED(mGeraet->CreateRenderTargetView(mSrTex[i], nullptr, &mSrZiel[i]))) { srFreigeben(); return false; }
+			const float leer[4] = {}; mKontext->ClearRenderTargetView(mSrZiel[i], leer);
+		}
+		neu = true;
+		return true;
+	}
+
 	// Rechnet das Teilpixel-Raster im Gebiet (siehe psSrT ... im Shader)
 	void srDurchgaenge() {
-		if (!mSrTex[0]) {
-			mKlarScheren.clear();   // neue Raster-Texturen: alles rechnen
-			D3D11_TEXTURE2D_DESC td{}; td.MipLevels = 1; td.ArraySize = 1; td.SampleDesc.Count = 1; td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-			for (int i = 0; i < 4; i++) {
-				td.Format = i <= 1 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R16_FLOAT;   // T: Deckung + Anteil "ungeglättet" + Eckenmaß
-				td.Width = UINT(i >= 2 ? mKlarB * SR_S : mKlarB); td.Height = UINT(i >= 2 ? mKlarH * SR_S : mKlarH);
-				if (FAILED(mGeraet->CreateTexture2D(&td, nullptr, &mSrTex[i])) || FAILED(mGeraet->CreateShaderResourceView(mSrTex[i], nullptr, &mSrSicht[i])) ||
-					FAILED(mGeraet->CreateRenderTargetView(mSrTex[i], nullptr, &mSrZiel[i]))) { srFreigeben(); return; }
-			}
-		}
+		{ bool neu = false; if (!srTexturenSicher(neu)) return; if (neu) mKlarScheren.clear(); }   // neue Raster-Texturen: alles rechnen
 		ID3D11ShaderResourceView* nix[10] = {};
 		bool maske = false;
 		auto durchgang = [&](ID3D11PixelShader* ps, int ziel, int breite, int hoehe, bool mitKlarAB, int t4, int t8, int t9) {
@@ -13541,7 +13613,7 @@ private:
 			klein[i] = 1;
 			char t[120]; snprintf(t, sizeof t, "{klein %d,%d %zux%zu %.0f%% h%.0f b%.0f} ", br.xa, br.ya, rb, rh, 100.0 * double(br.anzahl) / double(rb * rh), hell, bunt); mFuellInfo += t;
 		}
-		// 18.12.2026 (Rückmeldung Heike: Flickenteppich bei smart invertiert, rechteckige Blöcke und Streifen mal invertiert, mal nicht): entschieden wird je
+		// 18.12.2026 (Rückmeldung eines Nutzers: Flickenteppich bei smart invertiert, rechteckige Blöcke und Streifen mal invertiert, mal nicht): entschieden wird je
 		// zusammenhängendem Bereich als GANZES. Foto nur, wenn der Bereich mindestens SM_FOTO_MIN Blöcke (48 Pixel) breit und hoch ist, dicht genug und NICHT flach
 		// (flach = fast alle Blockfarben im Rechteck liegen nahe beieinander: einfarbige Fläche, leichter Verlauf, Grund mit Schrift). Alles andere wird ganz
 		// invertiert (Füllmaske a = 85 "kein Foto" über das ganze Rechteck) statt blockweise der Rohmaske zu folgen. Gegenprobe: mTestRegionAlt (Bit 8388608 / FREIELUPE_VOR_18DEZ).

@@ -1607,6 +1607,7 @@ static int scharfMessung(const wchar_t* ordnerRoh, int wiederholungen)
 	};
 	for (int wdh = 0; wdh < wiederholungen; wdh++) {
 		for (float z : { 2.0f, 4.0f, 8.0f }) {
+			{ wchar_t nur[8]; if (GetEnvironmentVariableW(L"FREIELUPE_SCHARF_ZOOM", nur, 8) > 0 && _wtoi(nur) != int(z)) continue; }   // nur eine Stufe (kurze Läufe)
 			// Zoomsprung: von der halben Stufe (z/2, mindestens 1,5) auf z
 			const float von = z <= 2.0f ? 1.5f : z / 2.0f;
 			lm_setzeZoom(von); Sleep(2500);

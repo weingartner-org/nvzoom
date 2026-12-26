@@ -367,13 +367,15 @@ class Leser:
 		for x, y in volleZellen(daten, r - l, u - o, l, o) if daten else ():
 			if any(g[0] <= x < g[2] and g[1] <= y < g[3] for g in self.gelesen) or any(f[0] - 6 <= x < f[2] + 6 and f[1] <= y < f[3] for f in self.flaechen):
 				continue
-			fragen += 1
-			if fragen > FRAGEN_MAX:
+			if fragen >= FRAGEN_MAX or len(self.zeilen) >= 300:
 				break
+			fragen, vorher = fragen + 1, len(self.zeilen)
 			try:
 				yield from self._frage(x, y)
 			except Exception as e:
 				self.letzterFehler = repr(e)
+			if len(self.zeilen) > vorher:   # nur vergebliche Fragen zählen: in Excel ist jede Zelle eine Frage (25.12.2026)
+				fragen -= 1
 			yield None
 		self.gelesen = [g for g in self.gelesen if not (l <= g[0] and o <= g[1] and r >= g[2] and u >= g[3])][-24:] + [flaeche]
 
@@ -483,9 +485,14 @@ class Faden:
 						with self._neu:
 							self._ergebnis = (nr, False, list(leser.zeilen))
 					for flaeche in (kern, ausschnitt):
+						zuletzt = time.monotonic()
 						for _schritt in leser.lauf(flaeche):
 							if self._nr != nr:
 								break
+							if time.monotonic() - zuletzt > 0.5:   # Excel braucht bis zu 70 ms je Zelle: schon Gelesenes gleich zeigen, nicht erst nach der ganzen Ansicht (25.12.2026)
+								zuletzt = time.monotonic()
+								with self._neu:
+									self._ergebnis = (nr, False, list(leser.zeilen))
 						if self._nr != nr:
 							break
 						zeilen = list(leser.zeilen)
