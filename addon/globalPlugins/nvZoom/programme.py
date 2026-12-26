@@ -386,6 +386,7 @@ ASSISTENT_FARBEN = (  # (Name in logik.FILTER_NAMEN, Anzeige)
 	("invertiert", N_("Invertiert (Hell wird dunkel und umgekehrt)")),
 	("smart invertiert", N_("Smart invertiert (Bilder und Fotos bleiben unverändert)")),
 	("Helligkeit invertiert", N_("Helligkeit invertiert (Farbtöne bleiben, Hell und Dunkel tauschen)")),
+	("Gelb auf Schwarz", N_("Gelb auf Schwarz (gelbe Schrift auf schwarzem Grund, auch Bilder)")),
 )
 ASSISTENT_START = (
 	(0, N_("Aus: Ich schalte die Lupe selbst ein")),

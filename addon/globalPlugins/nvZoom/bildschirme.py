@@ -261,6 +261,27 @@ def umschalten(liste: list, text, x: int, y: int):
 	return "einer", kennung(liste[i]), nummern(liste)[i]
 
 
+def hinueber(liste: list, text, fenster: tuple):
+	"""Taste "Programm auf den anderen Bildschirm": (von, nach, zurueck) als Nummern in der Liste, oder None bei nur einem Bildschirm.
+	Liegt das Fenster schon auf dem Bildschirm, der nicht vergrößert wird, kommt es zurück auf den vergrößerten; sonst geht es auf den nächsten."""
+	if len(liste) < 2:
+		return None
+	von = groessterAnteil([b["rect"] for b in liste], fenster)
+	if von < 0:
+		return None
+	gewaehlt = findeKennung(liste, text)
+	if gewaehlt >= 0 and gewaehlt != von:
+		return von, gewaehlt, True
+	return von, (von + 1) % len(liste), False
+
+
+def mitteAuf(arbeit: tuple, breite: int, hoehe: int) -> tuple:
+	"""Lage (x, y, breite, hoehe) in der Mitte des Arbeitsbereichs, höchstens so groß wie er."""
+	l, o, r, u = arbeit
+	b, h = min(int(breite), r - l), min(int(hoehe), u - o)
+	return l + (r - l - b) // 2, o + (u - o - h) // 2, b, h
+
+
 # ---------- Windows ----------
 
 _api = None
@@ -390,6 +411,12 @@ def beschreibung() -> list:
 
 if __name__ == "__main__":
 	hb = (0, 0, 1280, 803)
+	zwei = [{"rect": (0, 0, 1920, 1080), "name": "A"}, {"rect": (1920, 0, 3200, 1024), "name": "B"}]
+	assert hinueber(zwei[:1], "", (0, 0, 500, 500)) is None
+	assert hinueber(zwei, "", (0, 0, 500, 500)) == (0, 1, False) and hinueber(zwei, "", (2000, 0, 2500, 500)) == (1, 0, False)
+	assert hinueber(zwei, kennung(zwei[0]), (2000, 0, 2500, 500)) == (1, 0, True)   # liegt auf dem unvergrößerten: zurückholen
+	assert hinueber(zwei, kennung(zwei[0]), (10, 10, 500, 500)) == (0, 1, False)
+	assert mitteAuf((1920, 0, 3200, 984), 640, 480) == (2240, 252, 640, 480) and mitteAuf((0, 0, 800, 600), 2000, 100) == (0, 250, 800, 100)
 	assert scheinParsen("2", hb) == [(0, 0, 640, 803), (640, 0, 1280, 803)]
 	assert scheinParsen("2h", hb) == [(0, 0, 1280, 401), (0, 401, 1280, 803)]
 	assert scheinParsen("3", (100, 50, 400, 350)) == [(100, 50, 200, 350), (200, 50, 300, 350), (300, 50, 400, 350)]

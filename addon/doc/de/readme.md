@@ -66,7 +66,7 @@ Der Assistent hat wenige Seiten. Jede Seite hat eine Überschrift, einen Erklär
 |---|---|
 | Willkommen | nur Text |
 | Vergrößerung | 2-, 3-, 4-, 6- oder 8-fach |
-| Farben | normal, invertiert, smart invertiert, Helligkeit invertiert |
+| Farben | normal, invertiert, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz |
 | Mauszeiger | Größe, und die Farbe |
 | Schreibmarke | Hervorhebung (aus, Balken, Keile, Rahmen) und Farbe |
 | Start | Soll die Lupe mit NVDA starten: aus, an oder wie beim Beenden |
@@ -180,6 +180,7 @@ Eine Taste mit "Pfeiltasten" gilt für alle vier Pfeile: hoch, runter, links, re
 | Umschalt+F | Alle Einfrieransichten aus; ein zweites Mal innerhalb von 8 Sekunden löscht die Liste. |
 | Umschalt+K | Kontextansicht an oder aus: zeigt Zusatzinformation (Excel-Bearbeitungsleiste, Suchfeld, Meldungstext eines Dialogs, Kommentarbereich in Word) in einem Kasten (siehe Kapitel 10). |
 | N | Nur den Bildschirm vergrößern, auf dem die Maus steht; noch einmal: wieder alle Bildschirme (siehe Kapitel 5, Mehrere Bildschirme). |
+| Umschalt+N | Das Programm im Vordergrund groß auf den anderen Bildschirm legen, dort unvergrößert; noch einmal: zurückholen (siehe Kapitel 5, Mehrere Bildschirme). |
 | E | Lesezeile an oder aus. |
 | Umschalt+E | Lesezeile oben oder unten am Bildschirmrand (echte Leiste, die den Inhalt zur Seite schiebt). |
 | A | Programm im Vordergrund vergrößern: weiterschalten zwischen ja, jetzt nicht (bis NVDA neu startet) und nie. |
@@ -188,7 +189,7 @@ Eine Taste mit "Pfeiltasten" gilt für alle vier Pfeile: hoch, runter, links, re
 
 | Taste in der Schicht | Was passiert |
 |---|---|
-| C | Nächster Farbfilter: normal, invertiert, grau, smart invertiert, Helligkeit invertiert. |
+| C | Nächster Farbfilter: normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz. |
 | I | Smarte Invertierung an oder aus. Noch einmal I stellt den vorherigen Farbfilter wieder her. |
 
 ### Zeiger, Schreibmarke und Fokus
@@ -237,6 +238,7 @@ Eine Taste mit "Pfeiltasten" gilt für alle vier Pfeile: hoch, runter, links, re
 | Umschalt+S | Messwerte ansagen: Bilder je Sekunde und Zeichenzeit. |
 | B oder Druck | Lupenbild speichern: als PNG-Datei im Ordner Bilder\NVZoom und in der Zwischenablage. |
 | Umschalt+I | Systeminfo in die Zwischenablage kopieren (für Fehlermeldungen). |
+| W | Einen Sprachbefehl sagen, zum Beispiel „größer“ (muss erlaubt sein, siehe Kapitel 11, Sprachbefehle). |
 
 ### Direkte Tasten ohne Schicht
 
@@ -358,6 +360,7 @@ Bei zwei oder mehr Bildschirmen vergrößert NVZoom **standardmäßig alle**: Di
 
 - **Einstellungsseite NVZoom**, ganz am Ende, Gruppe **Mehrere Bildschirme**, Feld **Vergrößern auf**: "allen Bildschirmen (wie bisher)" oder "nur Bildschirm 1 (links, 1920 x 1080)" und so weiter, je angeschlossenem Bildschirm. Die Nummer ist die aus den Windows-Anzeigeeinstellungen. Mit nur einem Bildschirm steht dort nur "allen Bildschirmen".
 - **Schnell: NVDA+Z, dann N.** Die Lupe wird auf den Bildschirm beschränkt, auf dem gerade die Maus steht; NVDA sagt zum Beispiel "Nur Bildschirm 1 wird vergrößert". Noch einmal N, während die Maus auf diesem Bildschirm steht: "Alle Bildschirme werden vergrößert". Steht die Maus auf dem anderen Bildschirm, wechselt N die Wahl auf diesen. Mit nur einem Bildschirm sagt NVDA "Nur ein Bildschirm angeschlossen".
+- **Kamera oder Unterrichtsbild auf den anderen Bildschirm: NVDA+Z, dann Umschalt+N.** Holen Sie zuerst das Programm nach vorn, zum Beispiel das Bild der Dokumentenkamera. Umschalt+N legt es groß auf den anderen Bildschirm. Dort bleibt es unvergrößert, die Lupe arbeitet nur noch auf dem bisherigen Bildschirm. Noch einmal Umschalt+N im selben Programm holt es zurück, und die alte Wahl gilt wieder. Haben Sie das Programm inzwischen geschlossen, vergrößern Sie mit N wieder alle Bildschirme.
 
 Ist ein Bildschirm gewählt, gilt:
 
@@ -379,6 +382,7 @@ Taste **C** in der Schicht wechselt den Farbfilter. Es gibt fünf:
 | grau | Alles wird in Graustufen gezeigt. |
 | smart invertiert | Text und Oberflächen werden invertiert. Fotos und Bilder bleiben, wie sie sind. |
 | Helligkeit invertiert | Nur die Helligkeit wird gespiegelt, der Farbton bleibt. Weiß wird Schwarz, aber Rot bleibt rötlich und Blau bläulich. |
+| Gelb auf Schwarz | Alles wird gelb auf schwarzem Grund: Schwarze Schrift wird gelb, weißes Papier schwarz. Das gilt auch für Bilder. Die Tönung ruht dabei. |
 
 **Smart invertiert.** Die Lupe schaut sich die Umgebung jeder Stelle an. Besteht sie fast nur aus zwei Farben (Schrift und Grund) oder aus einer ruhigen Fläche, ist es Text oder Oberfläche und wird invertiert. Verteilen sich die Farben über viele Töne (Verläufe, Fotos), ist es ein Bild und bleibt unverändert. Am Rand eines Bildes gibt es einen weichen Übergang von wenigen Pixeln. Ein ganz glatter Verlauf ohne jedes Rauschen sieht für die Lupe wie ein Bild aus.
 
@@ -405,7 +409,7 @@ Wenn die Lupe ein Bild vergrößert, werden aus jedem Bildpunkt viele. Die Glät
 |---|---|
 | Pixel (eckig) | Jeder Bildpunkt wird ein großes Quadrat. Treppenstufen an schrägen Kanten, aber nichts verschwimmt. |
 | Weich | Sanfte Übergänge zwischen den Bildpunkten. Gut für Fotos; Schrift wirkt etwas unscharf. |
-| Scharf (empfohlen) | Erkennt Kanten zwischen zwei Farben (z. B. Schrift auf Papier) und zeichnet sie glatt **und** scharf. Fotos werden weich gezeichnet. Das ist die Standardeinstellung. |
+| Scharf (empfohlen) | Erkennt Kanten zwischen zwei Farben (z. B. Schrift auf Papier) und zeichnet sie glatt **und** scharf. Fotos werden weich gezeichnet. In vielen Programmen (Browser, Word, Excel, LibreOffice, Thunderbird, Editor, Windows-Terminal) zeichnet NVZoom die Buchstaben ab 2-facher Vergrößerung ganz neu, wenn das Programm seine Schrift nennt. Das ist die Standardeinstellung. |
 
 Ist der Rechner zu langsam, regelt die Lupe die Qualität selbst und unsichtbar nach, ohne Ansage und ohne Schild. Die Lupe läuft dabei immer weiter. Die Messwerte (NVDA+Z, dann Umschalt+S) nennen nur Zahlen.
 
@@ -417,7 +421,7 @@ Ist der Rechner zu langsam, regelt die Lupe die Qualität selbst und unsichtbar 
 
 Die Lupe zeichnet einen eigenen, großen Mauszeiger.
 
-- **Größe:** Taste **P** in der Schicht. Die Stufen sind 1-fach, 1,5-fach, 2-fach und "Eigener Zeiger aus". Bei der letzten zeigt die Lupe keinen eigenen Zeiger.
+- **Größe:** Taste **P** in der Schicht. Die fünf Größen sind 1-fach, 1,5-fach, 2-fach, 3-fach und 4-fach, danach kommt "Eigener Zeiger aus". Bei der letzten zeigt die Lupe keinen eigenen Zeiger.
 - **Farbe:** **Umschalt+P**. Die Farben sind Standard (weiß mit schwarzem Rand, wie Windows), Invertiert, Gelb, Grün, Rot, Magenta und Cyan. Die Farben sind einfarbig bis zum Rand, wie bei ZoomText: ein heller Rand störte auf hellem, ein dunkler auf dunklem Grund. **Invertiert** wird je Bildpunkt weiß über dunklem und schwarz über hellem Grund - so bleibt der Zeiger überall gut zu sehen.
 
 ### Zeiger finden (kurz)
@@ -505,10 +509,12 @@ Die Lupe folgt dem NVDA-Fokus, der Schreibmarke und der Maus. In der Ansicht Lup
 
 Die Einstellung "Ausrichtung bei Maus, Fokus und Schreibmarke" bestimmt, wie die Ansicht der Maus, dem Fokus oder der Schreibmarke folgt. "Zentriert" (Standard) hält den Mauszeiger in der Mitte; den Bildschirmrand sieht man dann schon, wenn der Zeiger eine halbe Ansicht davor steht. Ein kleines Zittern der Maus (bis etwa 6 Pixel) lässt die Lupe beim Fokus.
 
-- **zentriert** (Standard): Der Fokus oder die Schreibmarke wandert immer in die Mitte der Ansicht.
+- **zentriert** (Standard): Der Fokus wandert immer in die Mitte der Ansicht.
 - **innerhalb der Kante:** Die Ansicht bleibt stehen, solange der Punkt im Ausschnitt abzüglich eines Randes liegt. Kommt er an den Rand, wandert die Ansicht gerade so weit, dass er wieder innerhalb liegt. Das ruhige Bild hilft beim Tippen und Lesen.
 
 Der Rand ist einstellbar: 5 bis 45 Prozent der Ansicht, Standard 15. Ein Objekt, das größer ist als die Ansicht, zeigt seinen Anfang.
+
+**Text beim Schreiben ruhig halten** (Standard an, Seite "NVZoom: Erweitert"): Für die Schreibmarke gilt ein eigener Bereich in der Mitte, halb so breit und halb so hoch wie die Ansicht. Solange sie darin ist, bleibt der Text stehen. Verlässt sie ihn, rückt die Ansicht gerade so weit nach. Ausgeschaltet richtet sich auch die Schreibmarke nach der Ausrichtung; bei "zentriert" wandert der Text dann mit jedem Buchstaben.
 
 ### Maus mitführen und Maus holen
 
@@ -799,6 +805,35 @@ Mehr dazu unter "Apps ausnehmen" in Kapitel 5.
 | Einstellungen | keine | Öffnet die Einstellungsseite NVZoom. |
 | Eigene Einstellungen | Umschalt+U | Merkt die jetzigen Einstellungen für das Programm, in dem Sie zuletzt waren, oder schaltet sie wieder aus (siehe Kapitel 12). Die Kachel zeigt, für welches Programm sie gilt. |
 
+### Sprachbefehle
+
+Sie können die Lupe mit einzelnen Wörtern steuern. Das ist ab Werk aus.
+
+1. Einschalten: NVDA-Menü, Einstellungen, Kategorie NVZoom, ganz unten „Sprachbefehle erlauben“.
+2. **NVDA+Z drücken, dann W (wie Wort).** Ein hoher Ton sagt: Jetzt sprechen.
+3. Einen Befehl sagen. Ein kurzer hoher Ton heißt verstanden, ein tiefer Ton heißt nicht verstanden.
+
+Das Mikrofon hört höchstens 6 Sekunden zu und schließt sich nach dem ersten verstandenen Befehl. Noch einmal NVDA+Z, W bricht ab. Die Erkennung läuft auf Ihrem Computer. Es wird nichts aufgezeichnet und nichts ins Internet geschickt.
+
+| Sie sagen | Was passiert |
+|---|---|
+| größer, kleiner | Vergrößerung ändern |
+| Zoom zwei, drei, vier, sechs, acht, zehn, sechzehn | feste Vergrößerung |
+| ohne Vergrößerung | zwischen Vergrößerung und 1-fach wechseln |
+| Lupe an, Lupe aus | Lupe ein- oder ausschalten |
+| Farben umkehren, nächste Farbe | Farben ändern |
+| Maus finden, Mauszeiger Größe | Zeiger zeigen, Größe wechseln |
+| Bildschirm teilen, anderer Bildschirm | Teilung an oder aus, Programm hinüberlegen |
+| Übersicht, Bild einfrieren, Rahmen umschalten | an oder aus |
+| nach oben, nach unten, nach links, nach rechts, zur Mitte | Ansicht bewegen |
+| vorlesen | Mitlesen ab der Schreibmarke |
+| Bedienfenster, Status ansagen | Bedienfenster zeigen, Status hören |
+| Hilfe | alle Befehle hören |
+
+- **Ruhe hilft.** In einem lauten Raum versteht Windows die Befehle oft nicht. Ein Headset hilft.
+- **Leise sein muss auch NVDA.** NVZoom unterbricht NVDA beim Zuhören. Spricht NVDA trotzdem, drücken Sie Strg.
+- **Sprache:** Mit NVDA auf Deutsch gelten die deutschen Wörter, sonst die englischen. Windows muss die Spracherkennung für diese Sprache installiert haben.
+
 ## 12. Einstellungen pro Programm, Export und Import
 
 ### Einstellungen für ein Programm
@@ -955,10 +990,8 @@ Dazu: Zoom bis 64-fach in feinen Stufen, Helligkeit invertiert, Sättigung, Teil
 
 ### Was es bei ZoomText gibt und bei NVZoom noch nicht
 
-- **Einfrieransichten** (mehrere feste Fenster): in Arbeit, siehe Kapitel 10.
-- **Lupe auf dem Windows-Anmeldebildschirm.** Sie geht, wenn Sie NVZoom in die Systemkonfiguration kopiert haben (Kapitel 2, "Lupe auf dem Anmeldebildschirm"). Dort fehlen alle Funktionen, die etwas speichern oder öffnen.
-- **Kontextansicht** (zum Beispiel die Formelleiste von Excel neben dem Fokus): fehlt.
-- **Dokumentenkamera:** Dafür gibt es keine eigene Kamerafunktion. Nehmen Sie das Kameraprogramm mit der Taste A von der Vergrößerung aus oder nutzen Sie die angedockte Ansicht.
+- **Eigenes Kameraprogramm.** NVZoom steuert keine Kamera. Sie nutzen das Programm Ihrer Kamera oder die Windows-App Kamera. Mit einem Bildschirm steht es unvergrößert neben der Lupe (Bildschirm teilen, Kapitel 5). Mit zwei Bildschirmen legt Umschalt+N es auf den anderen (Kapitel 5, Mehrere Bildschirme).
+- **Freies Sprechen.** NVZoom versteht nur seine festen Sprachbefehle (Kapitel 11). Für freies Sprechen hat Windows 11 eine eigene Sprachsteuerung.
 - **Skripte und Steuerung von außen:** gibt es nicht.
 
 ## 15. Probleme lösen und Grenzen
@@ -1032,6 +1065,8 @@ Flimmert das Bild oder wird es immer wieder unscharf: NVDA-Menü > Werkzeuge > N
 | Umschalt+F | Einfrieransichten aus (zweimal: löschen) |
 | Umschalt+K | Kontextansicht an oder aus |
 | N | Nur ein Bildschirm vergrößert, oder alle |
+| Umschalt+N | Programm auf den anderen Bildschirm oder zurück |
+| W | Sprachbefehl sagen |
 | E | Lesezeile |
 | Umschalt+E | Lesezeile oben oder unten |
 | A | Programm vergrößern: ja, jetzt nicht, nie |

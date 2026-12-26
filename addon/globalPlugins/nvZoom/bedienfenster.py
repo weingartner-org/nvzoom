@@ -949,7 +949,7 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 
 	filterDef = Def("filter", "farben", N_("Farben"), "C", "wahl",
 		werte=lambda: [n for n in logik.filterNamen(p._filterStufe())], index=lambda: logik.filterWahlIndex(e()["filter"], p._filterStufe()),
-		setze=lambda i: setzeUndMelde("filter", logik.filterAusWahl(i, p._filterStufe()), lambda: p._dll.lm_setzeFilter(logik.filterAusWahl(i, p._filterStufe())), _(logik.filterNamen(p._filterStufe())[i])),
+		setze=lambda i: setzeUndMelde("filter", logik.filterAusWahl(i, p._filterStufe()), p._setzeFilter, _(logik.filterNamen(p._filterStufe())[i])),
 		weiter=lambda: p.script_naechsterFilter(None))
 
 	# Kacheln, die mehrere Funktionen bündeln ("Auswahl"): ein Klick löst die zuletzt gewählte (oder die Standard-)Funktion aus, die Liste bietet alle.
@@ -1280,22 +1280,31 @@ class ProgrammSeite(wx.Panel):
 		self._zuletzt = 0.0
 		lauf = wx.BoxSizer(wx.VERTICAL)
 		# 28.11. (Rückmeldung: "erschließt sich nicht"): ein Satz sagt, wozu die Liste da ist
-		self.erklaerung = wx.StaticText(self, label=_("Beim Teilen stehen diese Programme unvergrößert auf ihrer Seite, das übrige Windows vergrößert auf der anderen. Leertaste schaltet weiter."))
+		self._erklaerungText = _("Beim Teilen stehen diese Programme unvergrößert auf ihrer Seite, das übrige Windows vergrößert auf der anderen. Leertaste schaltet weiter.")
+		self.erklaerung = wx.StaticText(self, label=self._erklaerungText)
 		self.erklaerung.Wrap(self.FromDIP(670))
 		lauf.Add(self.erklaerung, 0, wx.LEFT | wx.RIGHT | wx.TOP, self.FromDIP(5))
 		self.liste = _ProgrammListe(self, fenster, self)
 		lauf.Add(self.liste, 1, wx.EXPAND | wx.ALL, self.FromDIP(5))
-		zeile = wx.BoxSizer(wx.HORIZONTAL)
-		self.teilenKnopf = Knopf(self, fenster, (220, 40), text=self._teilenText, name=self._teilenText, beiKlick=self.teilenUmschalten, schriftPt=11)
-		self.zustandKnopf = Knopf(self, fenster, (230, 40), text=self._zustandText, name=self._zustandName, beiKlick=self.weiterschalten, schriftPt=11)
+		zeile = self.knopfZeile = wx.FlexGridSizer(1, 3, 0, 0)
+		self.teilenKnopf = Knopf(self, fenster, (218, 40), text=self._teilenText, name=self._teilenText, beiKlick=self.teilenUmschalten, schriftPt=11)
+		self.zustandKnopf = Knopf(self, fenster, (218, 40), text=self._zustandText, name=self._zustandName, beiKlick=self.weiterschalten, schriftPt=11)
 		zeile.Add(self.teilenKnopf)
-		self.seiteKnopf = Knopf(self, fenster, (220, 40), text=self._seiteText, name=self._seiteName, beiKlick=self.seiteTauschen, schriftPt=11)
+		self.seiteKnopf = Knopf(self, fenster, (218, 40), text=self._seiteText, name=self._seiteName, beiKlick=self.seiteTauschen, schriftPt=11)
 		zeile.Add(self.zustandKnopf)
 		zeile.Add(self.seiteKnopf)
 		lauf.Add(zeile, 0)
 		self.SetSizer(lauf)
 		# so groß wie das Kachelgitter (3 x 2 Kacheln 218 x 84 plus je 5 px Ring rundum)
 		self.SetMinSize(self.FromDIP(wx.Size(3 * 228, 2 * 94)))
+
+	def spalten(self, n: int) -> None:
+		"""So breit wie n Spalten Kacheln (Hochkant-Bildschirm: zwei)."""
+		self.knopfZeile.SetCols(n)
+		self.knopfZeile.SetRows((3 + n - 1) // n)
+		self.erklaerung.SetLabel(self._erklaerungText)
+		self.erklaerung.Wrap(self.FromDIP(n * 228 - 14))
+		self.SetMinSize(self.FromDIP(wx.Size(n * 228, (_KACHELN // n) * 94)))
 
 	def themaAnwenden(self) -> None:
 		t = self.fenster.thema
@@ -1623,7 +1632,7 @@ class NVZoomFenster(wx.Frame):
 		# 23.12.2026 (Johannes: "groß und nicht gut genutzt"): ohne Logo (steht in der Titelleiste) und ohne Fußzeile (Tastenhinweis jetzt im Titel, Meldungen spricht NVDA,
 		# den Wert zeigt die Kachel). Die Kopfzeile ist damit so breit wie die Kacheln, rechts bleibt keine leere Fläche. Schrift- und Kachelbreite unverändert.
 		self.reiterKnoepfe = []
-		self.reiterLeiste = wx.BoxSizer(wx.HORIZONTAL)
+		self.reiterLeiste = wx.FlexGridSizer(1, len(_REITER), 0, 0)
 		for kennung, name in _REITER:
 			name = _(name)
 			k = Knopf(self.kopf, self, (len(name) * 9 + 24, 40), text=name, art="reiter", name=name,
@@ -1641,12 +1650,15 @@ class NVZoomFenster(wx.Frame):
 		for c in (self.miniRunter, self.miniAnzeige, self.miniHoch):
 			self.miniZoom.Add(c, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 0)
 		kopf.Add(self.miniZoom, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, self.FromDIP(6))
-		kopf.AddStretchSpacer()
+		self.kopfFuellung = kopf.AddStretchSpacer()
+		rechts = wx.BoxSizer(wx.HORIZONTAL)  # als Gruppe: rutscht auf schmalen Bildschirmen in eine zweite Zeile
 		self.anAus = AnAus(self.kopf, self, (150, 40))  # breiter: die Taste steht unter "An"/"Aus"
-		kopf.Add(self.anAus, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, self.FromDIP(6))
+		rechts.Add(self.anAus, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, self.FromDIP(6))
 		self.miniKnopf = Knopf(self.kopf, self, (44, 40), symbol="pfeil", name=lambda: _("Alle Bereiche zeigen") if self.mini else _("Auf Mini-Leiste verkleinern"),
 			beiKlick=self.miniUmschalten)
-		kopf.Add(self.miniKnopf, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, self.FromDIP(8))
+		rechts.Add(self.miniKnopf, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, self.FromDIP(8))
+		kopf.Add(rechts, 0, wx.ALIGN_CENTER_VERTICAL)
+		self.kopfRechts = kopf.GetItem(kopf.GetItemCount() - 1)
 		self.kopf.SetSizer(kopf)
 		self.kopf.SetMinSize(self.FromDIP(wx.Size(-1, 56)))
 		haupt.Add(self.kopf, 0, wx.EXPAND)
@@ -1791,10 +1803,47 @@ class NVZoomFenster(wx.Frame):
 			c.Show(self.mini)
 		self.koerper.Show(voll)
 		self.miniKnopf.symbol = "pfeil" if self.mini else "pfeilHoch"  # Pfeil zeigt, wohin es geht: aufklappen / einklappen
+		self._einpassen()
+		self.miniKnopf.Refresh()
+
+	def _anordnen(self, stufe: int) -> None:
+		"""0: alles nebeneinander. 1: Hochkant - Kopf in zwei Zeilen, zwei Spalten Kacheln. 2: sehr schmal - dazu zwei Zeilen Reiter und der Zoom über den Kacheln."""
+		self._stufe = stufe
+		n = len(self.reiterKnoepfe)
+		self.reiterLeiste.SetCols(n if stufe < 2 else (n + 1) // 2)
+		self.reiterLeiste.SetRows(1 if stufe < 2 else 2)
+		self.kopf.GetSizer().SetOrientation(wx.VERTICAL if stufe and not self.mini else wx.HORIZONTAL)
+		self.kopfRechts.SetFlag(wx.ALIGN_RIGHT if stufe and not self.mini else wx.ALIGN_CENTER_VERTICAL)
+		self.kopf.SetMinSize(self.FromDIP(wx.Size(-1, 56 if self.mini else (56, 106, 156)[stufe])))
+		self.gitter.SetCols(2 if stufe else 3)
+		self.gitter.SetRows((_KACHELN + 1) // 2 if stufe else 2)
+		self.programmSeite.spalten(2 if stufe else 3)
+		self.koerper.GetSizer().SetOrientation(wx.VERTICAL if stufe == 2 else wx.HORIZONTAL)
 		self.SetMinSize(wx.DefaultSize)
+		for f in (self.kopf, self.zoomBlock, self.koerper, self.wurzel):
+			f.InvalidateBestSize()
 		self.Layout()
 		self.Fit()
-		self.miniKnopf.Refresh()
+
+	_passtFuer = None
+	testBreite = 0  # nur zum Prüfen: so tun, als wäre der Bildschirm so breit
+
+	def _einpassen(self) -> None:
+		"""Größte Anordnung, die auf den Bildschirm passt (Hochkant-Bildschirme sind schmäler als das Fenster); danach ganz auf den Bildschirm schieben."""
+		nr = wx.Display.GetFromWindow(self)
+		fl = wx.Display(nr if nr != wx.NOT_FOUND else 0).GetClientArea()
+		if self._passtFuer == (fl.width, self.mini, self.testBreite) and fl.Contains(self.GetRect()):
+			return
+		self._passtFuer = (fl.width, self.mini, self.testBreite)
+		breite = self.testBreite or fl.width
+		for stufe in range(3):
+			self._anordnen(stufe)
+			if self.GetSize().width <= breite:
+				break
+		if self.IsShown() or self.testBreite:
+			x, y = self.GetPosition()
+			b, h = self.GetSize()
+			self.SetPosition((max(fl.x, min(x, fl.x + fl.width - b)), max(fl.y, min(y, fl.y + fl.height - h))))
 
 	# --- Auswahlliste ---
 
@@ -1859,6 +1908,7 @@ class NVZoomFenster(wx.Frame):
 		# schieben kann (sonst lag es gemessen ~10 ms unvergrößert vor der Lupe)
 		self.aktualisieren()
 		self.Show()
+		self._einpassen()  # der Bildschirm kann inzwischen ein anderer oder gedreht sein
 		self._entsperren()
 		self.Raise()
 		self._timer.Start(_AKTUALISIEREN_MS)
@@ -1933,7 +1983,7 @@ class NVZoomFenster(wx.Frame):
 				self._reiterWeiter(-1 if code == wx.WXK_LEFT else 1)
 			return True
 		if fokus in self.kacheln:
-			i = self.kacheln.index(fokus) + {wx.WXK_LEFT: -1, wx.WXK_RIGHT: 1, wx.WXK_UP: -3, wx.WXK_DOWN: 3}[code]
+			i = self.kacheln.index(fokus) + {wx.WXK_LEFT: -1, wx.WXK_RIGHT: 1, wx.WXK_UP: -self.gitter.GetCols(), wx.WXK_DOWN: self.gitter.GetCols()}[code]
 			if 0 <= i < len(self.kacheln) and self.kacheln[i].IsShown():
 				self.kacheln[i].SetFocus()
 			return True

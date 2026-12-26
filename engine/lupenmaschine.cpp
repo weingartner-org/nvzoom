@@ -1938,6 +1938,10 @@ float3 farbAnpassung(float3 c) {
 #ifndef KS_ANBIN
 #define KS_ANBIN 0.0
 #endif
+#ifndef ENT_GG0
+#define ENT_GG0 0.5       // Gegenfarben (Blau auf Gelb): so weit darf ein Kanal gegenläufig sein ...
+#define ENT_GG1 0.7       // ... ab hier ist es sicher keine graue Schrift mit Farbsaum
+#endif
 #ifndef ENT_G0
 #define ENT_G0 0.45       // Entfärben: Kanäle wechseln gleich stark
 #endif
@@ -1995,7 +1999,7 @@ float entfaerbeStaerke(float3 w[5]) {
 	float rmax = max(rng.r, max(rng.g, rng.b)), rmin = min(rng.r, min(rng.g, rng.b));
 	float3 m = summe * 0.2;
 	float cm = max(m.r, max(m.g, m.b)) - min(m.r, min(m.g, m.b));
-	float gleich = smoothstep(ENT_G0, ENT_G1, rmin / (rmax + 0.01));
+	float gleich = smoothstep(ENT_G0, ENT_G1, rmin / (rmax + 0.01)), gegen = 1.0;
 	// Spitzen und Enden von Strichen (27.10.2026): ein Strich, der schmaler als ein Pixel ist (Spitze der "1", Ende eines Querstrichs, Serife), wird in den drei
 	// Kanälen verschieden TIEF (die Teilpixel treffen ihn an verschiedenen Stellen), die Kanäle erreichen also nie alle denselben Ausschlag: rmin / rmax oben ist dort
 	// 0,5 und die Entfärbung bliebe aus. Die Tinte (Summe der Abweichung vom Grund über die fünf Pixel) ist bei ClearType aber in allen Kanälen gleich, denn die
@@ -2008,6 +2012,9 @@ float entfaerbeStaerke(float3 w[5]) {
 		float3 pdk = w[0], phl = w[0]; float ldk = dot(w[0], float3(0.2126, 0.7152, 0.0722)), lhl = ldk;
 		[unroll] for (int ii = 1; ii < 5; ii++) { float l2 = dot(w[ii], float3(0.2126, 0.7152, 0.0722)); if (l2 < ldk) { ldk = l2; pdk = w[ii]; } if (l2 > lhl) { lhl = l2; phl = w[ii]; } }
 		float3 einig = step(pdk - 0.06, phl);
+		// 26.12.2026: Blau auf Gelb (Gegenfarben) mischt sich in der Mitte zu Grau und galt darum als grauer Text mit Farbsaum: geglättete Pixel wurden grau, die Schrift weich.
+		// Wird ein Kanal kräftig heller, wo es insgesamt dunkler wird, ist es keine graue Schrift.
+		gegen = 1.0 - smoothstep(ENT_GG0, ENT_GG1, max(pdk.r - phl.r, max(pdk.g - phl.g, pdk.b - phl.b)) / (rmax + 0.01));
 		gleich = max(gleich, smoothstep(0.6, 0.8, tmin / (tmax + 1e-4)) * smoothstep(0.05, 0.15, rmax) * einig.r * einig.g * einig.b);
 	}
 	float grau = 1.0 - smoothstep(ENT_M0, ENT_M1, cm / (rmax + 0.01));
@@ -2034,7 +2041,7 @@ float entfaerbeStaerke(float3 w[5]) {
 		}
 	}
 	float glatt = 1.0 - smoothstep(ENT_W0, ENT_W1, wechsel);
-	return gleich * grau * eigen * glatt;
+	return gleich * gegen * grau * eigen * glatt;
 }
 
 #define ENT_ALT (fmod(ksTon.w, 0.0625) > 0.0078125)   // Gegenprobe (ksTon.w + 1/64): die Schwellen der farbigen Strecke bis 0.2.30
@@ -2509,6 +2516,15 @@ bool ksLangeLinie(int2 q, int2 lg) {
 #ifndef KS_OBJ_ABST
 #define KS_OBJ_ABST 0.12    // so viel schwächer als die Farbe der Umgebung muss der Gegenstand sein
 #endif
+#ifndef KS_OBJ_KONTAKT
+#define KS_OBJ_KONTAKT 4.0  // 26.12.2026: berührt ein schwarzes Zeichen den Rahmen, bleibt er er selbst, solange höchstens jedes vierte Pixel an der vollen Farbe liegt (0 = Stand 0.2.44)
+#endif
+#ifndef KS_OBJ_TON
+#define KS_OBJ_TON 0.05     // so genau gleich (je Farbkanal) sind die Pixel eines Rahmens ...
+#endif
+#ifndef KS_OBJ_TON_ANTEIL
+#define KS_OBJ_TON_ANTEIL 0.6   // ... und so viele davon müssen es sein, wenn ein Zeichen ihn berührt
+#endif
 #define KS_OBJ_R 15         // Umkreis der Suche: 31 Pixel, eine Zeile = eine 32-Bit-Zahl
 // vz = 1: dunkler Gegenstand auf hellem Grund, -1: heller auf dunklem. grund/stark = Helligkeit von Grund und stärkster Farbe der Umgebung, nah = stärkste Helligkeit der
 // 3 x 3 Pixel um die Stelle. rgb = eigene Farbe, a = 1: gilt.
@@ -2517,7 +2533,7 @@ bool ksLangeLinie(int2 q, int2 lg) {
 float4 ksGegenstand(int2 q, float vz, float grund, float stark, float nahHell) {
 	const float nah = vz * (grund - nahHell), voll = vz * (grund - stark);
 	[branch] if (nah < KS_OBJ_K || voll - nah < KS_OBJ_ABST) return 0.0;   // nur Grund, oder schon die volle Farbe: nichts zu tun
-	uint maske[31], kraft[31], teil[31];
+	uint maske[31], kraft[31], teil[31]; uint beruehrt = 0;
 	const int2 gr = int2(quellGroesse) - 1;
 	[loop] for (int st = 0; st < 3; st++) {
 		const int R = st == 0 ? 4 : st == 1 ? 8 : KS_OBJ_R, N = 2 * R + 1;
@@ -2528,6 +2544,7 @@ float4 ksGegenstand(int2 q, float vz, float grund, float stark, float nahHell) {
 				if (t > KS_OBJ_K) z |= 1u << uint(x);
 				if (voll - t < KS_OBJ_ABST) k |= 1u << uint(x);
 			}
+			if (KS_OBJ_KONTAKT > 0) z &= ~k;   // die volle Farbe ist eine Grenze: gefüllt wird nur der schwächere Gegenstand
 			maske[y] = z; kraft[y] = k; teil[y] = abs(y - R) <= 1 ? z & (7u << uint(R - 1)) : 0u;
 		}
 		// Füllen (auch über Eck), abwechselnd nach unten und oben; ein Rahmen ist nach wenigen Durchgängen voll
@@ -2540,18 +2557,29 @@ float4 ksGegenstand(int2 q, float vz, float grund, float stark, float nahHell) {
 				if (r > 0) v |= teil[r - 1]; if (r < N - 1) v |= teil[r + 1];
 				v = (v | (v << 1) | (v >> 1)) & maske[r];
 				[loop] for (int w = 0; w < 5; w++) v = (v | (v << 1) | (v >> 1)) & maske[r];
-				neu |= v ^ teil[r]; teil[r] = v; voll2 |= v & kraft[r];
+				neu |= v ^ teil[r]; teil[r] = v;
+				uint kn = kraft[r]; if (r > 0) kn |= kraft[r - 1]; if (r < N - 1) kn |= kraft[r + 1];
+				voll2 |= v & (kn | (kn << 1) | (kn >> 1));
 			}
-			[branch] if (voll2 != 0u) return 0.0;   // die volle Farbe gehört dazu: Schrift
+			[branch] if (KS_OBJ_KONTAKT == 0 && voll2 != 0u) return 0.0;   // die volle Farbe gehört dazu: Schrift
 			[branch] if (neu == 0u) break;
 		}
-		[loop] for (int y1 = 0; y1 < N; y1++) if (teil[y1] != 0u) { spalten |= teil[y1]; oben = min(oben, y1); unten = y1; }
+		uint anzahl = 0, kontakt = 0;
+		[loop] for (int y1 = 0; y1 < N; y1++) if (teil[y1] != 0u) {
+			spalten |= teil[y1]; oben = min(oben, y1); unten = y1;
+			uint k1 = kraft[y1]; if (y1 > 0) k1 |= kraft[y1 - 1]; if (y1 < N - 1) k1 |= kraft[y1 + 1];
+			anzahl += countbits(teil[y1]); kontakt += countbits(teil[y1] & (k1 | (k1 << 1) | (k1 >> 1)));
+		}
+		// Geglätteter Rand eines Buchstabens: liegt überall an der vollen Farbe. Ein Rahmen, den ein Zeichen berührt, nur an wenigen Stellen.
+		beruehrt = kontakt;
+		[branch] if (KS_OBJ_KONTAKT > 0 && float(kontakt) * (st == 0 ? 2.0 : KS_OBJ_KONTAKT) > float(anzahl)) return 0.0;
 		const bool weiter = oben == 0 || unten == N - 1 || (spalten & (1u | (1u << uint(N - 1)))) != 0u;   // geht über das Fenster hinaus
 		[branch] if (spalten == 0u || (st < 2 && !weiter)) return 0.0;
 		[branch] if (st == 2) {
 			const int hoch = unten - oben + 1, breit = int(firstbithigh(spalten)) - int(firstbitlow(spalten)) + 1;
 			// an einer Rahmenecke liegen im Ausschnitt nur zwei halbe Arme: dann zählen Breite und Höhe zusammen, wenn der Gegenstand über den Ausschnitt hinausgeht
-			[branch] if (!(max(hoch, breit) >= KS_OBJ_LANG || (weiter && hoch + breit >= KS_OBJ_SUMME))) return 0.0;
+			// vom Zeichen durchgeschnitten: von der Berührung bis zum Rand des Ausschnitts genügen 12 Pixel
+			[branch] if (!(max(hoch, breit) >= KS_OBJ_LANG || (kontakt > 0u && weiter && max(hoch, breit) >= 12) || (weiter && hoch + breit >= KS_OBJ_SUMME))) return 0.0;
 		}
 	}
 	float best = -9.0; int2 wo = q;
@@ -2561,6 +2589,18 @@ float4 ksGegenstand(int2 q, float vz, float grund, float stark, float nahHell) {
 			const float t = vz * (grund - helligkeit(quelle.Load(int3(p, 0)).rgb));
 			if (t > best) { best = t; wo = p; }
 		}
+	}
+	// Berührt ihn die volle Farbe, muss er überall denselben Ton haben: ein Rahmen ist gleichmäßig grau, der dünne geglättete Strich eines Buchstabens nicht
+	// (ohne diese Bedingung blieben Haarstriche grau und rissen ab: Selbsttest "ClearType-Linien von 0,35 Quellpixel").
+	[branch] if (KS_OBJ_KONTAKT > 0 && beruehrt > 0u) {
+		const float3 ton = quelle.Load(int3(wo, 0)).rgb; uint alle = 0, gleich = 0;
+		[loop] for (int y3 = 0; y3 < 31; y3++) [branch] if (teil[y3] != 0u) {
+			[loop] for (int x3 = 0; x3 < 31; x3++) [branch] if ((teil[y3] >> uint(x3)) & 1u) {
+				const float3 d = abs(quelle.Load(int3(clamp(q + int2(x3, y3) - KS_OBJ_R, int2(0, 0), gr), 0)).rgb - ton);
+				alle++; gleich += max(d.r, max(d.g, d.b)) < KS_OBJ_TON ? 1u : 0u;
+			}
+		}
+		[branch] if (float(gleich) < KS_OBJ_TON_ANTEIL * float(alle)) return 0.0;
 	}
 	return float4(quelle.Load(int3(wo, 0)).rgb, 1.0);
 }
@@ -3347,8 +3387,8 @@ float2 srLies(int2 r) {
 #define KS_GR 1.0         // 0 = aus
 #endif
 #ifndef KS_GR_Q0
-#define KS_GR_Q0 0.4     // Senke längs (Krümmung längs / quer), bis zu der es ein durchgehender Strich ist ...
-#define KS_GR_Q1 0.7      // ... und ab der es eine Lücke zwischen zwei Buchstaben ist
+#define KS_GR_Q0 0.6     // Senke längs (Krümmung längs / quer), bis zu der es ein durchgehender Strich ist ...
+#define KS_GR_Q1 0.9      // ... und ab der es eine Lücke zwischen zwei Buchstaben ist
 #endif
 #ifndef KS_GR_E0
 #define KS_GR_E0 0.3      // Gefälle längs (Quellpixel, siehe srGrat), bis zu dem es eine Linie ist ...
@@ -7920,6 +7960,42 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 					}
 				}
 				pruefe(rahmenPunkte > 100000 && ueber * 500 < rahmenPunkte, "Kantenscharf: grauer Rahmen neben einem schwarzen (weißen) Zeichen bleibt, wie er ohne Zeichen ist (" + std::to_string(ueber) + " von " + std::to_string(rahmenPunkte) + " Rahmenpunkten anders)");
+			}
+
+			// --- 26.12.2026: ein schwarzer Balken BERÜHRT den grauen Rahmen (KS_OBJ_KONTAKT): der Rahmen bleibt abseits der Berührung, wie er ohne Balken ist. ---
+			{
+				long long ueber = 0, punkte = 0;
+				for (int dunkel = 0; dunkel < 2; dunkel++) for (int dick : { 1, 2 }) {
+					const uint32_t hg = dunkel ? 0xFF000000 : 0xFFFFFFFF, grau = dunkel ? 0xFF737373 : 0xFF8C8C8C, voll = dunkel ? 0xFFFFFFFF : 0xFF000000;
+					std::vector<uint32_t> ohne(size_t(B) * H, hg);
+					for (int y = 5; y < 36; y++) for (int x = 5; x < 60; x++) if (x < 5 + dick || x >= 60 - dick || y < 5 + dick || y >= 36 - dick) ohne[size_t(y) * B + x] = grau;
+					auto mit = ohne; for (int y = 28; y < 36; y++) for (int x = 30; x < 32; x++) mit[size_t(y) * B + x] = voll;
+					neueQuelle(ohne); const auto a = lauf(0, 0, 8, 0, 3, 0, keineMaus, nullptr);
+					neueQuelle(mit); const auto b = lauf(0, 0, 8, 0, 3, 0, keineMaus, nullptr);
+					for (int y = 0; y < std::min(H, 38 * 8); y++) for (int x = 0; x < std::min(B, 62 * 8); x++) {
+						if (x >= 28 * 8 && x < 34 * 8 && y >= 26 * 8) continue;
+						const int ka = kanal(a[size_t(y) * B + x], 1), kb = kanal(b[size_t(y) * B + x], 1);
+						if (abs(ka - (dunkel ? 0 : 255)) > 40) punkte++;
+						if (abs(ka - kb) > 24) ueber++;
+					}
+				}
+				pruefe(punkte > 20000 && ueber * 100 < punkte, "Kantenscharf: grauer Rahmen, den ein schwarzer (weißer) Balken berührt, bleibt daneben grau (" + std::to_string(ueber) + " von " + std::to_string(punkte) + " Rahmenpunkten anders)");
+			}
+
+			// --- 26.12.2026: blaue Schrift auf Gelb wurde für graue ClearType-Schrift gehalten und zerfiel neben schwarzer (entfaerbeStaerke, Faktor "gegen"): sie bleibt blau, auch neben Schwarz. ---
+			{
+				long long falsch = 0, blauP = 0;
+				for (float z : { 4.0f, 8.0f }) {
+					const auto ohne = gdiBild(RGB(255, 255, 0), [&](HDC dc) { schriftArt(dc, 15, L"Segoe UI", ANTIALIASED_QUALITY, RGB(0, 0, 255), 4, 2, L"Fehler"); });
+					const auto mit = gdiBild(RGB(255, 255, 0), [&](HDC dc) { schriftArt(dc, 15, L"Segoe UI", ANTIALIASED_QUALITY, RGB(0, 0, 255), 4, 2, L"Fehler"); schriftArt(dc, 15, L"Segoe UI", ANTIALIASED_QUALITY, RGB(0, 0, 0), 4, 20, L"Fehler"); });
+					neueQuelle(ohne); const auto a = lauf(0, 0, z, 0, 3, 0, keineMaus, nullptr);
+					neueQuelle(mit); const auto b = lauf(0, 0, z, 0, 3, 0, keineMaus, nullptr);
+					for (int y = 0; y < int(17 * z); y++) for (int x = 0; x < std::min(B, int(60 * z)); x++) {
+						const uint32_t p = a[size_t(y) * B + x], q = b[size_t(y) * B + x]; if (kanal(p, 1) > 90) continue;   // Strichmitte
+						blauP++; if (kanal(p, 0) < 150 || kanal(q, 0) < 150 || kanal(q, 1) > 170) falsch++;
+					}
+				}
+				pruefe(blauP > 3000 && falsch * 50 < blauP, "Kantenscharf: blaue Schrift auf Gelb bleibt blau und ganz, auch über schwarzer (" + std::to_string(falsch) + " von " + std::to_string(blauP) + " Strichpunkten falsch)");
 			}
 
 			// --- 25.12.2026: helle Schrift auf Grau über einer roten Wellenlinie (Rechtschreibung) zerfiel in türkise Punkte, weil Rot dunkler ist als das Grau (KS_BUNT).

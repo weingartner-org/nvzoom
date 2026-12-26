@@ -171,19 +171,35 @@ class KomfortMixin:
 			tones.beep(220, 60)  # am Ende der Stufen (1 oder 64)
 		ui.message(_("{zoom}-fach").format(zoom=_zahlText(zoom)))
 
+	def _zoomAuf(self, zoom: float) -> None:
+		"""Feste Vergrößerung (Sprachbefehl "Zoom vier"); schaltet die Lupe ein, wenn sie aus ist."""
+		if self._dll is None:
+			self._meldeFehlendeDll()
+			return
+		self._einstellungen["zoom"] = zoom
+		if self._laeuft():
+			self._dll.lm_setzeZoom(zoom)
+			ui.message(_("{zoom}-fach").format(zoom=_zahlText(zoom)))
+		else:
+			self._starte()
+
 	# ------------------------------------------------------------------------------------------------------------
 	# 3. Ausrichtung "innerhalb der Kante"
 
-	def _kanteAn(self) -> bool:
-		return logik.ausrichtungBegrenze(self._einstellungen["ausrichtung"]) == 1 and bool(getattr(self._dll, "textNeuVerfuegbar", False))
+	def _verfolgungsRand(self, istMarke: bool):
+		"""Rand in Prozent, ab dem die Ansicht nachrückt, oder None = zentriert (logik.verfolgungsRand)."""
+		if not getattr(self._dll, "textNeuVerfuegbar", False):
+			return None
+		einst = self._einstellungen
+		return logik.verfolgungsRand(istMarke, bool(einst["schreibmarkeRuhig"]), einst["ausrichtung"], einst["ausrichtungRand"])
 
-	def _kanteNeueMitte(self, punkt, ort, istEcke: bool):
+	def _kanteNeueMitte(self, punkt, ort, istEcke: bool, rand):
 		"""Neue Mitte der Ansicht für den Punkt/das Objekt; None = nichts zu tun; "unbekannt" = der Ausschnitt ist nicht lesbar (dann zentriert der Aufrufer wie bisher)."""
 		ausschnitt = self._holeAusschnitt()
 		if ausschnitt is None:
 			return "unbekannt"
 		ziel = logik.fokusZielRechteck(punkt, ort, istEcke)
-		return logik.kanteMitte(ausschnitt, ziel, logik.ausrichtungRand(self._einstellungen["ausrichtungRand"]))
+		return logik.kanteMitte(ausschnitt, ziel, rand)
 
 	# ------------------------------------------------------------------------------------------------------------
 	# Hilfen für Ansicht, Maus

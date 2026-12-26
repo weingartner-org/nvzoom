@@ -32,7 +32,7 @@ In der Schicht (erst NVDA+Z, dann die Taste):
 | Pfeil hoch / runter (Zoom ein/aus) | Pfeil hoch / Pfeil runter (auch Ziffernblock Plus/Minus) | Vergrößerung erhöhen / verringern, Schicht bleibt 2 s offen |
 | Eingabe (Zoom und 1x umschalten) | Eingabe | zwischen Vergrößerung und 1-fach umschalten. **Neu:** die Lupe merkt sich die Vergrößerung und springt wieder dorthin zurück |
 | Strg+Eingabe (ZoomText ein/aus) | Strg+Eingabe | Lupe an oder aus |
-| C (Farbe verbessern) | C | nächster Farbfilter (normal, invertiert, grau, smart invertiert, Helligkeit invertiert) |
+| C (Farbe verbessern) | C | nächster Farbfilter (normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz) |
 | I (Smart Invert) | I | smarte Invertierung an oder aus: Text, Flächen und Oberflächen werden invertiert, Fotos und Bilder bleiben, wie sie sind. Noch einmal I stellt den vorherigen Farbfilter wieder her |
 | P (Zeiger) | P | Mauszeiger-Größe wechseln |
 | - | Umschalt+P | nächste Mauszeiger-Farbe (Standard, Invertiert, Gelb, Grün, Rot, Magenta, Cyan) |
@@ -338,7 +338,7 @@ Alles hier steht auch auf den Einstellungsseiten (NVDA-Menü, Einstellungen, **N
 
 | Einstellung | Auswahl |
 |---|---|
-| Farbfilter | normal, invertiert, grau, smart invertiert, Helligkeit invertiert |
+| Farbfilter | normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz |
 | Helligkeit | -50 % bis +50 % in Schritten von 10 (0 = unverändert) |
 | Kontrast | -50 % bis +50 % (-50 % = halb so viel Kontrast, +50 % = doppelt so viel) |
 | Sättigung | -50 % bis +50 % (-50 % = ganz grau, +50 % = doppelt so kräftig) |
@@ -419,7 +419,7 @@ Beim **ersten Start** des Add-ons (Konfig `assistentGezeigt`, Standard aus) und 
 |---|---|
 | Willkommen | nur Text |
 | Vergrößerung | 2-, 3-, 4-, 6-, 8-fach |
-| Farben | normal, invertiert, smart invertiert, Helligkeit invertiert (nur, was die Lupenmaschine kann) |
+| Farben | normal, invertiert, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz (nur, was die Lupenmaschine kann) |
 | Mauszeiger | Größe; Farbe (mit neuer Lupenmaschine) |
 | Schreibmarke | Hervorhebung (aus, Balken, Keile, Rahmen) und Farbe (mit neuer Lupenmaschine) |
 | Start | Lupe beim Start von NVDA: aus, an, wie beim Beenden |

@@ -42,6 +42,7 @@ from . import lupenbild
 from . import mitlesen
 from . import programme
 from . import sicher
+from . import sprachbefehle
 from . import startumweg
 from . import taktprotokoll
 from . import teilungzustand
@@ -49,7 +50,7 @@ from . import textansicht
 from . import umbenennung
 from . import webschrift
 
-from .sprache import _, N_, ngettext, pgettext  # noqa: F401  (Quelltexte deutsch = msgid; Englisch als Rückfall, siehe sprache.py)
+from .sprache import _, N_, gewaehlteSprache, ngettext, pgettext  # noqa: F401  (Quelltexte deutsch = msgid; Englisch als Rückfall, siehe sprache.py)
 
 
 def _anzeige(text: str) -> str:
@@ -180,6 +181,8 @@ config.conf.spec["nvZoom"] = {
 	# Ausrichtung: 0 zentriert, 1 innerhalb der Kante (Ansicht bewegt sich erst, wenn der Punkt in den Rand kommt); Rand in Prozent der Ansicht
 	"ausrichtung": "integer(min=0, max=1, default=0)",
 	"ausrichtungRand": "integer(min=5, max=45, default=15)",
+	# 26.12.2026: beim Schreiben und Lesen mit der Schreibmarke bleibt der Text stehen, solange sie in der mittleren Hälfte der Ansicht ist
+	"schreibmarkeRuhig": "boolean(default=True)",
 	"scrollTempo": "integer(min=1, max=5, default=3)",  # stetiges Scrollen (Strg+Umschalt+Pfeile in der Schicht)
 	# Verfolgung nach Art; Tooltips sind aus (erscheinen meist an der Maus, die die Lupe ohnehin verfolgt), Meldungen an (sonst leicht übersehen)
 	"folgeMenues": "boolean(default=True)",
@@ -209,6 +212,7 @@ config.conf.spec["nvZoom"] = {
 	"mausMitfuehrenStandard": "boolean(default=False)",  # Merker: "Maus mitführen" einmal auf den neuen Standard (an) gesetzt (28.10.)
 	# Bedienfenster öffnet sich, wenn der Nutzer die Lupe selbst einschaltet (nicht beim Start mit NVDA, nicht im Secure Mode)
 	"bedienBeimStart": "boolean(default=True)",
+	"sprachbefehle": "boolean(default=False)",  # Sprachbefehle (27.12.2026): ab Werk aus, das Mikrofon öffnet sich nur nach der Taste W
 	# Schlanke Einstellungen (28.10.): EINE Markierungsfarbe (Name aus der Farbliste des Fokus-Rahmens) und EINE Stärke (0 dünn bis 3 sehr dick) für Schreibmarke,
 	# Fokus-Rahmen, Lokator und Mitlesen; "Lupe folgt" 0 allem, 1 Text und Maus, 2 nur der Maus; Springen zu Meldungen und Tooltips. Die alten Einzelwerte
 	# (fokusRahmenFarbe, schreibmarkeFarbe, lokatorFarbe, mitlesenFarbe, fokusRahmenDicke, schreibmarkeDicke, folge*, meldungDauer ...) bleiben stehen, werden aber
@@ -473,6 +477,19 @@ def _api():
 	u.GetMonitorInfoW.restype = wintypes.BOOL
 	_winApi = (u, k, d, enumProc, wintypes)
 	return _winApi
+
+
+def _programmOrdner(pid: int) -> str:
+	"""Ordner der Programmdatei; "" wenn nicht lesbar."""
+	_u, k, _d, _e, wintypes = _api()
+	handle = k.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+	if not handle:
+		return ""
+	try:
+		puffer, groesse = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+		return os.path.dirname(puffer.value) if k.QueryFullProcessImageNameW(handle, 0, puffer, ctypes.byref(groesse)) else ""
+	finally:
+		k.CloseHandle(handle)
 
 
 def _prozessNameVonPid(pid: int) -> str:
@@ -872,6 +889,9 @@ def _ladeDll() -> ctypes.CDLL | None:
 			try:  # Stand nur nachsehen, ohne das Abbild zu verschieben (09.11.; ältere DLL: es bleibt beim alten Weg)
 				dll.lm_holeBildStandNur.argtypes = []
 				dll.lm_holeBildStandNur.restype = ctypes.c_uint64
+				if hasattr(dll, "lm_setzeSchriftOrdner"):
+					dll.lm_setzeSchriftOrdner.argtypes = [ctypes.c_wchar_p]
+					dll.lm_setzeSchriftOrdner.restype = None
 				if hasattr(dll, "lm_holeTextNeuGerollt"):
 					dll.lm_holeTextNeuGerollt.argtypes = []
 					dll.lm_holeTextNeuGerollt.restype = ctypes.c_int
@@ -989,6 +1009,15 @@ def _etappeAVerfuegbar() -> bool:
 	"""True, wenn die geladene DLL die Funktionen aus Etappe A kennt (smart invertiert, Farbanpassung, Zeigerfarbe, Schreibmarke ...)."""
 	dll = _plugin._dll if _plugin is not None else None
 	return dll is not None and bool(getattr(dll, "etappeAVerfuegbar", False))
+
+
+def _objektLage(obj):
+	"""Lage eines NVDA-Objekts (links, oben, rechts, unten), frisch vom Programm gefragt (NVDAs eigener Wert wird je Durchlauf zwischengespeichert); None = unbekannt."""
+	try:
+		l, o, b, h = obj.IAccessibleObject.accLocation(obj.IAccessibleChildID)
+		return (l, o, l + b, o + h) if b > 0 and h > 0 else None
+	except Exception:
+		return None
 
 
 def _filterStufe() -> int:
@@ -1305,6 +1334,12 @@ class NVZoomEinstellungen(_NVZoomSeite):
 			self.updateKasten.SetValue(True)
 		if not sicher.darfSchreiben():  # Secure Mode: dort wird ohnehin nie gesucht
 			self.updateKasten.Disable()
+		# Sprachbefehle (0.2.47): ganz am Ende, damit die Nummern der Felder davor fest bleiben
+		helfer, box = self._gruppe(seite, _("Sprachbefehle"))
+		self.spracheKasten = helfer.addItem(wx.CheckBox(box, label=_("Sprachbefehle er&lauben (NVDA+Z, dann W)")))
+		self.spracheKasten.SetValue(bool(einst["sprachbefehle"]))
+		if sicher.istSicher():  # Anmeldebildschirm: dort nie ein Mikrofon
+			self.spracheKasten.Disable()
 
 		for steuerelement in (self.filterAuswahl, self.ansichtAuswahl, self.teilungAuswahl):
 			if steuerelement is not None:
@@ -1317,7 +1352,7 @@ class NVZoomEinstellungen(_NVZoomSeite):
 			"rahmenAuswahl": "fokusRahmen", "markierungFarbeAuswahl": "markierungFarbe", "markierungStaerkeAuswahl": "markierungStaerke",
 			"ansichtAuswahl": "ansicht", "ansichtAnteil": "ansichtAnteil", "teilungAuswahl": "teilung", "teilungAnteil": "teilungAnteil",
 			"lokatorAuswahl": "lokator", "beimStartAuswahl": "beimStart", "bedienBeimStartKasten": "bedienBeimStart", "assistentKnopf": "assistent",
-			"exportKnopf": "export", "importKnopf": "import", "rahmenDickeAuswahl": "rahmenDicke", "vergroessernAufAuswahl": "nurBildschirm", "updateKasten": "update",
+			"exportKnopf": "export", "importKnopf": "import", "rahmenDickeAuswahl": "rahmenDicke", "vergroessernAufAuswahl": "nurBildschirm", "updateKasten": "update", "spracheKasten": "sprachbefehle",
 		})
 
 	def _beiAssistent(self, evt) -> None:
@@ -1377,6 +1412,8 @@ class NVZoomEinstellungen(_NVZoomSeite):
 			einst["lokator"] = logik.lokatorBegrenze(self.lokatorAuswahl.GetSelection())
 		einst["beimStart"] = logik.startBegrenze(self.beimStartAuswahl.GetSelection())
 		einst["bedienBeimStart"] = self.bedienBeimStartKasten.GetValue()
+		if self.spracheKasten.IsEnabled():
+			einst["sprachbefehle"] = self.spracheKasten.GetValue()
 		wahl = self.vergroessernAufAuswahl.GetSelection()
 		if wahl != self._vergroessernAufStart:  # nur bei einer Änderung schreiben: ein gerade abgesteckter Bildschirm bleibt sonst vorgemerkt
 			programme.schreibeBasis(config.conf, "nurBildschirm", bildschirme.kennungAusWahl(self._bildschirmListe, wahl))  # gilt für ganz NVZoom, auch bei einem Programmprofil
@@ -1503,6 +1540,8 @@ class NVZoomErweitertEinstellungen(_NVZoomSeite):
 		self.lupeFolgtAuswahl.SetSelection(logik.lupeFolgtBegrenze(einst["lupeFolgt"]))
 		self.meldungenKasten = helfer.addItem(wx.CheckBox(box, label=_("Kurz zu &Meldungen und Tooltips springen")))
 		self.meldungenKasten.SetValue(bool(einst["meldungenSpringen"]))
+		self.schreibmarkeRuhigKasten = helfer.addItem(wx.CheckBox(box, label=_("Text beim Sc&hreiben ruhig halten (bewegt sich erst, wenn die Schreibmarke die mittlere Hälfte verlässt)")))
+		self.schreibmarkeRuhigKasten.SetValue(bool(einst["schreibmarkeRuhig"]))
 		self.mausKasten = helfer.addItem(
 			wx.CheckBox(box, label=_("Maus beim Fokus mitführen (&Klicks treffen, was die Lupe zeigt)"))
 		)
@@ -1547,7 +1586,7 @@ class NVZoomErweitertEinstellungen(_NVZoomSeite):
 		hilfe.erklaereSeite(self, {
 			"glaettungAuswahl": "glaettung", "zoomSchritteAuswahl": "zoomSchritte", "ausrichtungAuswahl": "ausrichtung", "ausrichtungRandFeld": "ausrichtungRand",
 			"scrollTempoFeld": "scrollTempo", "gleitenAuswahl": "gleiten", "lupeFolgtAuswahl": "lupeFolgt", "meldungenKasten": "meldungenSpringen",
-			"mausKasten": "mausMitfuehren", "radZoomAuswahl": "radZoom", "zeigerLokatorBedingungAuswahl": "zeigerLokatorBedingung",
+			"schreibmarkeRuhigKasten": "schreibmarkeRuhig", "mausKasten": "mausMitfuehren", "radZoomAuswahl": "radZoom", "zeigerLokatorBedingungAuswahl": "zeigerLokatorBedingung",
 			"bedienThemaAuswahl": "bedienThema",
 		})
 		kontext.erklaereEinstellungen(self._kontextFelder)
@@ -1566,6 +1605,7 @@ class NVZoomErweitertEinstellungen(_NVZoomSeite):
 		einst["gleitenMs"] = logik.GLEITEN_STUFEN[self.gleitenAuswahl.GetSelection()][1]
 		einst["lupeFolgt"] = logik.lupeFolgtBegrenze(self.lupeFolgtAuswahl.GetSelection())
 		einst["meldungenSpringen"] = self.meldungenKasten.GetValue()
+		einst["schreibmarkeRuhig"] = self.schreibmarkeRuhigKasten.GetValue()
 		einst["mausMitfuehren"] = self.mausKasten.GetValue()
 		if self.radZoomAuswahl is not None:
 			einst["radZoom"] = logik.radZoomIndex(self.radZoomAuswahl.GetSelection())
@@ -2095,7 +2135,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		einst = self._einstellungen
 		if zoomSetzen:
 			self._dll.lm_setzeZoom(float(einst["zoom"]))
-		self._dll.lm_setzeFilter(logik.filterBegrenze(einst["filter"], self._filterStufe()))
+		self._setzeFilter()
 		self._dll.lm_setzeGlaettung(self._glaettungStufe())
 		self._setzeSchriftEntfaerben()
 		self._setzeAutoQualitaet()
@@ -3482,6 +3522,11 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 
 	# --- Farbverbesserung, Zeigerfarbe, Schreibmarke (Etappe A) ---
 
+	def _setzeFilter(self) -> None:
+		"""Farbfilter und Tönung an die Maschine ("Gelb auf Schwarz" = invertiert mit gelber Tönung)."""
+		self._dll.lm_setzeFilter(logik.filterMaschine(logik.filterBegrenze(self._einstellungen["filter"], self._filterStufe())))
+		self._setzeFarbverbesserung()
+
 	def _setzeFarbverbesserung(self) -> None:
 		"""Helligkeit, Kontrast, Sättigung und Tönung aus den gespeicherten Stufen an die Maschine."""
 		if not self._etappeAVerfuegbar():
@@ -3489,7 +3534,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		einst = self._einstellungen
 		h, k, sat = logik.farbanpassungWerte(einst["helligkeit"], einst["kontrast"], einst["saettigung"])
 		self._dll.lm_setzeFarbanpassung(h, k, sat)
-		farbe, staerke = logik.toenungWerte(str(einst["toenung"]))
+		farbe, staerke = logik.toenungZumFilter(logik.filterBegrenze(einst["filter"], self._filterStufe()), str(einst["toenung"]))
 		self._dll.lm_setzeToenung(farbe & 0xFFFFFF, staerke)
 
 	def _setzeZeigerFarbe(self) -> None:
@@ -3568,6 +3613,30 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			pass
 		return None
 
+	_schreibmarkeAnker = None  # Lesemodus: (Objekt an der Schreibmarke, seine Lage, Rechteck der Schreibmarke oder None, Lage des Dokuments, Zeit der ganzen Frage)
+
+	def _schreibmarkeImLesemodus(self, ganzFragen: bool, jetzt: float) -> tuple[int, int, int, int] | None:
+		"""Lesemodus (Browser, PDF): die ganze Frage nach der Schreibmarke baut dreimal ein NVDA-Objekt auf (17 % der Zeit des Hauptfadens beim Scrollen,
+		gemessen 26.12.2026). Meldet NVDA kein Ereignis, steht die Schreibmarke noch an derselben Stelle im Text: dann genügt die Lage ihres Objekts (eine
+		Frage), und das Rechteck wandert mit. Einmal je Sekunde und bei anderer Größe wird ganz gefragt."""
+		anker = self._schreibmarkeAnker
+		if anker is not None and not ganzFragen and jetzt - anker[4] < 1.0:
+			gueltig, neu = logik.markeMitgewandert(anker[2], anker[1], _objektLage(anker[0]), anker[3])
+			if gueltig:
+				return neu
+		self._schreibmarkeAnker = None
+		rechteck = self._holeSchreibmarkenRechteck()
+		try:
+			container = api.getCaretObject()
+			if hasattr(container, "rootNVDAObject"):
+				obj = container.makeTextInfo(textInfos.POSITION_CARET).NVDAObjectAtStart
+				lage, dokument = _objektLage(obj), _objektLage(container.rootNVDAObject)
+				if lage is not None and dokument is not None:
+					self._schreibmarkeAnker = (obj, lage, rechteck, dokument, jetzt)
+		except Exception:
+			pass  # ohne Anker wird eben jedes Mal ganz gefragt
+		return rechteck
+
 	_schreibmarkeStand = None  # Bildstand bei der letzten Frage
 	_schreibmarkeNeu = True  # NVDA hat seither ein Ereignis gemeldet
 
@@ -3588,10 +3657,11 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			if not erzwingen and self._letzteSchreibmarke is not None and stand is not None and stand == self._schreibmarkeStand and not self._schreibmarkeNeu \
 				and jetzt - self._letzteSchreibmarkenZeit < 1.0:
 				return
+			ereignis = self._schreibmarkeNeu
 			self._schreibmarkeStand, self._schreibmarkeNeu = stand, False
 			self._letzteSchreibmarkenZeit = jetzt
 			try:
-				rechteck = self._holeSchreibmarkenRechteck()
+				rechteck = self._schreibmarkeImLesemodus(erzwingen or ereignis, jetzt)
 			except Exception:
 				rechteck = None
 				if jetzt - self._letzterLog >= _LOG_ABSTAND_S:
@@ -3843,11 +3913,13 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 				punkt = logik.mitteStattEcke(punkt, tuple(ort))
 			eintrag["ziel"] = punkt
 			self._letztesVerfolgtesObjekt = fokusObjekt
-			if self._kanteAn():
+			# Schreibmarke (NVDA nennt ihren Punkt, nicht die Ecke eines Objekts): eigener ruhiger Bereich in der Mitte
+			rand = self._verfolgungsRand(punkt == nvdaPunkt and not istEcke)
+			if rand is not None:
 				# Innerhalb der Kante: die Ansicht bleibt stehen, bis der Punkt (oder das Objekt) in den Rand kommt
 				if punkt != self._letzteKoordinaten or ausEreignis:
 					self._letzteKoordinaten = punkt
-					neu = self._kanteNeueMitte(punkt, tuple(ort) if ort else None, istEcke)
+					neu = self._kanteNeueMitte(punkt, tuple(ort) if ort else None, istEcke, rand)
 					if neu != "unbekannt" and punkt == nvdaPunkt:
 						neu = self._schreibmarkeGanzZeigen(punkt, neu, eintrag)  # große Schreibmarke: Unterkante an den unteren Rand
 					if neu is None:
@@ -4111,7 +4183,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		neu = logik.naechsterFilter(einst["filter"], smart)
 		einst["filter"] = neu
 		if self._laeuft():
-			self._dll.lm_setzeFilter(neu)
+			self._setzeFilter()
 		ui.message(_(logik.FILTER_NAMEN[neu]))
 
 	@script(
@@ -4653,6 +4725,154 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		self._setzeNurBildschirm()
 		ui.message(_("Nur Bildschirm {nr} wird vergrößert").format(nr=nr) if art == "einer" else _("Alle Bildschirme werden vergrößert"))
 
+	# Programm auf den anderen Bildschirm (26.12.2026): z. B. das Bild einer Dokumentenkamera groß und unvergrößert auf dem zweiten Bildschirm, die Lupe bleibt auf dem ersten
+	_hinueberLagen: dict = {}  # Fenster -> (Lage vorher, Einstellung nurBildschirm vorher); nur im Arbeitsspeicher
+
+	_sprachHoerer = None  # läuft gerade ein Zuhörer (sprachbefehle.Zuhoerer)?
+	sprachTestDatei = None  # nur für den Testhelfer: statt des Mikrofons eine Tondatei
+
+	@script(
+		# Translators: Beschreibung eines Tastenbefehls von NVZoom
+		description=_("NVZoom: einen Sprachbefehl sagen (das Mikrofon hört einige Sekunden zu)"),
+		category=_CATEGORY,
+	)
+	def script_sprachbefehl(self, gesture) -> None:
+		"""Schicht, W: hört höchstens sprachbefehle.DAUER Sekunden zu, bis zum ersten verstandenen Befehl. Noch einmal W bricht ab."""
+		if self._sprachHoerer is not None:
+			self._sprachHoerer.stopp()
+			return
+		if sicher.istSicher():
+			ui.message(_("Sprachbefehle gibt es auf dem Anmeldebildschirm nicht."))
+			return
+		if not self._einstellungen["sprachbefehle"]:
+			ui.message(_("Sprachbefehle sind ausgeschaltet. Sie schalten sie in den Einstellungen von NVDA ein, Kategorie NVZoom, ganz unten."))
+			return
+		import speech
+
+		speech.cancelSpeech()  # sonst hört das Mikrofon NVDA
+		self._sprachHoerer = sprachbefehle.Zuhoerer(
+			gewaehlteSprache().startswith("de"), lambda aktion, grund: wx.CallAfter(self._sprachFertig, aktion, grund),
+			datei=self.sprachTestDatei, bereit=lambda: tones.beep(1200, 70),
+		)
+		self._sprachHoerer.start()
+
+	def _sprachFertig(self, aktion, grund: str) -> None:
+		"""Im Hauptfaden: Ergebnis des Zuhörers. Das Mikrofon ist hier schon zu."""
+		if self._sprachHoerer is None:  # NVDA beendet sich
+			return
+		self._sprachHoerer = None
+		if aktion is None:
+			tones.beep(300, 90)
+			if grund == "keineSprache":
+				ui.message(_("Auf diesem Computer fehlt die Spracherkennung von Windows für diese Sprache."))
+			elif grund == "keinMikrofon":
+				ui.message(_("Kein Mikrofon gefunden."))
+			elif grund == "unklar":
+				ui.message(_("Nicht verstanden."))
+			elif grund not in ("nichts", "abbruch"):
+				log.error("NVZoom: Sprachbefehl: %s", grund)
+				ui.message(_("Das Mikrofon lässt sich nicht öffnen. Prüfen Sie in den Windows-Einstellungen, ob Apps es benutzen dürfen."))
+			return
+		tones.beep(1600, 50)
+		try:
+			if aktion == "sprachHilfe":
+				ui.message(_("Sie können sagen: {woerter}").format(woerter=", ".join(sprachbefehle.hilfeWoerter(gewaehlteSprache().startswith("de")))))
+			elif aktion in ("lupeAn", "lupeAus"):
+				if self._laeuft() == (aktion == "lupeAn"):
+					ui.message(_("Lupe ist schon an") if aktion == "lupeAn" else _("Lupe ist schon aus"))
+				else:
+					self.script_lupeUmschalten(None)
+			elif aktion.startswith("zoom:"):
+				self._zoomAuf(float(aktion[5:]))
+			else:
+				getattr(self, "script_" + aktion)(None)
+		except Exception:
+			log.error("NVZoom: Sprachbefehl %s", aktion, exc_info=True)
+
+	@script(
+		# Translators: Beschreibung eines Tastenbefehls von NVZoom
+		description=_("NVZoom: Programm auf den anderen Bildschirm legen, dort unvergrößert"),
+		category=_CATEGORY,
+	)
+	def script_programmHinueber(self, gesture) -> None:
+		"""Schicht, Umschalt+N: legt das Programm im Vordergrund groß auf den anderen Bildschirm und vergrößert nur noch den bisherigen - noch einmal holt es zurück."""
+		from ctypes import wintypes
+
+		if self._dll is None:
+			self._meldeFehlendeDll()
+			return
+		u = _api()[0]
+		h = u.GetForegroundWindow()
+		h = u.GetAncestor(h, 2) or h if h else None  # GA_ROOT
+		try:
+			liste = bildschirme.alle()
+		except Exception:
+			log.debugWarning("NVZoom: Bildschirme nicht gelesen", exc_info=True)
+			liste = []
+		if len(liste) < 2:
+			ui.message(_("Nur ein Bildschirm angeschlossen"))
+			return
+		if not self._nurVerfuegbar():
+			ui.message(_("Das Vergrößern nur eines Bildschirms braucht eine neuere Lupenmaschine"))
+			return
+		pid = wintypes.DWORD()
+		rect = _fensterRect(h) if h else None
+		if rect is not None:
+			u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+		if rect is None or int(pid.value) == os.getpid() or _klassenName(h) in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+			ui.message(_("Kein Programm im Vordergrund, das sich verschieben lässt"))
+			return
+		bisher = str(self._einstellungen["nurBildschirm"])
+		weg = bildschirme.hinueber(liste, bisher, rect)
+		if weg is None:
+			return
+		von, nach, zurueck = weg
+		for alt in [x for x in self._hinueberLagen if not u.IsWindow(x)]:
+			del self._hinueberLagen[alt]
+		gemerkt = self._hinueberLagen.pop(h, None) if zurueck else None
+		wp = _WindowPlacement()
+		wp.length = ctypes.sizeof(wp)
+		u.GetWindowPlacement(h, ctypes.byref(wp))
+		if not self._fensterAufBildschirm(h, liste[nach], gemerkt[0] if gemerkt else None):
+			ui.message(_("Dieses Fenster lässt sich nicht verschieben"))
+			return
+		if zurueck:
+			neu = gemerkt[1] if gemerkt else bildschirme.ALLE
+		else:
+			self._hinueberLagen[h] = (wp, bisher)
+			neu = bildschirme.kennung(liste[von])
+		programme.schreibeBasis(config.conf, "nurBildschirm", neu)
+		self._setzeNurBildschirm()
+		nummern = bildschirme.nummern(liste)
+		if zurueck:
+			ui.message(_("Programm zurück auf Bildschirm {nr}").format(nr=nummern[nach]))
+		else:
+			ui.message(_("Programm auf Bildschirm {nr}, dort unvergrößert. Vergrößert wird nur Bildschirm {lupe}").format(nr=nummern[nach], lupe=nummern[von]))
+
+	def _fensterAufBildschirm(self, h, ziel: dict, wp) -> bool:
+		"""Legt das Fenster auf den Bildschirm: mit gemerkter Lage genau dorthin zurück, sonst so groß wie möglich (maximiert; feste Größe: in die Mitte)."""
+		u = _api()[0]
+		if u.IsHungAppWindow(h):
+			return False
+		if wp is not None:
+			return bool(u.SetWindowPlacement(h, ctypes.byref(wp)))
+		if u.IsZoomed(h):
+			u.ShowWindow(h, 9)  # SW_RESTORE: ein maximiertes Fenster lässt sich nicht verschieben
+		rect = _fensterRect(h)
+		if rect is None:
+			return False
+		groesseFest = not (u.GetWindowLongW(h, -16) & 0x00010000)  # WS_MAXIMIZEBOX
+		x, y, b, hoehe = bildschirme.mitteAuf(ziel["arbeit"], rect[2] - rect[0], rect[3] - rect[1])
+		if not self._teilungSetzePos(h, x, y, None if groesseFest else b, None if groesseFest else hoehe):
+			return False
+		if not groesseFest:
+			if ziel.get("schein", -1) >= 0:  # Schein-Bildschirm im Test: maximieren ginge über den ganzen echten Bildschirm
+				l, o, r, u2 = ziel["arbeit"]
+				self._teilungSetzePos(h, l, o, r - l, u2 - o)
+			else:
+				u.ShowWindow(h, 3)  # SW_MAXIMIZE
+		return True
+
 	# ---------- Verschieben und Springen (nur in der Lupen-Schicht: Umschalt+Pfeile / Strg+Pfeile, wie ZoomText) ----------
 	# Die Ansicht wird über einen Fokus-Punkt an die neue Mitte gesetzt (gleitet sanft). Die nächste Maus- oder Fokus-Bewegung
 	# holt die Verfolgung zurück - wie in ZoomText.
@@ -4949,7 +5169,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		einst["filter"] = neu
 		einst["filterVorher"] = vorher
 		if self._laeuft():
-			self._dll.lm_setzeFilter(neu)
+			self._setzeFilter()
 		if neu == logik.FILTER_SMART:
 			ui.message(_("Smarte Invertierung an"))
 		else:
@@ -5283,10 +5503,17 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 			ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(prozess))
 			if h and prozess.value != os.getpid():  # NVDAs eigene Fenster nie fragen (es müsste sich selbst antworten)
 				fenster, uia = h, not name.value.startswith(("Chrome_", "Mozilla", "SAL"))
+				if uia:  # das ganze Fenster, nicht der einzelne Knopf oder die Beschriftung unter der Mitte: sonst wäre nur er glatt, und der Leser finge bei jeder Mausbewegung von vorn an (26.12.2026)
+					fenster = ctypes.windll.user32.GetAncestor(ctypes.c_void_p(h), 2) or h  # GA_ROOT
 		if fenster == self._webFenster:
 			return
 		vorher = self._webSchriftSoll()
 		self._webFenster, self._webUia = fenster, uia
+		if uia and hasattr(self._dll, "lm_setzeSchriftOrdner"):
+			from . import uiaschrift
+			ordner = _programmOrdner(prozess.value)
+			uiaschrift.programmOrdner(ordner)
+			self._dll.lm_setzeSchriftOrdner(ordner)
 		if vorher != self._webSchriftSoll():
 			self._setzeTextNeu()
 		else:
@@ -5788,6 +6015,9 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		davor, brach terminate ab, die Maschine lief weiter (NVDA fängt die Ausnahme still ab und beendet sich trotzdem). Jetzt hat jeder Schritt
 		seinen eigenen Schutz und die Maschine wird IMMER angehalten (Ansicht, Teilung und Vergrößerung zurück, Fenster weg). Letztes Netz:
 		_notStopp beim Ende des Prozesses (atexit)."""
+		if self._sprachHoerer is not None:
+			self._sprachHoerer.stopp()  # Mikrofon zu
+			self._sprachHoerer = None
 		if self._webFaden is not None:
 			self._webFaden.beenden()
 			self._webFaden = None

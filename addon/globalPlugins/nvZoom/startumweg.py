@@ -30,11 +30,15 @@ FOKUS_ABSTAND_S = 0.1
 _IDENTITAET = (1.0, 0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 0, 1.0)
 _INVERT = (-1.0, 0, 0, 0, 0, 0, -1.0, 0, 0, 0, 0, 0, -1.0, 0, 0, 0, 0, 0, 1.0, 0, 1.0, 1.0, 1.0, 0, 1.0)
 _GRAU = (0.3, 0.3, 0.3, 0, 0, 0.59, 0.59, 0.59, 0, 0, 0.11, 0.11, 0.11, 0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 0, 1.0)
+_G = (1.0, 0xEB / 255.0, 0x3B / 255.0)  # Gelb auf Schwarz: Helligkeit umgekehrt, mal Gelb
+_GELB = tuple(v for f in (-0.3, -0.59, -0.11) for v in (*(f * g for g in _G), 0, 0)) + (0, 0, 0, 1.0, 0) + (*_G, 0, 1.0)
 
 
 def farbMatrix(filterWert: int) -> tuple:
 	"""Farbmatrix (5x5, Zeilen) der Windows-Vergrößerung zum NVZoom-Filter: invertiert, smart invertiert, Helligkeit invertiert -> invertieren,
 	grau -> grau, sonst unverändert (zweifarbig kann Windows nicht)."""
+	if filterWert == 6:  # Gelb auf Schwarz
+		return _GELB
 	if filterWert in (1, 4, 5):
 		return _INVERT
 	if filterWert == 2:
@@ -234,6 +238,7 @@ def _selbstpruefung() -> None:
 	assert ansichtFuerZiel(None, (1925, 10, 1926, 11), b2, 2, True) == (1920, 0)
 	# Farben
 	assert farbMatrix(0) == _IDENTITAET and farbMatrix(1) == _INVERT and farbMatrix(4) == _INVERT and farbMatrix(5) == _INVERT
+	assert farbMatrix(6) == _GELB
 	assert farbMatrix(2) == _GRAU and farbMatrix(3) == _IDENTITAET
 	assert len(_INVERT) == 25 and len(_GRAU) == 25
 	# Takt ohne Shell-Oberfläche und ohne Zoom: nichts tun

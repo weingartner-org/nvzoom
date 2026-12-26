@@ -68,7 +68,7 @@ The assistant has a few pages. Each page has a heading, an explanation and a cho
 |---|---|
 | Welcome | text only |
 | Magnification | 2x, 3x, 4x, 6x or 8x |
-| Colours | normal, inverted, smart invert, brightness inverted |
+| Colours | normal, inverted, smart invert, brightness inverted, yellow on black |
 | Mouse pointer | size, and colour |
 | Text cursor | highlight (off, bar, wedges, frame) and colour |
 | Start | whether the magnifier starts with NVDA: off, on or as when you last quit |
@@ -182,6 +182,7 @@ A key written with "arrow keys" applies to all four arrows: up, down, left, righ
 | Shift+F | All freeze views off; a second press within 8 seconds deletes the list. |
 | Shift+K | Context view on or off: shows extra information (Excel formula bar, search box, message text of a dialog, comments pane in Word) in a box (see chapter 10). |
 | N | Magnify only the screen the mouse is on; once more: all screens again (see chapter 5, Several screens). |
+| Shift+N | Put the program in the foreground on the other screen, large and unmagnified; once more: bring it back (see chapter 5, Several screens). |
 | E | Reading line on or off. |
 | Shift+E | Reading line at the top or bottom of the screen (a real bar that pushes the content aside). |
 | A | Magnify the program in the foreground: cycle between yes, not now (until NVDA restarts) and never. |
@@ -190,7 +191,7 @@ A key written with "arrow keys" applies to all four arrows: up, down, left, righ
 
 | Key in the layer | What happens |
 |---|---|
-| C | Next colour filter: normal, inverted, grey, smart invert, brightness inverted. |
+| C | Next colour filter: normal, inverted, grey, smart invert, brightness inverted, yellow on black. |
 | I | Smart invert on or off. Pressing I again restores the previous colour filter. |
 
 ### Pointer, text cursor and focus
@@ -239,6 +240,7 @@ A key written with "arrow keys" applies to all four arrows: up, down, left, righ
 | Shift+S | Announce measured values: frames per second and drawing time. |
 | B or Print Screen | Save magnifier picture: as a PNG file in the folder Pictures\NVZoom and on the clipboard. |
 | Shift+I | Copy system information to the clipboard (for bug reports). |
+| W | Say a voice command, for example "bigger" (must be allowed, see chapter 11, Voice commands). |
 
 ### Direct keys without the layer
 
@@ -360,6 +362,7 @@ With two or more screens NVZoom magnifies **all of them by default**: the magnif
 
 - **Settings page NVZoom**, at the very end, group **Several screens**, field **Magnify on**: "all screens (as before)" or "only screen 1 (left, 1920 x 1080)" and so on, one entry per connected screen. The number is the one from the Windows display settings. With only one screen the list has just "all screens".
 - **Quick: NVDA+Z, then N.** The magnifier is limited to the screen the mouse is on; NVDA says, for example, "Only screen 1 is magnified". Press N once more while the mouse is on that screen: "All screens are magnified". If the mouse is on the other screen, N moves the choice to that one. With only one screen NVDA says "Only one screen connected".
+- **Camera or lesson picture on the other screen: NVDA+Z, then Shift+N.** First bring the program to the front, for example the picture of the document camera. Shift+N puts it on the other screen in full size. It stays unmagnified there, and the magnifier works only on the screen it was on. Shift+N once more in the same program brings it back, and your earlier choice applies again. If you have closed the program in the meantime, press N to magnify all screens again.
 
 With one screen chosen:
 
@@ -381,6 +384,7 @@ The key **C** in the layer changes the colour filter. There are five:
 | grey | Everything is shown in shades of grey. |
 | smart invert | Text and surfaces are inverted. Photos and pictures stay as they are. |
 | brightness inverted | Only the brightness is mirrored, the hue stays. White becomes black, but red stays reddish and blue stays bluish. |
+| yellow on black | Everything becomes yellow on a black background: black text turns yellow, white paper turns black. This applies to pictures too. The tint is paused meanwhile. |
 
 **Smart invert.** The magnifier looks at the surroundings of each spot. If it consists almost only of two colours (text and background) or of a calm surface, it is text or interface and is inverted. If the colours are spread over many tones (gradients, photos), it is a picture and stays unchanged. At the edge of a picture there is a soft transition of a few pixels. A perfectly smooth gradient without any noise looks like a picture to the magnifier.
 
@@ -407,7 +411,7 @@ When the magnifier enlarges a picture, every screen pixel becomes many. Smoothin
 |---|---|
 | Pixels (square) | Every pixel becomes a big square. Steps on slanted edges, but nothing gets blurred. |
 | Soft | Gentle transitions between pixels. Good for photos; text looks a little blurred. |
-| Sharp (recommended) | Finds edges between two colours (such as text on paper) and draws them smooth **and** sharp. Photos are drawn soft. This is the default. |
+| Sharp (recommended) | Finds edges between two colours (such as text on paper) and draws them smooth **and** sharp. Photos are drawn soft. In many programs (browsers, Word, Excel, LibreOffice, Thunderbird, Notepad, Windows Terminal), from 2x magnification, NVZoom draws the letters completely anew if the program names its font. This is the default. |
 
 If the computer is too slow, the magnifier adjusts the quality by itself and invisibly, without an announcement and without a sign. The magnifier keeps running all the time. The measured values (NVDA+Z, then Shift+S) give only numbers.
 
@@ -419,7 +423,7 @@ If the computer is too slow, the magnifier adjusts the quality by itself and inv
 
 The magnifier draws its own large mouse pointer.
 
-- **Size:** the key **P** in the layer. The steps are 1x, 1.5x, 2x and "Own pointer off". With the last one, the magnifier shows no pointer of its own.
+- **Size:** the key **P** in the layer. The five sizes are 1x, 1.5x, 2x, 3x and 4x, followed by "Own pointer off". With the last one, the magnifier shows no pointer of its own.
 - **Colour:** **Shift+P**. The colours are Default (white with black outline, like Windows), Inverted, yellow, green, red, magenta and cyan. The colours are one colour right to the edge, as in ZoomText: a light outline was distracting on light, a dark one on dark backgrounds. **Inverted** turns each pixel white over dark and black over light backgrounds, so the pointer stays visible everywhere.
 
 ### Find pointer (short)
@@ -508,10 +512,12 @@ The magnifier follows the NVDA focus, the text cursor and the mouse. In the view
 
 The setting "Alignment for mouse, focus and caret" decides how the view follows the mouse, the focus or the text cursor. "Centred" (default) keeps the mouse pointer in the middle, so the screen edge shows up as soon as the pointer is half a view away from it.
 
-- **centred** (default): the focus or text cursor always moves to the middle of the view.
+- **centred** (default): the focus always moves to the middle of the view.
 - **within the edge:** the view stays put as long as the point lies inside the section minus a margin. If it reaches the margin, the view moves just far enough for it to lie inside again. The calm picture helps with typing and reading.
 
 The margin is adjustable: 5 to 45 percent of the view, default 15. An object larger than the view shows its beginning.
+
+**Keep text still while typing** (on by default, page "NVZoom: Advanced"): the text cursor has its own area in the middle, half as wide and half as high as the view. As long as it is inside, the text stays still. When it leaves the area, the view moves along just far enough. Switched off, the text cursor follows the alignment too; with "centred" the text then moves with every letter.
 
 ### Mouse follows and bring the mouse
 
@@ -802,6 +808,35 @@ More under "Excluding apps" in chapter 5.
 | Settings | none | Opens the settings page NVZoom. |
 | Own settings | Shift+U | Keeps the current settings for the program you were last in, or turns them off again (see chapter 12). The tile shows which program it applies to. |
 
+### Voice commands
+
+You can control the magnifier with single words. This is off by default.
+
+1. Turn it on: NVDA menu, Settings, category NVZoom, at the very bottom "Allow voice commands".
+2. **Press NVDA+Z, then W (as in word).** A high tone means: speak now.
+3. Say a command. A short high tone means understood, a low tone means not understood.
+
+The microphone listens for 6 seconds at most and closes after the first command it understands. NVDA+Z, W once more cancels. Recognition runs on your computer. Nothing is recorded and nothing is sent to the internet.
+
+| You say | What happens |
+|---|---|
+| bigger, smaller | change the magnification |
+| zoom two, three, four, six, eight, ten, sixteen | fixed magnification |
+| no magnification | switch between magnification and 1x |
+| magnifier on, magnifier off | turn the magnifier on or off |
+| invert colors, next color | change the colours |
+| find mouse, pointer size | show the pointer, change its size |
+| split screen, other screen | splitting on or off, move the program over |
+| overview, freeze picture, toggle frame | on or off |
+| move up, move down, move left, move right, go to center | move the view |
+| read aloud | read along from the caret |
+| control window, say status | show the control panel, hear the status |
+| help | hear all commands |
+
+- **Quiet helps.** In a noisy room Windows often does not understand the commands. A headset helps.
+- **NVDA must be quiet too.** NVZoom interrupts NVDA while listening. If NVDA speaks anyway, press Ctrl.
+- **Language:** with NVDA in German the German words apply, otherwise the English ones. Windows must have speech recognition installed for that language.
+
 ## 12. Settings per program, export and import
 
 ### Settings for one program
@@ -958,11 +993,9 @@ In addition: zoom up to 64x in fine steps, brightness inverted, saturation, spli
 
 ### What ZoomText has and NVZoom does not have yet
 
-- **Freeze views** (several fixed windows): in progress, see chapter 10.
-- **Magnifier on the Windows sign-in screen.** It works once you have copied NVZoom into the system configuration (chapter 2, "Magnifier on the sign-in screen"). All functions that save or open something are missing there.
-- **Context view** (for example the formula bar of Excel next to the focus): missing.
-- **Document camera:** there is no camera function of its own. Exclude the camera program from magnification with the key A, or use the docked view.
-- **Scripts and control from outside:** do not exist.
+- **Its own camera program.** NVZoom does not control a camera. Use the program of your camera or the Windows Camera app. With one screen it stands unmagnified beside the magnifier (split the screen, chapter 5). With two screens, Shift+N puts it on the other one (chapter 5, Several screens).
+- **Free speech.** NVZoom only understands its fixed voice commands (chapter 11). For free speech, Windows 11 has its own voice access.
+- **Scripts and control from outside:** not available.
 
 ## 15. Solving problems and limits
 
@@ -1035,6 +1068,8 @@ If the picture flickers or keeps getting blurry: NVDA menu > Tools > NVZoom > **
 | Shift+F | Freeze views off (twice: delete) |
 | Shift+K | Context view on or off |
 | N | Only one screen magnified, or all |
+| Shift+N | Program to the other screen or back |
+| W | Say a voice command |
 | E | Reading line |
 | Shift+E | Reading line at the top or bottom |
 | A | Magnify program: yes, not now, never |

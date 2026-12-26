@@ -6,9 +6,10 @@
 import collections
 import ctypes
 import ctypes.wintypes
+import glob
 import os
 
-from . import webschrift
+from . import ratschrift, webschrift
 
 _FAMILIE, _GROESSE, _GEWICHT, _FARBE, _KURSIV = 40005, 40006, 40007, 40008, 40014   # UIA_FontName/FontSize/FontWeight/ForegroundColor/IsItalic-AttributeId
 _GRUND, _GROSS, _TIEF, _HOCH = 40001, 40003, 40016, 40017   # BackgroundColor/CapStyle/IsSubscript/IsSuperscript-AttributeId
@@ -16,6 +17,25 @@ _FRAGEN = (_FAMILIE, _GROESSE, _GEWICHT, _FARBE, _KURSIV, _GRUND, _GROSS, _TIEF,
 _ZEICHEN, _FORMAT, _WORT, _ZEILE = 0, 1, 2, 3   # TextUnit
 _ANFANG, _ENDE = 0, 1   # TextPatternRangeEndpoint
 ZEILEN_MAX = 120   # je Richtung
+_LINK = 50005
+# Bedienelemente, deren Name am Bild steht: Knopf, Kontrollfeld, Verweis, Listeneintrag, Menüeintrag, Auswahlknopf, Reiter, Text, Baumeintrag, Gruppe, Zelle, Hinweis, Spaltenkopf, Titelleiste
+_WERT = 50004   # Eingabefeld ohne Textmuster (Spalten im Explorer): der Text ist sein Wert
+_ZEILEN = frozenset((50007, 50024, 50026, 50029, 50037))   # enthalten weitere Texte (Spalten): nur der gefundene Text ist erledigt
+_BESCHRIFTET = frozenset((_WERT, 50000, 50002, _LINK, 50007, 50011, 50013, 50019, 50020, 50024, 50026, 50029, 50022, 50035, 50037))
+_BLATT = frozenset((50000, 50002, _LINK, 50013, 50020))   # Knopf, Kästchen, Verweis, Beschriftung: enthalten nichts anderes, eine Frage genügt (auch wenn die Schrift nicht erkannt wird)
+_OBEN = frozenset((50026, 50037))   # Gruppe, Titelleiste: der Name steht in der obersten Zeile
+
+
+_ordner = ""   # Ordner des Programms unter der Lupe: Windows Terminal bringt seine Schriftart selbst mit
+
+
+def programmOrdner(ordner: str) -> None:
+	"""Neues Programm unter der Lupe: seine eigenen Schriftdateien gelten mit."""
+	global _ordner
+	if ordner != _ordner:
+		_ordner = ordner
+		_office.clear()
+		_fest.clear()
 
 
 _office = set()   # Schriftarten, nach denen im Ordner von Office schon gesucht wurde
@@ -26,13 +46,15 @@ def officeSchrift(art: str) -> None:
 	if art in _office:
 		return
 	_office.add(art)
-	ordner = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "FontCache", "4", "CloudFonts")
-	if not art or art[0] == "." or any(z in art for z in '\\/:*?"<>|') or not os.path.isdir(os.path.join(ordner, art)):
+	if not art or art[0] == "." or any(z in art for z in '\\/:*?"<>|[]'):
 		return
+	ordner = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "FontCache", "4", "CloudFonts", art)
+	dateien = glob.glob(os.path.join(glob.escape(ordner), "*.ttf"))
+	if not dateien and _ordner:
+		dateien = glob.glob(os.path.join(glob.escape(_ordner), art.replace(" ", "") + "*.ttf"))
 	g = ctypes.WinDLL("gdi32")
-	for name in os.listdir(os.path.join(ordner, art)):
-		if name.lower().endswith(".ttf"):
-			g.AddFontResourceExW(ctypes.c_wchar_p(os.path.join(ordner, art, name)), 0x10, None)   # FR_PRIVATE
+	for datei in dateien:
+		g.AddFontResourceExW(ctypes.c_wchar_p(datei), 0x10, None)   # FR_PRIVATE
 
 
 def naturBreite(art: str, dicke: int, kursiv: bool, text: str) -> float:
@@ -49,6 +71,16 @@ def naturBreite(art: str, dicke: int, kursiv: bool, text: str) -> float:
 	g.DeleteObject(schrift)
 	u.ReleaseDC(None, dc)
 	return float(mass[0])
+
+
+_fest = {}
+
+
+def festbreit(art: str) -> bool:
+	"""Schrift mit fester Zeichenbreite (Terminal)?"""
+	if art not in _fest:
+		_fest[art] = naturBreite(art, 400, False, "iiii") == naturBreite(art, 400, False, "MMMM") > 0
+	return _fest[art]
 
 
 def tinte(daten, b: int, h: int) -> tuple[int, int] | None:
@@ -101,10 +133,60 @@ class _Stueck:
 	def attributes(self, _p):
 		return 0, 0, self._l.format(self.bereich)
 
+	def lage(self):
+		return self._l._lage(self.bereich)
+
+
+class _Rat:
+	"""Ein Bedienelement als Anker, dessen Schrift am Bild erkannt wurde (ratschrift)."""
+
+	def __init__(self, ding, format_, text, name) -> None:
+		self._d, self._f, self._t, self._n = ding, format_, text, name
+
+	def text(self, _a, _b):
+		return self._t if _name(self._d) == self._n else ""
+
+	def attributes(self, _p):
+		return 0, 0, self._f
+
+	def lage(self):
+		r = self._d.CurrentBoundingRectangle
+		return (r.left, r.top, r.right, r.bottom) if r.right > r.left and r.bottom > r.top else None
+
+
+def schnittNachGroesse(art: str, punkt: float) -> str:
+	"""Windows 11 nennt seine Hausschrift "Segoe UI Variable"; zeichnen lässt sie sich nur unter dem Namen des Schnitts, den Windows nach der Größe wählt (26.12.2026)."""
+	return art + (" Small" if punkt < 9.5 else " Text" if punkt <= 16 else " Display") if art == "Segoe UI Variable" else art
+
+
+def _name(ding):
+	return ding.GetCurrentPropertyValue(30045) if ding.CurrentControlType == _WERT else ding.CurrentName   # UIA_ValueValuePropertyId
+
+
+def kurzformen(name) -> list:
+	"""Der Name und, falls ein Zusatz in Klammern folgt, der Name ohne ihn: "Bilder (angeheftet)" steht nur als "Bilder" da."""
+	kurz = name.rpartition(" (")[0] if name.endswith(")") else ""
+	return [name, kurz] if len(kurz) >= 2 else [name]
+
+
+def beschriftung(name) -> str:
+	"""Name eines Bedienelements, wie er am Bild stehen kann; leer, wenn er zu lang ist."""
+	name = " ".join((name or "").split())
+	return name if 2 <= len(name) <= 120 and webschrift.OBJEKT not in name else ""
+
 
 def zellenBleiben(zellen, mitten) -> list:
 	"""Gelesene Zellen, in denen noch eine unveränderte Zeile steht; die anderen werden neu befragt (Text geändert, gescrollt)."""
 	return [z for z in zellen if any(z[0] <= x < z[2] and z[1] <= y < z[3] for x, y in mitten)]
+
+
+def _bildschirmRand(r) -> tuple[int, int, int, int]:
+	"""Rand des Bildschirms, auf dem das Rechteck (überwiegend) liegt."""
+	info = (ctypes.c_long * 10)(40)
+	u = ctypes.WinDLL("user32")
+	u.MonitorFromRect.restype = ctypes.c_void_p
+	m = u.MonitorFromRect(ctypes.byref(ctypes.wintypes.RECT(r.left, r.top, r.right, r.bottom)), 2)
+	return tuple(info[1:5]) if u.GetMonitorInfoW(ctypes.c_void_p(m), ctypes.byref(info)) else (r.left, r.top, r.right, r.bottom)
 
 
 class UiaLeser(webschrift.Leser):
@@ -118,6 +200,9 @@ class UiaLeser(webschrift.Leser):
 		self.dpi = dpi
 		self._massstaebe = []   # gemessene Größe / gemeldete Größe (Word meldet Punkte ohne seinen eigenen Zoom)
 		self.zellen = []   # Rechtecke fertig gelesener Tabellenzellen
+		self._xaml = False   # Fenster in der Bauart von Windows 11: dort sind Grautöne durchsichtiges Schwarz oder Weiß, gemeldet wird nur Schwarz oder Weiß (26.12.2026)
+		self._ratlos = {}   # Beschriftungen, deren Schrift nicht zu erkennen war: nicht ständig neu versuchen
+		self._fehlschlaege = 0
 		self._zelle = False   # Tabellenzelle (Excel): das Rechteck passt nicht zur Schrift
 		self._grund(ausschnitt)
 
@@ -130,7 +215,7 @@ class UiaLeser(webschrift.Leser):
 
 	def _rechteck(self, t, _i):
 		self.aufrufe += 1
-		return self._lage(t.bereich)
+		return t.lage()
 
 	@staticmethod
 	def _lage(bereich):
@@ -156,10 +241,12 @@ class UiaLeser(webschrift.Leser):
 		if any(not isinstance(v, (int, float, str, tuple, list)) and v is not None and v == self._gemischt for v in werte):
 			return {}
 		art, punkt, dicke, farbe, kursiv, _grund, gross, tief, hoch = (v if isinstance(v, (int, float, str)) else None for v in werte)
-		if not art or not punkt or gross or tief or hoch:   # Kapitälchen, Hoch- und Tiefgestelltes: Größe und Lage stehen nicht in den Angaben
+		if art and punkt is None and festbreit(art):
+			punkt = 0.0   # Windows Terminal nennt keine Größe; bei fester Zeichenbreite folgt sie genau aus der Breite der Zeile (26.12.2026)
+		if not art or punkt is None or punkt < 0 or (not punkt and not festbreit(art)) or gross or tief or hoch:   # Kapitälchen, Hoch- und Tiefgestelltes: Größe und Lage stehen nicht in den Angaben
 			return {}
-		f = {"font-family": str(art), "roh-pt": round(float(punkt), 2), "font-weight": str(int(dicke or 400))}
-		if isinstance(farbe, int) and farbe >= 0:   # negativ = automatische Farbe: die Maschine bestimmt sie am Bild
+		f = {"font-family": schnittNachGroesse(str(art), float(punkt)), "roh-pt": round(float(punkt), 2), "font-weight": str(int(dicke or 400))}
+		if isinstance(farbe, int) and farbe >= 0 and not (self._xaml and farbe & 0xFFFFFF in (0, 0xFFFFFF)):   # negativ = automatische Farbe: die Maschine bestimmt sie am Bild
 			f["color"] = "rgb(%d, %d, %d)" % (farbe & 255, farbe >> 8 & 255, farbe >> 16 & 255)
 		if kursiv:
 			f["font-style"] = "italic"
@@ -168,6 +255,9 @@ class UiaLeser(webschrift.Leser):
 	def _groesse(self, f, text, breite) -> str:
 		"""Schriftgröße in Punkt, wie sie am Bild steht."""
 		pt = f["roh-pt"]
+		if not pt:
+			natur = naturBreite(*webschrift.schriftart(f["font-family"], int(f["font-weight"])), "font-style" in f, text)
+			return "%.2fpt" % (breite * 7200.0 / natur / self.dpi if natur > 0 else 0.0)
 		if len(text) >= 4:
 			natur = naturBreite(*webschrift.schriftart(f["font-family"], int(f["font-weight"])), "font-style" in f, text)
 			if natur > 0:
@@ -201,6 +291,9 @@ class UiaLeser(webschrift.Leser):
 		self.aufrufe += 1
 		if not f or lage is None or not webschrift._trifft(lage, self.ausschnitt):
 			return
+		knapp = round(f["roh-pt"] * self.dpi / 72.0 * 1.33) - (lage[3] - lage[1])
+		if knapp >= 2 and f["roh-pt"] and lage[2] - lage[0] > 0:   # das Browserfeld nennt nur die Schriftgröße als Höhe: Unterstreichung und Unterlängen lägen außerhalb (26.12.2026)
+			lage = (lage[0], lage[1] - knapp // 2, lage[2], lage[3] + knapp - knapp // 2)
 		self.flaechen.append(lage)
 		if len(kern) >= 2:   # Excel nennt die ganze Zelle statt der Schrift: am Bild eingrenzen, wenn die Breite nicht zum Text passt
 			natur = naturBreite(*webschrift.schriftart(f["font-family"], int(f["font-weight"])), "font-style" in f, kern) * f["roh-pt"] * self.dpi / 7200.0
@@ -225,27 +318,102 @@ class UiaLeser(webschrift.Leser):
 		self.merke((lage, kern, dict(f, **{"font-size": self._groesse(f, kern, lage[2] - lage[0])})), (anker, 0, self._lage(bereich), (lage, kern)))
 
 	def _zeile(self, zeile) -> None:
-		if self.format(zeile):   # die ganze Zeile hat ein Format
+		f = self.format(zeile)
+		if f and ("color" in f or not self._geteilt(zeile)):   # die ganze Zeile hat ein Format
 			self._stueck(zeile)
 			return
 		# gemischt: an Formatgrenzen teilen
 		stelle = zeile.Clone()
 		stelle.MoveEndpointByRange(_ENDE, stelle, _ANFANG)
-		for _i in range(40):
+		einheit = _FORMAT
+		for _i in range(60):
 			teil = stelle.Clone()
-			teil.ExpandToEnclosingUnit(_FORMAT)
+			teil.ExpandToEnclosingUnit(einheit)
 			if teil.CompareEndpoints(_ANFANG, stelle, _ANFANG) != 0:
 				teil.MoveEndpointByRange(_ANFANG, stelle, _ANFANG)
 			if teil.CompareEndpoints(_ENDE, zeile, _ENDE) > 0:
 				teil.MoveEndpointByRange(_ENDE, zeile, _ENDE)
 			self.aufrufe += 6
 			if teil.CompareEndpoints(_ENDE, stelle, _ANFANG) <= 0:
-				return
+				if einheit == _WORT:
+					teil = stelle.Clone()   # ein Zeichen weiter
+					if teil.MoveEndpointByUnit(_ENDE, _ZEICHEN, 1) == 0:
+						return
+				else:   # das Browserfeld in Programmen bleibt vor einem Verweis stehen: Wort für Wort weiter (26.12.2026)
+					einheit = _WORT
+					continue
 			self._stueck(teil)
 			stelle.MoveEndpointByRange(_ANFANG, teil, _ENDE)
 			stelle.MoveEndpointByRange(_ENDE, teil, _ENDE)
 			if stelle.CompareEndpoints(_ANFANG, zeile, _ENDE) >= 0:
 				return
+
+	def _geteilt(self, zeile) -> bool:
+		"""Ohne Angabe zur Farbe: beginnt in der Zeile ein anderes Format? Das Browserfeld in Programmen meldet eine Zeile mit Verweis sonst als ein Stück (26.12.2026)."""
+		self.aufrufe += 3
+		try:
+			teil = zeile.Clone()
+			teil.MoveEndpointByRange(_ENDE, teil, _ANFANG)
+			teil.ExpandToEnclosingUnit(_FORMAT)
+			return teil.CompareEndpoints(_ENDE, zeile, _ENDE) < 0 < teil.CompareEndpoints(_ENDE, zeile, _ANFANG)
+		except Exception:
+			return False
+
+	def _beschriftet(self, ding, r) -> bool:
+		"""Knopf, Beschriftung, Menüeintrag ...: Text und Lage nennt das Programm, die Schriftart wird am Bild erkannt (26.12.2026)."""
+		self.aufrufe += 2
+		art = ding.CurrentControlType
+		name = (_name(ding) or "") if art in _BESCHRIFTET else ""
+		zeilen = [t for t in (beschriftung(z) for z in name.splitlines()[:6]) if t]
+		if not zeilen:
+			return False
+		# Am Bildschirmrand abschneiden, nie am Rand der Ansicht: sonst sieht dieselbe Beschriftung bei jeder Mausbewegung anders aus und wird
+		# jedes Mal neu bestimmt (26.12.2026: 15 % eines Kerns)
+		s = _bildschirmRand(r)
+		l, o, rechts, u = max(r.left, s[0]), r.top, min(r.right, s[2]), r.bottom
+		if art in _OBEN:
+			u = min(u, o + 40 * self.dpi // 96)
+		b, h = rechts - l, u - o
+		if b < 8 or h < 8 or h > ratschrift.HOEHE_MAX or b * h > ratschrift.FLAECHE_MAX:
+			return False
+		merk = (name, r.right - r.left, r.bottom - r.top)
+		if self._ratlos.get(merk, 0) >= 2:
+			return False
+		daten = webschrift.bildschirm(l, o, b, h)
+		kennung = (name, b, h, hash(daten)) if daten else None   # dasselbe Bild mit demselben Text: das Ergebnis ist schon bekannt
+		funde = self._funde.get(kennung)
+		if funde is None:
+			bild = ratschrift.deckung(daten, b, h) if daten else None
+			funde = []
+			for text in zeilen if bild else ():   # Hinweise haben mehrere Zeilen
+				for form in kurzformen(text):
+					fund = ratschrift.finde(form, bild, self.dpi, self._fehlschlaege < 8)
+					if fund:
+						funde.append((form, fund))
+						break
+			if funde:
+				if len(self._funde) > 400:
+					self._funde.clear()
+				self._funde[kennung] = funde
+		gefunden = False
+		for form, fund in funde:
+			gefunden = True
+			_wert, fam, px, dicke, (x0, y0, x1, y1) = fund
+			lage = (l + x0, o + y0, l + x1, o + y1)
+			f = {"font-family": fam, "font-size": "%.2fpt" % (px * 72.0 / self.dpi), "font-weight": str(dicke), "erkannt": "1"}
+			self.flaechen.append(lage)
+			if (lage, form) not in self.schonDa:
+				self.merke((lage, form, f), (_Rat(ding, f, form, name), 0, (r.left, r.top, r.right, r.bottom), (lage, form)))
+		if gefunden:
+			self._fehlschlaege = 0
+			return True
+		if len(self._ratlos) > 500:
+			self._ratlos.clear()
+		self._ratlos[merk] = self._ratlos.get(merk, 0) + 1
+		self._fehlschlaege += 1
+		return False
+
+	_funde: dict = {}   # (Text, Größe, Bild) -> [(Text, Fund)]; für alle Leser: ein neues Fenster fängt nicht von vorn an
 
 	def _textmuster(self, ding):
 		"""Textmuster des Elements oder des nächsten Vorfahren, der eines hat."""
@@ -292,11 +460,14 @@ class UiaLeser(webschrift.Leser):
 				self.flaechen.append(leiste)
 				return
 			r = ding.CurrentBoundingRectangle
-			if (r.right - r.left) * (r.bottom - r.top) < 40000:   # Symbol, Schaltfläche ohne Textmuster: nicht weiter befragen
+			self._beschriftet(ding, r)
+			art = ding.CurrentControlType
+			if art in _BLATT or art not in _ZEILEN and (r.right - r.left) * (r.bottom - r.top) < 40000:   # Beschriftung, Symbol, Schaltfläche ohne Textmuster: nicht weiter befragen
 				self.flaechen.append((r.left, r.top, r.right, r.bottom))
 			return
 		vorher = len(self.zeilen)
 		self.aufrufe += 3
+		self._xaml = self._xaml or besitzer.CurrentFrameworkId == "XAML"
 		self._zelle = besitzer.CurrentControlType == 50029   # UIA_DataItemControlTypeId
 		start = muster.RangeFromPoint(ctypes.wintypes.POINT(x, y))
 		start.ExpandToEnclosingUnit(_ZEILE)
@@ -351,4 +522,8 @@ def _selbstpruefung() -> None:
 			for x in (4, 18, 25, 33):
 				zahl[(y * b + x) * 4] = 0
 	assert tinteLinks(bytes(zahl), b, h, 9) == 22 and tinteLinks(bytes(zahl), b, h, 6) == 0, "bis zur Gitterlinie; große Lücke beendet"
+	assert beschriftung(" OK ") == "OK" and beschriftung("x" * 121) == beschriftung(None) == beschriftung("x") == ""
+	assert schnittNachGroesse("Segoe UI Variable", 10.5) == "Segoe UI Variable Text" and schnittNachGroesse("Arial", 9) == "Arial"
+	assert kurzformen("Bilder (angeheftet)") == ["Bilder (angeheftet)", "Bilder"] and kurzformen("OK") == ["OK"]
+	assert festbreit("Consolas") and not festbreit("Arial")
 	print("uiaschrift: alle Prüfungen bestanden")

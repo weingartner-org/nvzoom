@@ -53,6 +53,7 @@ std::atomic<int> gTnGanzOhneMeta{ 0 }, gTnGanzFehler{ 0 }, gTnBilderGezaehlt{ 0 
 std::string gQsWechselLog; std::string gTnGestaltInfo;   // Fehlersuche: Stufenwechsel des Wächters, Werte der Formprüfung   // Fehlersuche: die letzten Stufenwechsel des Leistungswächters
 std::mutex gTnGruendeSperre; std::string gTnGruende; // Ablehnungsgründe des letzten Durchgangs ("Grund: Anzahl; ..."), für lm_holeTextNeuGruende
 std::atomic<int> gTnInfoGesetzt{ 0 }, gTnInfoBereit{ 0 }, gTnInfoGezeichnet{ 0 }, gTnInfoVeraltet{ 0 }, gTnInfoAbgelehnt{ 0 };
+std::wstring gTnSchriftOrdner; std::atomic<int> gTnSchriftOrdnerNr{ 0 };   // siehe lm_setzeSchriftOrdner (gTnSperre)
 std::atomic<int> gTnGerollt{ 0 };                // zählt Läufe, die beim Scrollen mitgewandert sind (lm_holeTextNeuGerollt): dann fehlen am Rand neue Zeilen
 std::atomic<int> gTnInfoUs{ 0 };                  // Dauer des letzten Durchgangs (Prozessor-Seite) in Mikrosekunden
 
@@ -135,6 +136,13 @@ inline void tnTinteJeKanal(const std::vector<uint32_t>& werte, const float grund
 		if (dunkler) std::nth_element(v.begin(), v.begin() + k, v.end()); else std::nth_element(v.begin(), v.begin() + k, v.end(), [](int a, int b) { return a > b; });
 		const float neu = float(v[k]) / 255.0f;
 		if (std::fabs(neu - tinte[i]) < 0.35f) tinte[i] = neu;
+	}
+	// Ohne genannte Farbe ist es fast immer Schwarz oder Weiß ("automatisch"). Bei zwei, drei Buchstaben erreicht ein Kanal die volle Deckung trotzdem nicht: „ig“ war dunkelblau
+	// (0, 0, 81; Calc, 26.12.2026). Sind zwei Kanäle ganz gedeckt und der dritte zu gut 60 %, gilt er auch als gedeckt.
+	for (float voll : { 0.0f, 1.0f }) {
+		int ganz = 0, fast = 0;
+		for (int i = 0; i < 3; i++) if (std::fabs(grund[i] - voll) > 0.85f) { const float d = std::fabs(tinte[i] - voll); ganz += d < 0.04f; fast += d < 0.38f; }
+		if (ganz >= 2 && fast == 3) for (int i = 0; i < 3; i++) tinte[i] = voll;
 	}
 }
 
@@ -248,14 +256,18 @@ inline TnRest tnRest(const std::vector<int>& weg, const std::vector<uint8_t>& pr
 		for (int y = 0; y < h; y++) for (int x = 0; x < b; x++) if (a[size_t(y) * b + x]) for (int k = std::max(0, y - dy); k <= std::min(h - 1, y + dy); k++) c[size_t(k) * b + x] = 1;
 		return c; };
 	// Linien: lange lückenlose Stücke, die der Text dort nicht hat
-	const int lang = std::max(8, int(px * 0.9f));
+	const int lang = std::max(8, int(px * 0.9f)), ab = std::max(3, int(px * 0.2f) + 1);
 	for (int y = 0; y < h; y++) for (int x = 0; x < b;) {
 		if (!bild[size_t(y) * b + x] || weg[size_t(y) * b + x] < 40) { x++; continue; }
-		int e = x, imText = 0, nahe = 0;
+		int e = x, imText = 0, nahe = 0, freiMin = 1 << 20, freiMax = 0, frei = 0, stark = 0;
 		while (e < b && bild[size_t(y) * b + e] && weg[size_t(y) * b + e] >= 40) {
-			const size_t i = size_t(y) * b + e; imText += text[i]; nahe += text[i] || (y > 0 && text[i - b]) || (y + 1 < h && text[i + b]); e++; }
+			const size_t i = size_t(y) * b + e; stark = std::max(stark, weg[i]); bool leer = true; for (int k : { y - ab, y + ab }) leer = leer && (k < 0 || k >= h || weg[size_t(k) * b + e] * 2 < weg[i]);   // darüber und darunter Grund: ein senkrechter Strich ist keine Linie
+			for (int k = std::max(0, y - 2); k <= std::min(h - 1, y + 2); k++) leer = leer && probe[size_t(k) * b + e] <= 8;
+			if (leer) { frei++; freiMin = std::min(freiMin, weg[i]); freiMax = std::max(freiMax, weg[i]); }
+			imText += text[i]; nahe += text[i] || (y > 0 && text[i - b]) || (y + 1 < h && text[i + b]); e++; }
 		// nahe: Der Text darf eine Zeile höher oder tiefer liegen als im Bild. Bei "gt" berühren sich die Querstriche und sahen dann wie eine Linie aus (Editor, 150 %).
-		if (e - x >= lang && imText * 100 < (e - x) * 70 && nahe * 100 < (e - x) * 85) aus.striche.push_back(RECT{ x, y, e, y + 1 });
+		// frei: Zwischen den Buchstaben hat eine Linie überall dieselbe Farbe. Farbsäume eng stehender Buchstaben ("nen" in einem Kontrollfeld) sind verschieden stark oder viel schwächer als die Schrift, und ein Querstrich zwei Zeilen neben dem gerechneten ist kein freies Stück (26.12.2026).
+		if (e - x >= lang && imText * 100 < (e - x) * 70 && nahe * 100 < (e - x) * 85 && frei >= 2 && frei * 100 >= (e - x) * 15 && freiMin * 100 >= freiMax * 65 && freiMin * 100 >= stark * 45) aus.striche.push_back(RECT{ x, y, e, y + 1 });
 		x = e;
 	}
 	{ // zu viele Zeilen übereinander: eine Fläche (Marker, Schattierung), keine Linie
@@ -319,16 +331,21 @@ inline std::vector<uint8_t> tnMarkenMaske(const std::vector<uint32_t>& px, int b
 	}
 	const int unten0 = int(h * 0.4f);   // das Band liegt im unteren Teil (unter der Mittellinie der Schrift)
 	// Kandidaten-Farben: die häufigsten Farben der "bunten" Pixel im unteren Teil (eine Welle hat EINE Farbe; ClearType-Säume wechseln orange/blau)
-	struct Bin { int n = 0; long r = 0, gg = 0, bb = 0; };
+	struct Bin { int n = 0; long r = 0, gg = 0, bb = 0; std::map<int, int> zeilen; bool flach = false; };
 	std::map<int, Bin> bins;
 	for (int y = unten0; y < h; y++) for (int x = 0; x < b; x++) {
 		const uint32_t p = px[size_t(y) * b + x]; if (ab[size_t(y) * b + x] < 70.0f) continue;
-		Bin& bn = bins[int(((p >> 20) & 15) << 8 | ((p >> 12) & 15) << 4 | ((p >> 4) & 15))]; bn.n++; bn.r += (p >> 16) & 255; bn.gg += (p >> 8) & 255; bn.bb += p & 255;
+		Bin& bn = bins[int(((p >> 20) & 15) << 8 | ((p >> 12) & 15) << 4 | ((p >> 4) & 15))]; bn.n++; bn.r += (p >> 16) & 255; bn.gg += (p >> 8) & 255; bn.bb += p & 255; bn.zeilen[y]++;
 	}
+	const int minLaenge = std::max(6, int(0.3f * schriftPx));
 	std::vector<Bin> kand; for (auto& kv : bins) kand.push_back(kv.second);
 	std::sort(kand.begin(), kand.end(), [](const Bin& x, const Bin& y) { return x.n > y.n; });
-	if (kand.size() > 3) kand.resize(3);
-	const int minLaenge = std::max(6, int(0.3f * schriftPx));
+	// Eine dünne helle Welle hat weniger Pixel als die Farbsäume von ClearType und ging unter (Calc, 26.12.2026). Sie steht aber in höchstens vier Zeilen,
+	// Farbsäume in der ganzen Schrifthöhe: solche flachen Farben kommen zu den drei häufigsten dazu.
+	for (Bin& k : kand) for (auto& z : k.zeilen) { int n = 0; for (int d = 0; d < 4; d++) { const auto f = k.zeilen.find(z.first + d); if (f != k.zeilen.end()) n += f->second; } k.flach = k.flach || n * 100 >= k.n * 85; }
+	{ std::vector<Bin> wahl(kand.begin(), kand.begin() + std::min<size_t>(3, kand.size())); int dazu = 0;
+	  for (size_t i = 3; i < kand.size() && dazu < 3; i++) if (kand[i].flach && kand[i].n >= minLaenge) { wahl.push_back(kand[i]); dazu++; }
+	  kand.swap(wahl); }
 	for (const Bin& k : kand) {
 		if (k.n < minLaenge) continue;
 		const float kr = float(k.r) / k.n, kg = float(k.gg) / k.n, kb = float(k.bb) / k.n;
@@ -366,6 +383,7 @@ inline std::vector<uint8_t> tnMarkenMaske(const std::vector<uint32_t>& px, int b
 				}
 				welle = belegt * 10 >= len * 8 && glatt * 10 >= paare * 9;
 			}
+			if (k.flach && !welle && len >= int(1.5f * schriftPx) && dichteste * 10 >= len * 4) { int belegt = 0; for (int kk = x0; kk < x1; kk++) belegt += spalte[size_t(kk)]; welle = belegt * 10 >= len * 8; }
 			if (bandO < 0 || (dichteste * 2 < len && !welle)) continue;   // eine Linie ist dicht: in ihrer dichtesten Zeile mindestens die Hälfte der Spalten (Säume an Buchstaben: ein Drittel)
 			if (bandU - bandO + 1 > std::max(4, int(h * 0.3f))) continue;   // zu hoch für eine Linie: Schrift (Farbsäume)
 			for (int y = bandO; y <= bandU; y++) for (int kk = x0; kk < x1; kk++) imBand += m(kk, y);
@@ -708,17 +726,27 @@ private:
 	// Office lädt seine Hausschriften (Aptos, seit 2023 Vorgabe in Word, Excel und Outlook) nur für sich selbst in einen eigenen Ordner; Windows kennt sie nicht.
 	// Fehlt eine Schriftart, wird sie dort gesucht (nur gelesen).
 	struct OfficeSchrift { IDWriteFontCollection* sammlung = nullptr; std::wstring familie; DWRITE_FONT_STRETCH dehnung = DWRITE_FONT_STRETCH_NORMAL; };
-	std::map<std::wstring, OfficeSchrift> mOffice;
+	std::map<std::wstring, OfficeSchrift> mOffice; int mOrdnerNr = 0;
 	void officeFreigeben() { for (auto& o : mOffice) if (o.second.sammlung) o.second.sammlung->Release(); mOffice.clear(); }
 	const OfficeSchrift& officeSchrift(IDWriteFactory* dw, const std::wstring& art) {
+		if (const int nr = gTnSchriftOrdnerNr.load(); nr != mOrdnerNr) {   // anderes Programm: vergeblich Gesuchtes noch einmal suchen
+			mOrdnerNr = nr;
+			for (auto i = mOffice.begin(); i != mOffice.end();) i = i->second.sammlung ? std::next(i) : mOffice.erase(i);
+			for (auto i = mCache.begin(); i != mCache.end();) i = i->second.layout ? std::next(i) : mCache.erase(i);
+		}
 		auto it = mOffice.find(art); if (it != mOffice.end()) return it->second;
 		OfficeSchrift& o = mOffice[art];
 		wchar_t lokal[MAX_PATH]; const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", lokal, MAX_PATH);
 		if (n == 0 || n >= MAX_PATH || art.empty() || art.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos || art[0] == L'.') return o;
-		const std::wstring ordner = std::wstring(lokal) + L"\\Microsoft\\FontCache\\4\\CloudFonts\\" + art + L"\\";
+		std::wstring ordner = std::wstring(lokal) + L"\\Microsoft\\FontCache\\4\\CloudFonts\\" + art + L"\\";
 		IDWriteFactory5* f5 = nullptr; IDWriteFontSetBuilder1* bau = nullptr; IDWriteFontSet* satz = nullptr; IDWriteFontCollection1* sammlung = nullptr;
 		WIN32_FIND_DATAW fd; HANDLE suche = FindFirstFileW((ordner + L"*.ttf").c_str(), &fd);
-		if (suche == INVALID_HANDLE_VALUE) return o;
+		if (suche == INVALID_HANDLE_VALUE) {   // neben dem Programm (Windows Terminal bringt CascadiaMono.ttf mit)
+			{ std::lock_guard<std::mutex> g(gTnSperre); if (gTnSchriftOrdner.empty()) return o; ordner = gTnSchriftOrdner + L"\\"; }
+			std::wstring datei; for (wchar_t z : art) if (z != L' ') datei += z;
+			suche = FindFirstFileW((ordner + datei + L"*.ttf").c_str(), &fd);
+			if (suche == INVALID_HANDLE_VALUE) return o;
+		}
 		if (SUCCEEDED(dw->QueryInterface(__uuidof(IDWriteFactory5), reinterpret_cast<void**>(&f5))) && SUCCEEDED(f5->CreateFontSetBuilder(&bau))) {
 			do {
 				IDWriteFontFile* datei = nullptr;
@@ -1228,6 +1256,14 @@ private:
 		float grund[3] = { 1, 1, 1 };
 		const bool grundAuto = l.d.grund == 0xFFFFFFFFu;
 		if (grundAuto) {
+			if (best && best->n < ringN * 0.6) {   // Tabellenzelle: am Rand liegen Grund und EINE Linienfarbe (Gitter), sonst nichts - dann entscheidet das Innere (26.12.2026)
+				const Bin* zwei = nullptr; for (auto& b : bins) if (&b.second != best && (!zwei || b.second.n > zwei->n)) zwei = &b.second;
+				std::map<uint32_t, int> innen; int n = 0;
+				for (int y = q.top; y < q.bottom; y++) for (int x = q.left; x < q.right; x++) { const uint32_t p = pix(x, y); innen[(((p >> 19) & 31) << 10) | (((p >> 11) & 31) << 5) | ((p >> 3) & 31)]++; n++; }
+				uint32_t haupt = 0; int hn = 0; for (auto& e : innen) if (e.second > hn) { hn = e.second; haupt = e.first; }
+				const auto da = bins.find(haupt);
+				if (zwei && best->n + zwei->n >= ringN * 0.85 && hn * 2 >= n && da != bins.end() && (&da->second == best || &da->second == zwei)) { best = &da->second; ringN = 0; }
+			}
 			if (!best || best->n < ringN * 0.6) { abweisen(size_t(&l - &mLaeufe[0]), "Grund nicht einfarbig (Verlauf, Bild)"); return; }
 			grund[0] = float(best->sr) / float(best->n) / 255.0f; grund[1] = float(best->sg) / float(best->n) / 255.0f; grund[2] = float(best->sb) / float(best->n) / 255.0f;
 		} else { grund[0] = ((l.d.grund >> 16) & 255) / 255.0f; grund[1] = ((l.d.grund >> 8) & 255) / 255.0f; grund[2] = (l.d.grund & 255) / 255.0f; }
@@ -1287,9 +1323,9 @@ private:
 			const int b = int(q.right - q.left), hh = int(q.bottom - q.top);
 			std::vector<int> weg(size_t(b) * hh);
 			for (int y = 0; y < hh; y++) for (int x = 0; x < b; x++) weg[size_t(y) * b + x] = abstand(pix(q.left + x, q.top + y));
-			const float oben = l.d.grundlinie > 0 ? 0.0f : (float(hh) - l.zeileH) * 0.5f;
+			const float oben = l.d.grundlinie > 0 ? 0.0f : (float(hh) - l.zeileH) * 0.5f;   // ohne gemeldete Grundlinie ist sie nur auf etwa 2 Pixel bekannt: ab dort suchen, sonst fehlt die Linie und der Verweis blieb Pixelbild (26.12.2026)
 			l.strich.clear();
-			if (l.layout) for (const RECT& u : tnUnterstreichung(weg, b, hh, int(oben + l.grundlinie1x) + 1, l.d.px)) {
+			if (l.layout) for (const RECT& u : tnUnterstreichung(weg, b, hh, int(oben + l.grundlinie1x) + (l.d.grundlinie > 0 ? 1 : -2), l.d.px)) {
 				const uint32_t p = pix(q.left + (u.left + u.right) / 2, q.top + u.top);
 				l.strich.push_back({ u, { ((p >> 16) & 255) / 255.0f, ((p >> 8) & 255) / 255.0f, (p & 255) / 255.0f } });
 			}
@@ -1311,6 +1347,10 @@ private:
 			const int b = int(q.right - q.left), mh = int(std::min<LONG>(q.bottom + 1, g.bottom) - q.top);
 			std::vector<uint32_t> px(size_t(b) * mh);
 			for (int y = 0; y < mh; y++) for (int x = 0; x < b; x++) px[size_t(y) * b + x] = pix(q.left + x, q.top + y);
+			if (!nvdaFarbe) {   // erst die Tinte je Kanal: mit der groben Schätzung (Mittel der dunkelsten Pixel) galten dunkle Farbsäume in „fertig“ als blaue Linie (Calc, 26.12.2026)
+				std::vector<uint32_t> werte; const int schwelle = std::max(40, dmax / 2); for (uint32_t p : px) if (abstand(p) >= schwelle) werte.push_back(p);
+				tnTinteJeKanal(werte, grund, tinte);
+			}
 			std::vector<uint32_t> farbe; std::vector<uint8_t> maske = tnMarkenMaske(px, b, mh, grund, tinte, l.d.px, &farbe);
 			l.marke.clear(); l.markeH = 0;
 			if (!maske.empty() && !nvdaFarbe) {

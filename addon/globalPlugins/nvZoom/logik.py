@@ -43,13 +43,16 @@ FARBPAARE: tuple[Farbpaar, ...] = (
 )
 STANDARD_FARBPAAR = FARBPAARE[0].name
 
-FILTER_NAMEN = (N_("normal"), N_("invertiert"), N_("grau"), N_("zweifarbig (Beta)"), N_("smart invertiert"), N_("Helligkeit invertiert"))
+FILTER_NAMEN = (N_("normal"), N_("invertiert"), N_("grau"), N_("zweifarbig (Beta)"), N_("smart invertiert"), N_("Helligkeit invertiert"), N_("Gelb auf Schwarz"))
 FILTER_SMART = 4
 FILTER_ZWEIFARBIG = 3
 FILTER_HELLIGKEIT = 5  # Helligkeit spiegeln, Farbton bleibt (DLL mit lm_kannFilter)
+# 26.12.2026: Gelb auf Schwarz gibt es nur im Add-on: die Maschine invertiert und tönt voll gelb (Weiß -> Schwarz, Schwarz -> Gelb, Grau -> dunkles Gelb).
+FILTER_GELB_SCHWARZ = 6
+GELB_AUF_SCHWARZ = 0xFFEB3B  # dasselbe Gelb wie im Farbpaar "Gelb auf Schwarz"
 FILTER_OHNE_SMART = 4  # Anzahl der Filter mit älterer DLL (ohne "smart invertiert")
-# Filterstufe der DLL: 0 = ohne "smart invertiert" (4 Filter), 1 / True = mit smart (5), 2 = auch "Helligkeit invertiert" (6)
-FILTER_ANZAHL_JE_STUFE = (FILTER_OHNE_SMART, 5, 6)
+# Filterstufe der DLL: 0 = ohne "smart invertiert" (4 Filter), 1 / True = mit smart (5), 2 = auch "Helligkeit invertiert" und "Gelb auf Schwarz" (7)
+FILTER_ANZAHL_JE_STUFE = (FILTER_OHNE_SMART, 5, 7)
 # "zweifarbig (Beta)" ruht vorerst: nicht in den Auswahlen, nicht in der Maschine, kein Textwissen. Der Code bleibt; wer es freigibt, setzt das auf True.
 ZWEIFARBIG_FREIGEGEBEN = False
 # Befund C (09.11.): Rückmeldung verstand "bilinear / bikubisch / kantenscharf" nicht. Gespeichert und an die Maschine geschickt werden weiter deren Zahlen
@@ -110,8 +113,8 @@ def glaettungAngehoben(wert) -> int:
 	return 3
 
 # (Wert, Anzeigename); 0 = eigener Zeiger aus
-ZEIGER_STUFEN = (1.0, 1.5, 2.0, 0.0)
-ZEIGER_NAMEN = (N_("1-fach"), N_("1,5-fach"), N_("2-fach"), N_("Eigener Zeiger aus"))
+ZEIGER_STUFEN = (1.0, 1.5, 2.0, 3.0, 4.0, 0.0)   # fünf Größen (26.12.2026), dann aus
+ZEIGER_NAMEN = (N_("1-fach"), N_("1,5-fach"), N_("2-fach"), N_("3-fach"), N_("4-fach"), N_("Eigener Zeiger aus"))
 
 # Fokus-Rahmen: benannte Farben (kein freier Farbwähler), 0xRRGGBB. Standard ist die erste.
 FOKUS_FARBEN: tuple[tuple[str, int], ...] = (
@@ -1378,6 +1381,8 @@ SCHICHT_TASTEN: tuple[Schichttaste, ...] = (
 	Schichttaste("kb:shift+k", "kontextUmschalten", N_("Umschalt+K"), N_("Kontextansicht an oder aus (zeigt Zusatzinformation wie die Excel-Bearbeitungsleiste, das Suchfeld oder den Meldungstext eines Dialogs in einem Kasten)"), False),
 	# Mehrere Bildschirme (14.12.): nur den Bildschirm vergrößern, auf dem die Maus steht, oder wieder alle (Einstellung "Vergrößern auf", bildschirme.py)
 	Schichttaste("kb:n", "nurBildschirmUmschalten", "N", N_("nur den Bildschirm vergrößern, auf dem die Maus steht (noch einmal: wieder alle Bildschirme)"), False),
+	Schichttaste("kb:shift+n", "programmHinueber", N_("Umschalt+N"), N_("Programm im Vordergrund auf den anderen Bildschirm legen, dort unvergrößert (noch einmal: zurückholen)"), False),
+	Schichttaste("kb:w", "sprachbefehl", "W", N_("einen Sprachbefehl sagen, zum Beispiel: größer (muss in den Einstellungen erlaubt sein)"), False),
 )
 
 VERSCHIEBEN_ANTEIL = 0.25  # ein Schritt = ein Viertel der Ansicht
@@ -1531,6 +1536,16 @@ def filterBegrenze(wert, smart) -> int:
 	if w == FILTER_ZWEIFARBIG and not ZWEIFARBIG_FREIGEGEBEN:  # ruht
 		return 0
 	return int(begrenze(w, 0, max(werte)))
+
+
+def filterMaschine(filterWert) -> int:
+	"""Zahl für lm_setzeFilter: "Gelb auf Schwarz" ist für die Maschine "invertiert" (die Farbe kommt von der Tönung, toenungZumFilter)."""
+	return 1 if filterWert == FILTER_GELB_SCHWARZ else filterWert
+
+
+def toenungZumFilter(filterWert, name) -> tuple[int, float]:
+	"""(Farbe, Stärke) der Tönung für die Maschine: "Gelb auf Schwarz" bringt seine eigene mit, sonst gilt die gewählte."""
+	return (GELB_AUF_SCHWARZ, 1.0) if filterWert == FILTER_GELB_SCHWARZ else toenungWerte(name)
 
 
 def filterWahlIndex(wert, smart) -> int:
@@ -1798,7 +1813,7 @@ def _selbsttest() -> None:
 		assert 0 <= p.schrift <= 0xFFFFFF and 0 <= p.grund <= 0xFFFFFF and 0 <= p.marke <= 0xFFFFFF
 		assert p.schrift != p.grund
 	assert len(ZEIGER_STUFEN) == len(ZEIGER_NAMEN)
-	assert [zeigerIndex(w) for w in ZEIGER_STUFEN] == [0, 1, 2, 3]
+	assert [zeigerIndex(w) for w in ZEIGER_STUFEN] == [0, 1, 2, 3, 4, 5]
 	assert zeigerIndex(1.4) == 1 and zeigerName(0.0) == "Eigener Zeiger aus"
 	assert hoeheNachProzent(0.18) == 18 and hoeheNachProzent(0.9) == 50 and hoeheNachProzent(0.0) == 5
 	assert abs(prozentNachHoehe(18) - 0.18) < 1e-9
@@ -2017,13 +2032,15 @@ def _selbsttest() -> None:
 def _selbsttestEtappeA() -> None:
 	# Filter
 	# zweifarbig ruht: nicht in der Auswahl, ein gespeicherter Wert 3 gilt als normal, die Zahlen der Maschine bleiben (smart 4, Helligkeit 5)
-	assert ZWEIFARBIG_FREIGEGEBEN is False and filterWerte(2) == (0, 1, 2, 4, 5) and filterWerte(1) == (0, 1, 2, 4) and filterWerte(0) == (0, 1, 2)
+	assert ZWEIFARBIG_FREIGEGEBEN is False and filterWerte(2) == (0, 1, 2, 4, 5, 6) and filterWerte(1) == (0, 1, 2, 4) and filterWerte(0) == (0, 1, 2)
 	assert filterNamen(True) == ("normal", "invertiert", "grau", "smart invertiert") and filterNamen(False) == ("normal", "invertiert", "grau")
-	assert filterNamen(2) == ("normal", "invertiert", "grau", "smart invertiert", "Helligkeit invertiert") and filterNamen(9) == filterNamen(2)
+	assert filterNamen(2) == ("normal", "invertiert", "grau", "smart invertiert", "Helligkeit invertiert", "Gelb auf Schwarz") and filterNamen(9) == filterNamen(2)
 	assert FILTER_NAMEN[FILTER_HELLIGKEIT] == "Helligkeit invertiert"
-	assert [filterBegrenze(w, 2) for w in (0, 3, 4, 5, 6, -1, "x")] == [0, 0, 4, 5, 5, 0, 0] and filterBegrenze(5, True) == 4 and filterBegrenze(5, False) == 2
-	assert [filterWahlIndex(w, 2) for w in (0, 1, 2, 3, 4, 5)] == [0, 1, 2, 0, 3, 4] and [filterAusWahl(i, 2) for i in (0, 3, 4, 9, "x")] == [0, 4, 5, 0, 0]
-	assert [naechsterFilter(w, 2) for w in range(6)] == [1, 2, 4, 1, 5, 0] and naechsterFilter(5, True) == 0  # zweifarbig wird übersprungen
+	assert [filterBegrenze(w, 2) for w in (0, 3, 4, 5, 6, 7, -1, "x")] == [0, 0, 4, 5, 6, 6, 0, 0] and filterBegrenze(5, True) == 4 and filterBegrenze(5, False) == 2
+	assert [filterWahlIndex(w, 2) for w in (0, 1, 2, 3, 4, 5, 6)] == [0, 1, 2, 0, 3, 4, 5] and [filterAusWahl(i, 2) for i in (0, 3, 4, 5, 9, "x")] == [0, 4, 5, 6, 0, 0]
+	assert [naechsterFilter(w, 2) for w in range(7)] == [1, 2, 4, 1, 5, 6, 0] and naechsterFilter(5, True) == 0  # zweifarbig wird übersprungen
+	assert [filterMaschine(w) for w in range(7)] == [0, 1, 2, 3, 4, 5, 1] and toenungZumFilter(6, "Sepia") == (GELB_AUF_SCHWARZ, 1.0)
+	assert toenungZumFilter(1, "Sepia") == toenungWerte("Sepia") and toenungZumFilter(0, "aus")[1] == 0.0 and smartUmschalten(6, 0) == (4, 6)
 	assert smartUmschalten(5, 0) == (4, 5) and smartUmschalten(4, 5) == (5, 5)  # Helligkeit invertiert wird gemerkt und zurückgeholt
 	assert [filterBegrenze(w, True) for w in (0, 4, 5, -1, "x", None)] == [0, 4, 4, 0, 0, 0]
 	assert [filterBegrenze(w, False) for w in (0, 3, 4, "x")] == [0, 0, 2, 0]  # alte DLL: höchstens grau
@@ -2599,7 +2616,7 @@ def _selbsttestTextNeu() -> None:
 	assert ausserhalbGelesen((0, 0, 100, 100), (0, 0, 100, 100)) is False and ausserhalbGelesen((20, 0, 120, 100), (0, 0, 100, 100)) is False  # im Rand
 	assert ausserhalbGelesen((30, 0, 130, 100), (0, 0, 100, 100)) is True and ausserhalbGelesen((0, 0, 100, 100), None) is False
 	# Keine Schicht-Taste mehr für "Text neu schreiben" und "Glättung" (keine Kinderentscheidungen)
-	assert schichtTaste("kb:w") is None and schichtTaste("kb:x") is None and "textNeuUmschalten" not in AKTIONEN and "naechsteGlaettung" not in AKTIONEN  # keine Kinderentscheidungen
+	assert schichtTaste("kb:w").aktion == "sprachbefehl" and schichtTaste("kb:x") is None and "textNeuUmschalten" not in AKTIONEN and "naechsteGlaettung" not in AKTIONEN  # keine Kinderentscheidungen
 	assert "Text neu schreiben" not in schichtHilfeText() and "Glättung" not in schichtHilfeText()
 
 
@@ -2869,12 +2886,39 @@ def kanteMitte(ausschnitt, ziel, randProzent):
 	return int(round((l + r) / 2 + sx)), int(round((o + u) / 2 + sy))
 
 
+SCHREIBMARKE_BEREICH = 50  # Prozent der Ansicht (Breite und Höhe), in denen die Schreibmarke wandert, ohne dass sich der Text bewegt (Wunsch vom 26.12.2026)
+
+
+def verfolgungsRand(istMarke: bool, schreibmarkeRuhig: bool, ausrichtung, randProzent):
+	"""Rand (Prozent je Seite), ab dem die Ansicht nachrückt; None = zentriert. Die Schreibmarke hat ihren eigenen ruhigen Bereich in der Mitte
+	(SCHREIBMARKE_BEREICH), Objekte und Menüs richten sich nach der Ausrichtung."""
+	if istMarke and schreibmarkeRuhig:
+		return (100 - SCHREIBMARKE_BEREICH) / 2.0
+	return ausrichtungRand(randProzent) if ausrichtungBegrenze(ausrichtung) == 1 else None
+
+
 def fokusZielRechteck(punkt, ort, istEcke: bool):
 	"""Das Rechteck, das die Ansicht zeigen soll: bei Objekten ohne Schreibmarke (NVDA meldet ihre linke obere Ecke) das ganze Objekt (ort = links, oben,
 	breite, hoehe), sonst nur der Punkt (Schreibmarke) als 1x1-Rechteck."""
 	if istEcke and ort and ort[2] > 0 and ort[3] > 0:
 		return (ort[0], ort[1], ort[0] + ort[2], ort[1] + ort[3])
 	return (punkt[0], punkt[1], punkt[0] + 1, punkt[1] + 1)
+
+
+def markeMitgewandert(marke, lageAlt, lageNeu, dokument):
+	"""Schreibmarke, die mit ihrem Objekt gescrollt ist: (gültig, Rechteck). Verschoben um den Weg des Objekts; aus dem Dokument hinausgescrollt: (True, None).
+	Nicht gültig (neu fragen), wenn die Lage unbekannt ist, das Objekt seine Größe geändert hat oder es wieder ins Bild kommt, ohne dass die Marke bekannt war."""
+	if not lageAlt or not lageNeu or not dokument:
+		return False, None
+	if lageNeu[2] - lageNeu[0] != lageAlt[2] - lageAlt[0] or lageNeu[3] - lageNeu[1] != lageAlt[3] - lageAlt[1]:
+		return False, None
+	if not marke:
+		draussen = lageNeu[3] <= dokument[1] or lageNeu[1] >= dokument[3] or lageNeu[2] <= dokument[0] or lageNeu[0] >= dokument[2]
+		return draussen or lageNeu == lageAlt, None
+	dx, dy = lageNeu[0] - lageAlt[0], lageNeu[1] - lageAlt[1]
+	neu = (marke[0] + dx, marke[1] + dy, marke[2] + dx, marke[3] + dy)
+	mitte = (neu[1] + neu[3]) / 2
+	return True, neu if dokument[1] <= mitte < dokument[3] and dokument[0] <= neu[0] < dokument[2] else None
 
 
 SCHREIBMARKE_RAND = 0.04  # Abstand der Schreibmarke zum unteren/oberen Ansichtsrand (Anteil der Ansichtshöhe)
@@ -3353,6 +3397,15 @@ def _selbsttestWelle1B() -> None:
 	# Zielrechteck
 	assert fokusZielRechteck((100, 200), (100, 200, 50, 20), True) == (100, 200, 150, 220) and fokusZielRechteck((105, 210), (100, 200, 50, 20), False) == (105, 210, 106, 211)
 	assert fokusZielRechteck((100, 200), None, True) == (100, 200, 101, 201) and fokusZielRechteck((100, 200), (100, 200, 0, 0), True) == (100, 200, 101, 201)
+	alt, dok = (0, 90, 300, 130), (0, 80, 1000, 900)
+	assert markeMitgewandert((10, 100, 12, 120), alt, (0, 190, 300, 230), dok) == (True, (10, 200, 12, 220)) and markeMitgewandert((10, 100, 12, 120), alt, (0, 40, 300, 90), dok) == (False, None)
+	assert markeMitgewandert((10, 100, 12, 120), alt, (0, 20, 300, 60), dok) == (True, None)  # hinausgescrollt: nicht über der Browserleiste zeichnen
+	assert markeMitgewandert(None, alt, alt, dok) == (True, None) and markeMitgewandert(None, (0, 10, 300, 50), (0, 200, 300, 240), dok) == (False, None) and markeMitgewandert((1, 1, 2, 2), alt, None, dok) == (False, None)
+	# Schreibmarke: in der mittleren Hälfte bleibt der Text stehen, darüber hinaus rückt er gerade so weit nach
+	assert verfolgungsRand(True, True, 0, 15) == 25.0 == verfolgungsRand(True, True, 1, 15)
+	assert verfolgungsRand(True, False, 0, 15) is None and verfolgungsRand(True, False, 1, 15) == 15 and verfolgungsRand(False, True, 0, 15) is None and verfolgungsRand(False, True, 1, 10) == 10
+	assert kanteMitte((0, 0, 400, 200), (299, 100, 300, 101), 25) is None and kanteMitte((0, 0, 400, 200), (319, 100, 320, 101), 25) == (220, 100)
+	assert kanteMitte((400, 0, 800, 200), (10, 120, 11, 121), 25) == (110, 100)  # neue Zeile: zurück zum Zeilenanfang
 	assert ausrichtungBegrenze(1) == 1 and ausrichtungBegrenze(5) == 1 and ausrichtungBegrenze("x") == 0
 	assert [ausrichtungRand(w) for w in (15, 1, 99, "x", None, 20.4)] == [15, 5, 45, 15, 15, 20]
 	assert begrenzeMitte((100, 100), (0, 0, 3840, 2160), (960, 540)) == (480, 270) and begrenzeMitte((1920, 1080), (0, 0, 3840, 2160), (960, 540)) == (1920, 1080)

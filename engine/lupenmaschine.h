@@ -358,6 +358,7 @@ LM_API void lm_setzeTextNeu(const LmTextLauf* laeufe, int anzahl);
 LM_API void lm_setzeTextNeuMitStand(const LmTextLauf* laeufe, int anzahl, uint64_t stand);
 LM_API uint64_t lm_holeBildStand(void);   // zählt Bildwechsel der Erfassung; vor dem Sammeln lesen (fordert das Abbild zu diesem Stand an)
 LM_API uint64_t lm_holeBildStandNur(void);   // derselbe Zähler, ohne das Abbild anzufordern (für das Beobachten zwischendurch)
+LM_API void lm_setzeSchriftOrdner(const wchar_t* ordner);   // Ordner des Programms unter der Lupe: dort liegende Schriftarten (Windows Terminal), die Windows nicht kennt
 LM_API int lm_holeTextNeuGerollt(void);   // zählt Textläufe, die beim Scrollen am Bild wiedergefunden wurden und mitgewandert sind
 LM_API void lm_setzeTextNeuAn(int an);    // Standard aus, das Add-on schaltet ein
 // Läufe nur SAMMELN, ohne neu zu zeichnen (28.10.): der Filter "zweifarbig" nutzt Schrift- und Grundfarbe der Läufe, um Striche von Flächen zu trennen. Standard aus.

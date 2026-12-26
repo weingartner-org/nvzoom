@@ -6,8 +6,10 @@
 # Vorgehen: am Bild sehen, wo etwas steht, dort den Browser fragen; trifft ein Punkt Text, alle seine Zeilen in der Ansicht lesen (samt Verweisen darin). Schon Gelesenes auslassen.
 # Selbstprüfung der reinen Teile: python -I webschrift.py
 import re
+import time
 
 ZELLE_B, ZELLE_H = 48, 10   # Raster (Desktop-Pixel), in dem nach Inhalt gesucht wird: flacher als eine Zeile
+VERGEBLICH_S = 10.0   # so lange gilt eine Stelle ohne Text als erledigt, wenn sich ihr Bild nicht ändert
 FRAGEN_MAX = 80   # so viele Tastpunkte höchstens je Auftrag (Fotos, Landkarten): jede Frage kostet den Browser rund eine Millisekunde
 OBJEKT = "\ufffc"   # Platzhalter für ein eingebettetes Objekt (Verweis, Bild)
 
@@ -52,6 +54,13 @@ def volleZellen(daten, b: int, h: int, x0: int = 0, y0: int = 0) -> list[tuple[i
 			if any(daten[a + i * b * 4:a + i * b * 4 + bz * 4] != voll for i in range(0, hz, 2)):
 				aus.append((x0 + x + bz // 2, y0 + y + hz // 2))
 	return aus
+
+
+def zellenBild(daten, b: int, h: int, x: int, y: int) -> int:
+	"""Kennzahl für das Aussehen der Rasterzelle um (x, y): gleich, solange sich dort kein Pixel ändert."""
+	x, y = x - x % ZELLE_B, y - y % ZELLE_H
+	bz = min(ZELLE_B, b - x) * 4
+	return hash(b"".join(daten[(z * b + x) * 4:(z * b + x) * 4 + bz] for z in range(y, min(y + ZELLE_H, h))))
 
 
 def bildschirm(l: int, o: int, b: int, h: int):
@@ -127,6 +136,7 @@ class Leser:
 		self.flaechen = []   # schon erledigte Rechtecke (Zeilen, Objekte ohne Text)
 		self.gelesen = []   # schon abgesuchte Flächen (l, o, r, u)
 		self.objekte = set()
+		self.vergeblich = {}   # Stelle -> (Aussehen, Zeit): dort kam auf die Frage nach Text nichts
 		self.schonDa = set()   # Absatz und Textstück melden dieselbe Zeile: nur einmal
 		self.aufrufe = 0
 
@@ -348,6 +358,8 @@ class Leser:
 				self.flaechen.append((bl, bo, bl + bb, bo + bh))
 			return
 		ab = t.OffsetAtPoint(x, y, self._ia2.IA2_COORDTYPE_SCREEN_RELATIVE)
+		if ab >= n:   # Tabellenzelle in Calc: "kein Zeichen" kommt als größte Zahl, damit scheiterte jede weitere Frage (26.12.2026)
+			ab = 0
 		# Behälter ohne eigenen Text (Dokument, Liste): nur Platzhalter für Kinder - die treffen andere Punkte. Sonst liefe man durch die ganze Seite.
 		_a, _e, probe = t.TextAtOffset(max(0, ab), self._ia2.IA2_TEXT_BOUNDARY_LINE)
 		self.aufrufe += 2
@@ -362,18 +374,27 @@ class Leser:
 		if any(g[0] <= flaeche[0] and g[1] <= flaeche[1] and g[2] >= flaeche[2] and g[3] >= flaeche[3] for g in self.gelesen):
 			return
 		l, o, r, u = flaeche
+		l, o = l - l % ZELLE_B, o - o % ZELLE_H   # Raster fest am Bildschirm, nicht an der Ansicht: sonst wäre jede Stelle nach jeder Mausbewegung eine neue
 		daten = bildschirm(l, o, r - l, u - o)
-		fragen = 0
+		fragen, jetzt = 0, time.monotonic()
+		if len(self.vergeblich) > 4000:
+			self.vergeblich.clear()
 		for x, y in volleZellen(daten, r - l, u - o, l, o) if daten else ():
 			if any(g[0] <= x < g[2] and g[1] <= y < g[3] for g in self.gelesen) or any(f[0] - 6 <= x < f[2] + 6 and f[1] <= y < f[3] for f in self.flaechen):
 				continue
 			if fragen >= FRAGEN_MAX or len(self.zeilen) >= 300:
 				break
+			bild = zellenBild(daten, r - l, u - o, x - l, y - o)
+			alt = self.vergeblich.get((x, y))
+			if alt and alt[0] == bild and jetzt - alt[1] < VERGEBLICH_S:   # Linie, Bild, Fläche: vorhin schon ohne Ergebnis gefragt, und es sieht noch genauso aus
+				continue
 			fragen, vorher = fragen + 1, len(self.zeilen)
 			try:
 				yield from self._frage(x, y)
 			except Exception as e:
 				self.letzterFehler = repr(e)
+			if len(self.zeilen) == vorher and not any(f[0] - 6 <= x < f[2] + 6 and f[1] <= y < f[3] for f in self.flaechen):
+				self.vergeblich[(x, y)] = (bild, jetzt)
 			if len(self.zeilen) > vorher:   # nur vergebliche Fragen zählen: in Excel ist jede Zelle eine Frage (25.12.2026)
 				fragen -= 1
 			yield None
@@ -518,6 +539,7 @@ def _selbstpruefung() -> None:
 	assert punktgroesse("14.5pt") == 14.5 and punktgroesse("") is None
 	b = bytearray(b"\xff\xff\xff\0" * (100 * 30)); b[(12 * 100 + 60) * 4] = 0   # ein dunkler Punkt in Zeile 12, Spalte 60
 	assert volleZellen(bytes(b), 100, 30, 1000, 500) == [(1072, 515)] and volleZellen(bytes(b"\1\2\3\0" * 3000), 100, 30) == []
+	assert zellenBild(bytes(b), 100, 30, 72, 15) != zellenBild(bytes(b), 100, 30, 24, 15) == zellenBild(bytes(b), 100, 30, 24, 5)
 	assert schriftart("Segoe UI Light", 400) == ("Segoe UI", 350) and schriftart("Arial", 700) == ("Arial", 700) and schriftart("Segoe UI Semibold", 400) == ("Segoe UI", 600)
 	assert schriftart("Arial Black", 400) == ("Arial", 900) and schriftart("Light", 400) == ("Light", 400)
 	t = "Hallo \ufffc Welt "
