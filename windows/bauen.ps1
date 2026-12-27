@@ -20,13 +20,17 @@ try {
 	# Schrift-Prüfstand (Dirigent A1): Quelle/Wahrheit für werkzeug\schrift-pruefstand.py
 	& $cxx -std=c++20 -O2 -Wall -static -municode -o build\schriftquelle.exe engine\schriftquelle.cpp -ldwrite -lgdi32 -luser32
 	if ($LASTEXITCODE) { throw 'schriftquelle.exe baut nicht' }
+	# Kamerafenster (27.12.2026): eigenes kleines Programm im Add-on
+	& $cxx -std=c++20 -O2 -Wall -Wno-missing-field-initializers -static -municode -mwindows -o build\nvzoom-kamera.exe engine\kamera.cpp `
+		-ld3d11 -ldxgi -ld3dcompiler -lmfplat -lmf -lmfreadwrite -lmfuuid -lole32 -loleaut32 -luser32 -lgdi32 -lshell32 -lwindowscodecs -luuid
+	if ($LASTEXITCODE) { throw 'nvzoom-kamera.exe baut nicht' }
 	# Add-on packen (wie addon-packen.sh)
 	$bau = Join-Path $b 'addon'
 	if (Test-Path $bau) { Remove-Item -Recurse -Force $bau }
 	Copy-Item -Recurse addon $bau
 	Get-ChildItem $bau -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force
 	New-Item -ItemType Directory -Force "$bau\globalPlugins\nvZoom\lib" | Out-Null
-	Copy-Item build\lupenmaschine.dll "$bau\globalPlugins\nvZoom\lib\"
+	Copy-Item build\lupenmaschine.dll, build\nvzoom-kamera.exe "$bau\globalPlugins\nvZoom\lib\"
 	# Vorübersetzte Shader ins Paket (nur lesen; schnelleres erstes Bild, auch auf dem Anmeldebildschirm, wo nichts geschrieben werden darf).
 	# Ohne Fenster und ohne Grafikkarte; die Schlüssel enthalten keine Übersetzer-Kennung, die Dateien gelten also auf jedem Rechner.
 	& build\lupenprobe.exe --shader-paket "$bau\globalPlugins\nvZoom\lib\shader"

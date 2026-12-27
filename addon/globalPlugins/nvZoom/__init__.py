@@ -42,6 +42,8 @@ from . import lupenbild
 from . import mitlesen
 from . import programme
 from . import sicher
+from . import kamera
+from . import kihilfe
 from . import sprachbefehle
 from . import startumweg
 from . import taktprotokoll
@@ -213,6 +215,8 @@ config.conf.spec["nvZoom"] = {
 	# Bedienfenster öffnet sich, wenn der Nutzer die Lupe selbst einschaltet (nicht beim Start mit NVDA, nicht im Secure Mode)
 	"bedienBeimStart": "boolean(default=True)",
 	"sprachbefehle": "boolean(default=False)",  # Sprachbefehle (27.12.2026): ab Werk aus, das Mikrofon öffnet sich nur nach der Taste W
+	"kiHilfe": "boolean(default=False)",  # KI-Hilfe über ein weiteres Add-on (kihilfe.py): ab Werk aus
+	"kiEinrichtenOffen": "boolean(default=False)",  # Merker: Assistent nach dem Neustart von NVDA fortsetzen
 	# Schlanke Einstellungen (28.10.): EINE Markierungsfarbe (Name aus der Farbliste des Fokus-Rahmens) und EINE Stärke (0 dünn bis 3 sehr dick) für Schreibmarke,
 	# Fokus-Rahmen, Lokator und Mitlesen; "Lupe folgt" 0 allem, 1 Text und Maus, 2 nur der Maus; Springen zu Meldungen und Tooltips. Die alten Einzelwerte
 	# (fokusRahmenFarbe, schreibmarkeFarbe, lokatorFarbe, mitlesenFarbe, fokusRahmenDicke, schreibmarkeDicke, folge*, meldungDauer ...) bleiben stehen, werden aber
@@ -705,6 +709,12 @@ def _ladeDll() -> ctypes.CDLL | None:
 		dll.lm_selbsttest.argtypes = [ctypes.c_wchar_p]
 		dll.lm_selbsttest.restype = ctypes.c_int
 		# Neuere Funktionen: ältere DLLs ohne sie bleiben benutzbar.
+		try:
+			dll.lm_wavNachMp3.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_int]
+			dll.lm_wavNachMp3.restype = ctypes.c_int
+			dll.mp3Verfuegbar = True
+		except AttributeError:
+			dll.mp3Verfuegbar = False
 		try:
 			dll.lm_setzeLesezeile.argtypes = [ctypes.c_wchar_p, ctypes.c_int, ctypes.c_int]
 			dll.lm_setzeLesezeile.restype = None
@@ -1340,6 +1350,13 @@ class NVZoomEinstellungen(_NVZoomSeite):
 		self.spracheKasten.SetValue(bool(einst["sprachbefehle"]))
 		if sicher.istSicher():  # Anmeldebildschirm: dort nie ein Mikrofon
 			self.spracheKasten.Disable()
+		# KI-Hilfe (0.9.4): ab Werk aus; beim Einschalten öffnet sich der Assistent (kiassistent.py)
+		helfer, box = self._gruppe(seite, _("KI-Hilfe"))
+		self.kiKasten = helfer.addItem(wx.CheckBox(box, label=_("Bilder und Fenster von einer &KI beschreiben lassen (wird mit einem Assistenten eingerichtet)")))
+		self._kiVorher = programme.leseBasis(config.conf, "kiHilfe", False)
+		self.kiKasten.SetValue(self._kiVorher)
+		if not sicher.darfSchreiben() or _plugin is None:
+			self.kiKasten.Disable()
 
 		for steuerelement in (self.filterAuswahl, self.ansichtAuswahl, self.teilungAuswahl):
 			if steuerelement is not None:
@@ -1352,7 +1369,7 @@ class NVZoomEinstellungen(_NVZoomSeite):
 			"rahmenAuswahl": "fokusRahmen", "markierungFarbeAuswahl": "markierungFarbe", "markierungStaerkeAuswahl": "markierungStaerke",
 			"ansichtAuswahl": "ansicht", "ansichtAnteil": "ansichtAnteil", "teilungAuswahl": "teilung", "teilungAnteil": "teilungAnteil",
 			"lokatorAuswahl": "lokator", "beimStartAuswahl": "beimStart", "bedienBeimStartKasten": "bedienBeimStart", "assistentKnopf": "assistent",
-			"exportKnopf": "export", "importKnopf": "import", "rahmenDickeAuswahl": "rahmenDicke", "vergroessernAufAuswahl": "nurBildschirm", "updateKasten": "update", "spracheKasten": "sprachbefehle",
+			"exportKnopf": "export", "importKnopf": "import", "rahmenDickeAuswahl": "rahmenDicke", "vergroessernAufAuswahl": "nurBildschirm", "updateKasten": "update", "spracheKasten": "sprachbefehle", "kiKasten": "kiHilfe",
 		})
 
 	def _beiAssistent(self, evt) -> None:
@@ -1414,6 +1431,9 @@ class NVZoomEinstellungen(_NVZoomSeite):
 		einst["bedienBeimStart"] = self.bedienBeimStartKasten.GetValue()
 		if self.spracheKasten.IsEnabled():
 			einst["sprachbefehle"] = self.spracheKasten.GetValue()
+		if self.kiKasten.IsEnabled() and self.kiKasten.GetValue() != self._kiVorher and _plugin is not None:
+			self._kiVorher = self.kiKasten.GetValue()  # "Übernehmen" und danach OK: nur einmal
+			_plugin._kiUmschalten(self._kiVorher)
 		wahl = self.vergroessernAufAuswahl.GetSelection()
 		if wahl != self._vergroessernAufStart:  # nur bei einer Änderung schreiben: ein gerade abgesteckter Bildschirm bleibt sonst vorgemerkt
 			programme.schreibeBasis(config.conf, "nurBildschirm", bildschirme.kennungAusWahl(self._bildschirmListe, wahl))  # gilt für ganz NVZoom, auch bei einem Programmprofil
@@ -1643,7 +1663,7 @@ class _EigeneVerfolgung:
 		return None
 
 
-class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge.LesewerkzeugeMixin, einfrieren.EinfrierenMixin, kontext.KontextMixin, globalPluginHandler.GlobalPlugin):
+class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge.LesewerkzeugeMixin, einfrieren.EinfrierenMixin, kontext.KontextMixin, globalPluginHandler.GlobalPlugin):
 	scriptCategory = _CATEGORY
 	_vorwaermenGeplant = False  # Grafiktreiber einmal je NVDA-Sitzung 60 s nach dem Plugin-Start vorwärmen (vorwaermen.py)
 
@@ -1754,6 +1774,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		self._kontextInit()  # Kontextansicht (kontext.py)
 		self._autostartPlanen()  # Lupe mit NVDA starten (Einstellung "Lupe beim Start")
 		self._programmeInit()  # Startassistent beim ersten Start (programme.py)
+		self._kiInit()  # Assistent der KI-Hilfe nach dem Neustart fortsetzen (kihilfe.py)
 		self._menueAnlegen()  # erst jetzt: alle Module haben ihre Aktionen
 
 	@property
@@ -5450,7 +5471,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		voll = self._schichtKurzHilfe
 		self._schichtKurzHilfe = False
 		if voll:
-			ui.message(_anzeige(logik.schichtHilfeText()))
+			ui.message(_anzeige(logik.schichtHilfeText(() if self._kiAn() else ("kiBeschreiben", "kiFrage"))))
 			return
 		self._schichtKurzHilfe = True
 		self._schichtAktiv = True
@@ -6015,6 +6036,10 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 		davor, brach terminate ab, die Maschine lief weiter (NVDA fängt die Ausnahme still ab und beendet sich trotzdem). Jetzt hat jeder Schritt
 		seinen eigenen Schutz und die Maschine wird IMMER angehalten (Ansicht, Teilung und Vergrößerung zurück, Fenster weg). Letztes Netz:
 		_notStopp beim Ende des Prozesses (atexit)."""
+		self._kameraSchliessen()
+		if self._kameraTeilenVorher is not None:  # NVDA sichert seine Einstellungen gleich danach
+			self._einstellungen["teilungAutomatisch"] = self._kameraTeilenVorher
+			self._kameraTeilenVorher = None
 		if self._sprachHoerer is not None:
 			self._sprachHoerer.stopp()  # Mikrofon zu
 			self._sprachHoerer = None
@@ -6046,6 +6071,7 @@ class GlobalPlugin(komfort.KomfortMixin, programme.ProgrammeMixin, lesewerkzeuge
 				("Hinweis", self._hinweisFenster.abbauen),
 				("Komfort", self._komfortAufraeumen),
 				("Programme", self._programmeAufraeumen),
+				("KI-Hilfe", self._kiAufraeumen),
 				("Mitlesen", self._mitleser.aufraeumen),  # Marke weg, Anmeldungen weg
 				("Lesewerkzeuge", self._leseAufraeumen),  # Fenster zu, Überwachung aus
 				("Kontextansicht", self._kontextAufraeumen),  # Kasten aus

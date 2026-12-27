@@ -16,6 +16,10 @@ mkdir -p "$B"
   "$HIER/engine/lupenprobe.cpp" -o "$B/lupenprobe.exe" \
   "$B/liblupenmaschine.dll.a" -luser32 -lgdi32
 
+"$CXX" -std=c++20 -O2 -Wall -Wno-missing-field-initializers -static -municode -mwindows \
+  "$HIER/engine/kamera.cpp" -o "$B/nvzoom-kamera.exe" \
+  -ld3d11 -ldxgi -ld3dcompiler -lmfplat -lmf -lmfreadwrite -lmfuuid -lole32 -loleaut32 -luser32 -lgdi32 -lshell32 -lwindowscodecs -luuid
+
 echo "--- Dateien"
 ls -l "$B/lupenmaschine.dll" "$B/lupenprobe.exe"
 for f in lupenmaschine.dll lupenprobe.exe; do

@@ -32,7 +32,19 @@ def freierPfad(ordner: str, name: str) -> str:
 
 
 def bilderOrdner() -> str:
-	"""Der Ordner "Bilder" des Benutzers (auch wenn er z. B. nach OneDrive umgeleitet ist), darin "NVZoom". Rückfall: %USERPROFILE%\\Pictures."""
+	"""Der Ordner "Bilder" des Benutzers, darin "NVZoom"."""
+	# FOLDERID_Pictures {33E28130-4E1E-4676-835A-98395C3BC3BB}
+	return _bekannterOrdner((0x33E28130, 0x4E1E, 0x4676, (0x83, 0x5A, 0x98, 0x39, 0x5C, 0x3B, 0xC3, 0xBB)), "Pictures")
+
+
+def musikOrdner() -> str:
+	"""Der Ordner "Musik" des Benutzers, darin "NVZoom" (Tondateien)."""
+	# FOLDERID_Music {4BD8D571-6D19-48D3-BE97-422220080E43}
+	return _bekannterOrdner((0x4BD8D571, 0x6D19, 0x48D3, (0xBE, 0x97, 0x42, 0x22, 0x20, 0x08, 0x0E, 0x43)), "Music")
+
+
+def _bekannterOrdner(guid, rueckfall: str) -> str:
+	"""Auch richtig, wenn der Ordner z. B. nach OneDrive umgeleitet ist. Rückfall: %USERPROFILE%\\<rueckfall>."""
 	basis = None
 	try:
 		import ctypes
@@ -41,8 +53,7 @@ def bilderOrdner() -> str:
 		class _GUID(ctypes.Structure):
 			_fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD), ("Data4", ctypes.c_ubyte * 8)]
 
-		# FOLDERID_Pictures {33E28130-4E1E-4676-835A-98395C3BC3BB}
-		kennung = _GUID(0x33E28130, 0x4E1E, 0x4676, (ctypes.c_ubyte * 8)(0x83, 0x5A, 0x98, 0x39, 0x5C, 0x3B, 0xC3, 0xBB))
+		kennung = _GUID(guid[0], guid[1], guid[2], (ctypes.c_ubyte * 8)(*guid[3]))
 		shell32, ole32 = ctypes.WinDLL("shell32"), ctypes.WinDLL("ole32")  # eigene Instanzen: NVDAs windll-Funktionen bleiben unberührt
 		shell32.SHGetKnownFolderPath.argtypes = (ctypes.POINTER(_GUID), wintypes.DWORD, wintypes.HANDLE, ctypes.POINTER(ctypes.c_wchar_p))
 		shell32.SHGetKnownFolderPath.restype = ctypes.c_long
@@ -54,7 +65,7 @@ def bilderOrdner() -> str:
 	except Exception:
 		basis = None
 	if not basis:
-		basis = os.path.join(os.environ.get("USERPROFILE") or os.path.expanduser("~"), "Pictures")
+		basis = os.path.join(os.environ.get("USERPROFILE") or os.path.expanduser("~"), rueckfall)
 	return os.path.join(basis, ORDNER_NAME)
 
 

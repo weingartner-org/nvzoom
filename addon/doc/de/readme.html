@@ -254,6 +254,10 @@ strong { font-weight: 700; }
 <tr><td>Y</td><td>Zone vorlesen (die zuletzt gewählte).</td></tr>
 <tr><td>Umschalt+Y</td><td>Nächste Zone wählen und vorlesen.</td></tr>
 <tr><td>J</td><td>Zwischenablage vorlesen.</td></tr>
+<tr><td>Umschalt+J</td><td>Text als Tondatei (MP3) speichern: der markierte Text, sonst die ganze Seite.</td></tr>
+<tr><td>X</td><td>Fenster im Vordergrund von einer KI beschreiben lassen (ab Werk aus, siehe Kapitel 9, KI-Hilfe).</td></tr>
+<tr><td>Umschalt+X</td><td>Rückfrage an die KI zum letzten Bild.</td></tr>
+<tr><td>Strg+K</td><td>Kamera groß zeigen oder schließen (siehe Kapitel 5, Kamera).</td></tr>
 </tbody>
 </table>
 <h3 id="bedienen-status-und-fehlersuche">Bedienen, Status und Fehlersuche</h3>
@@ -371,6 +375,20 @@ strong { font-weight: 700; }
 <li>Auf dem anderen Bildschirm gibt es auch keine Teilung: Programme dort fasst NVZoom nicht an.</li>
 <li>Die Wahl bleibt gespeichert, mit Gerätename und Lage des Bildschirms. Ist er nicht mehr angeschlossen, vergrößert NVZoom wieder alle Bildschirme; ist er wieder da, gilt die Wahl wieder. Sie gilt für ganz NVZoom (nicht je Programm) und steht nicht in der Exportdatei.</li>
 </ul>
+<h3 id="kamera">Kamera</h3>
+<p><strong>Strg+K</strong> in der Schicht zeigt eine Dokumentenkamera oder Webcam groß in einem eigenen Fenster. Läuft die Lupe, teilt NVZoom den Bildschirm: Die Kamera steht unvergrößert auf der einen Seite, Windows vergrößert auf der anderen. Ohne Lupe füllt die Kamera den Bildschirm. Dieselbe Funktion hat die Kachel <strong>Kamera</strong> im Reiter Werkzeuge. Noch einmal Strg+K oder Escape schließt sie.</p>
+<p>Im Kamerafenster gelten diese Tasten ohne NVDA+Z. NVDA sagt jede Änderung an:</p>
+<ul>
+<li><strong>Plus und Minus</strong> oder das Mausrad: größer und kleiner, bis 24-fach.</li>
+<li><strong>Pfeiltasten</strong> oder Ziehen mit der Maus: verschieben. <strong>Pos1:</strong> wieder das ganze Bild.</li>
+<li><strong>C:</strong> Farben weiterschalten (wie in Wirklichkeit, umgekehrt, Schwarz auf Weiß, Weiß auf Schwarz, Gelb auf Schwarz, Graustufen). Umschalt+C schaltet zurück. Die drei Zwei-Farben-Arten gleichen Schatten auf dem Blatt aus.</li>
+<li><strong>Leertaste:</strong> Standbild. So können Sie ein Tafelbild in Ruhe lesen. Noch einmal: Das Bild läuft weiter.</li>
+<li><strong>R:</strong> um 90 Grad drehen. <strong>N:</strong> nächste Kamera.</li>
+<li><strong>B:</strong> das sichtbare Bild speichern (Ordner Bilder, NVZoom).</li>
+<li><strong>F</strong> oder Doppelklick: ganzer Bildschirm. <strong>H:</strong> alle Tasten ansagen.</li>
+</ul>
+<p>Die Kamera ist nur an, solange das Fenster offen ist. Es wird nichts aufgenommen und nichts verschickt. Gespeichert wird nur, wenn Sie B drücken. Zeigt das Fenster kein Bild, benutzt oft ein anderes Programm die Kamera, oder Windows erlaubt sie nicht (Windows-Einstellungen, Datenschutz, Kamera, "Desktop-Apps").</p>
+<p>Mit zwei Bildschirmen legt <strong>Umschalt+N</strong> das Kamerafenster auf den anderen Bildschirm.</p>
 <h2 id="6-farben-und-schrift">6. Farben und Schrift</h2>
 <h3 id="farbfilter">Farbfilter</h3>
 <p>Taste <strong>C</strong> in der Schicht wechselt den Farbfilter. Es gibt fünf:</p>
@@ -606,7 +624,39 @@ strong { font-weight: 700; }
 </ul>
 <h3 id="zwischenablage-vorlesen">Zwischenablage vorlesen</h3>
 <p><strong>J</strong> in der Schicht liest den Text, der in der Zwischenablage liegt (Hintergrundleser). Mit der Einstellung "Text in der Textansicht zeigen" (Standard an) erscheint er dabei in der Textansicht, sonst wird nur gesprochen.</p>
-<p>NVDA selbst kann Sprache <strong>nicht</strong> in eine Audiodatei schreiben. Die frühere Möglichkeit, den Text zusätzlich als Audiodatei zu speichern, ist als Feld entfallen (Nischenfunktion); sie ist standardmäßig aus.</p>
+<h3 id="text-als-tondatei-speichern">Text als Tondatei speichern</h3>
+<p><strong>Umschalt+J</strong> in der Schicht speichert Text als MP3-Datei, zum Beispiel zum Anhören am Handy. Ist Text markiert, wird nur dieser gespeichert, sonst die ganze Seite oder das ganze Dokument. Dieselbe Funktion hat die Kachel <strong>Als Tondatei</strong> im Reiter Lesen des Bedienfensters.</p>
+<ul>
+<li>Die Datei liegt im Ordner <strong>Musik</strong>, Unterordner <strong>NVZoom</strong>. Sie heißt wie das Fenster. NVDA sagt, wenn sie fertig ist.</li>
+<li>Noch einmal Umschalt+J bricht ab.</li>
+<li>Gesprochen wird mit den Stimmen von Windows, ohne Internet. Benutzen Sie in NVDA eine Windows-Stimme, ist es genau diese, in normalem Tempo. Sonst nimmt NVZoom eine Windows-Stimme in Ihrer Sprache.</li>
+<li>Sehr lange Texte (über 400 000 Zeichen) werden gekürzt; NVDA sagt das an.</li>
+<li>Fehlt Windows der MP3-Baustein (Windows "N"), entsteht eine größere WAV-Datei.</li>
+</ul>
+<h3 id="ki-hilfe">KI-Hilfe</h3>
+<p>Die KI-Hilfe beschreibt Bilder, Grafiken, Diagramme und den Aufbau eines Fensters. Sie ist <strong>ab Werk aus</strong>. NVZoom bringt dafür nichts Eigenes mit, sondern benutzt ein weiteres kostenloses Add-on: <strong>AI Content Describer</strong> von Carter Temm.</p>
+<p><strong>Einschalten:</strong> NVDA-Menü, Optionen, Einstellungen, Kategorie NVZoom, ganz unten "Bilder und Fenster von einer KI beschreiben lassen". Nach OK öffnet sich ein Assistent:</p>
+<ol>
+<li>Er erklärt, was geladen wird und was Sie brauchen.</li>
+<li>Mit dem Knopf <strong>Herunterladen</strong> lädt er das Add-on aus dem Add-on Store von NVDA. Danach startet NVDA neu.</li>
+<li>Das neue Add-on fragt auf Englisch, ob es fehlende Zusatzdateien laden darf. Antworten Sie mit Ja und bestätigen Sie die Meldung am Ende mit OK. Die Dateien brauchen rund 200 MB Platz. NVDA startet noch einmal neu.</li>
+<li>Der Assistent macht von selbst weiter. Wählen Sie Ihren KI-Dienst und fügen Sie Ihren Schlüssel ein.</li>
+</ol>
+<p><strong>Benutzen:</strong></p>
+<ul>
+<li><strong>X</strong> in der Schicht macht ein Bild vom Fenster im Vordergrund und lässt es beschreiben. Die Antwort zeigt das Add-on in einem eigenen Fenster, NVDA liest sie vor.</li>
+<li><strong>Umschalt+X</strong> öffnet das Fenster für Rückfragen zum letzten Bild.</li>
+</ul>
+<p><strong>Das sollten Sie wissen:</strong></p>
+<ul>
+<li>Sie brauchen ein eigenes Konto und einen Schlüssel bei einem KI-Dienst. Das kann Geld kosten. Viele Dienste haben ein Mindestalter.</li>
+<li>Das Bild geht über das Internet zu diesem Dienst, aber nur, wenn Sie die Taste drücken. Es zeigt nur das Fenster im Vordergrund. Benutzen Sie die KI-Hilfe nicht bei vertraulichen Inhalten.</li>
+<li>OpenRouter benutzt zuerst kostenlose Modelle. Deren Anbieter dürfen Ihre Bilder vielleicht zum Lernen verwenden.</li>
+<li>Eine KI kann sich irren. Prüfen Sie Zahlen und Namen nach.</li>
+<li>Mit dem Häkchen "Antworten in meiner Sprache und nach den Beschreibungsregeln von NVZoom" trägt der Assistent eine fertige Anweisung ein: zuerst ein Satz, was es ist, dann das Wichtigste, bei Diagrammen Achsen und Werte, und keine Lösungen von Schulaufgaben.</li>
+<li>Das Add-on speichert den Schlüssel unverschlüsselt in seinen Einstellungen auf diesem Computer. Seine Meldungen und Fenster sind nicht auf Deutsch.</li>
+<li>Weitere Dienste und Modelle stellen Sie in den NVDA-Einstellungen ein, Kategorie AI Content Describer.</li>
+</ul>
 <h3 id="einstellungen-fuer-die-lesewerkzeuge">Einstellungen für die Lesewerkzeuge</h3>
 <p>Einstellungsseite NVZoom: Lesen, Gruppe "Textansicht und Zwischenablage":</p>
 <table>
@@ -682,7 +732,7 @@ strong { font-weight: 700; }
 </table>
 <p>Die Farbfilter stehen im Reiter <strong>Farben</strong>, nicht mehr doppelt hier. Nur noch mit Taste (keine Kachel mehr): Lupenbild speichern (B), Status (S) und Messwerte (Umschalt+S).</p>
 <h3 id="reiter-lesen">Reiter Lesen</h3>
-<p>Dieser Reiter vereint alles zum Lesen. Früher gab es dazu noch einen eigenen Reiter "Vorlesen". Er war nur eine zweite Fernbedienung für NVDAs Sprache und fiel weg. Stimme, Tempo, Lautstärke, Tastaturecho und Satzzeichen stellen Sie in NVDA ein. Die Kachel "Stimme und Tempo" öffnet dafür NVDAs Seite <strong>Sprache</strong>.</p>
+<p>Dieser Reiter vereint alles zum Lesen. Früher gab es dazu noch einen eigenen Reiter "Vorlesen". Er war nur eine zweite Fernbedienung für NVDAs Sprache und fiel weg. Stimme, Tempo, Lautstärke, Tastaturecho und Satzzeichen stellen Sie in NVDA ein. Die Kachel "Einstellungen" im Reiter Werkzeuge, Auswahl "Stimme und Tempo", öffnet dafür NVDAs Seite <strong>Sprache</strong>.</p>
 <table>
 <thead><tr><th scope="col">Kachel</th><th scope="col">Taste</th><th scope="col">Was sie tut</th></tr></thead>
 <tbody>
@@ -691,7 +741,7 @@ strong { font-weight: 700; }
 <tr><td>Sprich-Werkzeug</td><td>Q</td><td>Bereich wählen und vorlesen.</td></tr>
 <tr><td>Textansicht</td><td>Strg+T</td><td>Textansicht öffnen oder schließen.</td></tr>
 <tr><td>Zone oder Zwischenablage</td><td>Y, J</td><td>Auswahl: eine Zone vorlesen (Y und Umschalt+Y) oder die Zwischenablage (J).</td></tr>
-<tr><td>Stimme und Tempo</td><td>keine</td><td>Öffnet NVDAs Einstellungen auf der Seite Sprache (Stimme, Tempo, Lautstärke, Satzzeichen).</td></tr>
+<tr><td>Als Tondatei</td><td>Umschalt+J</td><td>Speichert den markierten Text, sonst die ganze Seite, als MP3.</td></tr>
 </tbody>
 </table>
 <h3 id="reiter-zeiger">Reiter Zeiger</h3>
@@ -731,11 +781,11 @@ strong { font-weight: 700; }
 <table>
 <thead><tr><th scope="col">Kachel</th><th scope="col">Taste</th><th scope="col">Was sie tut</th></tr></thead>
 <tbody>
+<tr><td>Kamera</td><td>Strg+K</td><td>Zeigt eine Dokumentenkamera oder Webcam groß oder schließt sie (Kapitel 5, Kamera).</td></tr>
 <tr><td>Einfrieren</td><td>Strg+N</td><td>Ansicht einfrieren.</td></tr>
 <tr><td>Kontextansicht</td><td>Umschalt+K</td><td>Kasten mit Zusatzinformation (zum Beispiel die Bearbeitungsleiste von Excel) an oder aus.</td></tr>
-<tr><td>Verwalten</td><td>keine</td><td>Öffnet die Verwaltung (zum Beispiel der Einfrieransichten, feste Kästen mit einem Bildschirmbereich).</td></tr>
 <tr><td>Tasten und Handbuch</td><td>H</td><td>Auswahl: alle Tasten der Schicht ansagen (H) oder dieses Handbuch im Browser öffnen.</td></tr>
-<tr><td>Einstellungen</td><td>keine</td><td>Öffnet die Einstellungsseite NVZoom.</td></tr>
+<tr><td>Einstellungen</td><td>keine</td><td>Auswahl: Einstellungsseite NVZoom, "Stimme und Tempo" (NVDAs Einstellungen auf der Seite Sprache) oder "Verwalten" (zum Beispiel der Einfrieransichten, feste Kästen mit einem Bildschirmbereich).</td></tr>
 <tr><td>Eigene Einstellungen</td><td>Umschalt+U</td><td>Merkt die jetzigen Einstellungen für das Programm, in dem Sie zuletzt waren, oder schaltet sie wieder aus (siehe Kapitel 12). Die Kachel zeigt, für welches Programm sie gilt.</td></tr>
 </tbody>
 </table>
@@ -893,7 +943,7 @@ strong { font-weight: 700; }
 <li><strong>Konfigurationen</strong> (Einstellungsgruppen) heißen bei NVDA <strong>Profile</strong>. Ein Profil für ein Programm legen Sie mit Umschalt+U an (Kapitel 12). Alles Weitere zu Profilen finden Sie in NVDAs Handbuch.</li>
 <li><strong>Einstellungen</strong> liegen in NVDAs Einstellungsdialog, nicht in einem eigenen Fenster. Das Bedienfenster ist die Werkzeugleiste.</li>
 <li><strong>Startassistent:</strong> Es gibt ihn, als "NVZoom: Einrichten". Sie öffnen ihn mit dem Knopf <strong>Startassistent …</strong> auf der Einstellungsseite NVZoom.</li>
-<li><strong>Vorlesen</strong> macht NVDA, nicht die Lupe. Stimme, Tempo, Tastaturecho und Satzzeichen stellen Sie in NVDA ein. Die Kachel "Stimme und Tempo" im Reiter Lesen des Bedienfensters öffnet NVDAs Seite Sprache.</li>
+<li><strong>Vorlesen</strong> macht NVDA, nicht die Lupe. Stimme, Tempo, Tastaturecho und Satzzeichen stellen Sie in NVDA ein. Die Kachel "Einstellungen" im Reiter Werkzeuge des Bedienfensters, Auswahl "Stimme und Tempo", öffnet NVDAs Seite Sprache.</li>
 </ul>
 <h3 id="was-nvda-selbst-uebernimmt">Was NVDA selbst übernimmt</h3>
 <ul>
@@ -906,7 +956,6 @@ strong { font-weight: 700; }
 </ul>
 <h3 id="was-es-bei-zoomtext-gibt-und-bei-nvzoom-noch-nicht">Was es bei ZoomText gibt und bei NVZoom noch nicht</h3>
 <ul>
-<li><strong>Eigenes Kameraprogramm.</strong> NVZoom steuert keine Kamera. Sie nutzen das Programm Ihrer Kamera oder die Windows-App Kamera. Mit einem Bildschirm steht es unvergrößert neben der Lupe (Bildschirm teilen, Kapitel 5). Mit zwei Bildschirmen legt Umschalt+N es auf den anderen (Kapitel 5, Mehrere Bildschirme).</li>
 <li><strong>Freies Sprechen.</strong> NVZoom versteht nur seine festen Sprachbefehle (Kapitel 11). Für freies Sprechen hat Windows 11 eine eigene Sprachsteuerung.</li>
 <li><strong>Skripte und Steuerung von außen:</strong> gibt es nicht.</li>
 </ul>
@@ -1000,6 +1049,10 @@ strong { font-weight: 700; }
 <tr><td>Y</td><td>Zone vorlesen</td></tr>
 <tr><td>Umschalt+Y</td><td>Nächste Zone</td></tr>
 <tr><td>J</td><td>Zwischenablage vorlesen</td></tr>
+<tr><td>Umschalt+J</td><td>Text als Tondatei speichern</td></tr>
+<tr><td>X</td><td>Fenster von einer KI beschreiben lassen</td></tr>
+<tr><td>Umschalt+X</td><td>Rückfrage an die KI</td></tr>
+<tr><td>Strg+K</td><td>Kamera</td></tr>
 <tr><td>U</td><td>Bedienfenster</td></tr>
 <tr><td>Umschalt+U</td><td>Eigene Einstellungen für das Programm an oder aus</td></tr>
 <tr><td>S</td><td>Status ansagen</td></tr>

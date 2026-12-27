@@ -957,6 +957,7 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 	mitModus = ["schreibmarke"]
 	fhMerke = [0]  # 0 = Ringe zeigen, 1 = Maus holen
 	hilfeMerke = [0]  # 0 = Alle Tasten, 1 = Handbuch
+	einstellungMerke = [0]  # 0 = NVZoom, 1 = Stimme und Tempo (NVDA), 2 = Verwalten
 	zoneZwischenablage = [False]
 
 	def zusatzTun(i):
@@ -1014,6 +1015,10 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 		auf = getattr(p, "_verwaltenOeffnen", None)  # der neue Dialog "Verwalten", sonst der alte Einfrieransichten-Dialog
 		(auf or p._einfrierVerwalten)()
 
+	def einstellungTun(i):
+		einstellungMerke[0] = i
+		(einstellungenOeffnen, vorlesen.spracheEinstellungenOeffnen, verwalten)[i]()
+
 	return {
 		"lupe": [
 			Def("ansicht", "ansicht", N_("Ansicht"), "Z", "wahl",
@@ -1043,8 +1048,8 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 				weiter=p._textansichtKachel, zusatz=lambda: _("Text in großer Schrift, Prompter oder Ticker")),
 			Def("zone", "uebersicht", N_("Zone oder Zwischenablage"), "Y, J", "wahl",
 				werte=zonenWerte, index=zonenIndex, setze=zonenSetze, zusatz=lambda: _("Zonen verwalten im NVDA-Menü Werkzeuge")),
-			Def("stimme", "stimme", N_("Stimme und Tempo"), "", "aktion", fest=N_("Einstellungen"), weiter=vorlesen.spracheEinstellungenOeffnen,
-				zusatz=lambda: _("öffnet NVDAs Einstellungen zur Sprache")),
+			Def("tondatei", "ton", N_("Als Tondatei"), "⇧J", "schalter", an=lambda: p._tonAuftrag is not None, texte=(N_("Speichert …"), N_("Start")), weiter=p._tondateiKachel,
+				zusatz=lambda: _("speichert den markierten Text, sonst die ganze Seite, als MP3 im Ordner Musik")),
 		],
 		"zeiger": [
 			Def("zeiger", "maus", N_("Mauszeiger"), "P", "wahl",
@@ -1089,14 +1094,18 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 				zusatz=lambda: _("Dicke der Rahmen um Fokus, Wort und Einfrieransicht in Pixeln; ein Klick macht den Rahmen eine Stufe dicker")),
 		],
 		"werkzeuge": [
+			Def("kamera", "kamera", N_("Kamera"), N_("Strg+K"), "schalter", an=lambda: p._kameraProzess is not None, weiter=lambda: p.script_kamera(None),
+				zusatz=lambda: _("zeigt eine Dokumentenkamera oder Webcam groß, mit eigenen Farben und Standbild")),
 			Def("einfrieren", "einfrieren", N_("Einfrieren"), N_("Strg+N"), "schalter", an=lambda: p._eingefroren, weiter=lambda: p.script_einfrierenUmschalten(None)),
 			Def("kontext", "fokus", N_("Kontextansicht"), "⇧K", "schalter", an=lambda: bool(e()["kontextAn"]), weiter=lambda: p.script_kontextUmschalten(None),
 				zusatz=lambda: _("zeigt Zusatzinformation (z. B. Excel-Bearbeitungsleiste, Suchfeld) in einem Kasten")),
-			Def("verwalten", "uebersicht", N_("Verwalten"), "", "aktion", fest=N_("Öffnen"), weiter=verwalten,
-				zusatz=lambda: _("öffnet die Verwaltung, zum Beispiel der Einfrieransichten")),  # Bild speichern (B), Status (S) und Messwerte (⇧S) nur noch per Taste
+			# Bild speichern (B), Status (S) und Messwerte (⇧S) nur noch per Taste
 			Def("hilfe", "tasten", N_("Tasten und Handbuch"), "H", "wahl",
 				werte=lambda: [N_("Alle Tasten"), N_("Handbuch")], index=lambda: hilfeMerke[0], setze=hilfeTun, weiter=lambda: hilfeTun(hilfeMerke[0])),
-			Def("einstellungen", "einstellungen", N_("Einstellungen"), "", "aktion", fest=N_("Öffnen"), weiter=einstellungenOeffnen),
+			# 0.9.4: je Reiter passen sechs Kacheln - "Stimme und Tempo" und "Verwalten" sind seit Kamera und Tondatei hier mit dabei
+			Def("einstellungen", "einstellungen", N_("Einstellungen"), "", "wahl", werte=lambda: ["NVZoom", N_("Stimme und Tempo"), N_("Verwalten")],
+				index=lambda: einstellungMerke[0], setze=einstellungTun, weiter=lambda: einstellungTun(einstellungMerke[0]),
+				zusatz=lambda: _("öffnet die Einstellungen von NVZoom, NVDAs Sprache oder die Verwaltung, zum Beispiel der Einfrieransichten")),
 			# 0.2.11: war ein Knopf im Teilen-Reiter, gehört aber nicht zum Teilen; gilt für das Programm, in dem man zuletzt war (Taste ⇧U)
 			Def("eigene", "einstellungen", N_("Eigene Einstellungen"), "⇧U", "schalter", an=p._eigeneFuerLetztesAn, texte=(N_("An"), N_("Aus")),
 				weiter=lambda: p._eigeneFuerLetztesUmschalten(fenster), kurz=p._eigeneFuerLetztesText, kurzSprechen=True,

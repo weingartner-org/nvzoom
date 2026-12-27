@@ -575,3 +575,6 @@ LM_API int lm_holeAnfasser(LmAnfasser* aus);
 LM_API void lm_setzeZoom1Ruhe(int an);
 LM_API int lm_holeZoom1Ruhe(int* wechsel);      // 1 = ruht gerade; wechsel (optional) = wie oft sie in Ruhe ging oder sie verließ
 LM_API int lm_holeAuflage(int* rechteck4);      // 1 = Auflage sichtbar (Rechteck in Desktop-Pixeln)
+
+// Tondatei (27.12.2026): WAV -> MP3 mit dem Encoder von Windows; Ergebnis HRESULT (0 = gut). Blockiert, gehört in einen eigenen Faden.
+LM_API int lm_wavNachMp3(const wchar_t* wav, const wchar_t* mp3, int kbit);

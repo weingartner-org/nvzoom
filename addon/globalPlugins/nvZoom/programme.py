@@ -46,9 +46,9 @@ EXPORT_GROESSE_MAX = 1024 * 1024  # so große Dateien liest der Import höchsten
 TEXT_MAX = 200
 LISTE_MAX = 64
 # Diese Schlüssel gelten für das ganze Add-on und gehören nicht in ein Programmprofil (sonst würde ein Profil sie überschreiben)
-NUR_GLOBAL = frozenset(("ausnahmen", "beimStart", "assistentGezeigt", "installFrageAus", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))
+NUR_GLOBAL = frozenset(("kiHilfe", "kiEinrichtenOffen", "ausnahmen", "beimStart", "assistentGezeigt", "installFrageAus", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))
 # Diese Schlüssel kommen weder in die Exportdatei noch aus ihr
-NICHT_IN_DATEI = frozenset(("assistentGezeigt", "installFrageAus", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))  # (nurBildschirm: gehört zu den Bildschirmen dieses Rechners)
+NICHT_IN_DATEI = frozenset(("kiHilfe", "kiEinrichtenOffen", "assistentGezeigt", "installFrageAus", "knopfLage", "mausMitfuehrenStandard", "markierungUebernommen", "nurBildschirm"))  # (nurBildschirm: gehört zu den Bildschirmen dieses Rechners)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------

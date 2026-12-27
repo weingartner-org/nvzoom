@@ -1374,6 +1374,7 @@ SCHICHT_TASTEN: tuple[Schichttaste, ...] = (
 	Schichttaste("kb:y", "zoneVorlesen", "Y", N_("Zone vorlesen (die zuletzt gewählte)"), False),
 	Schichttaste("kb:shift+y", "zoneWeiter", N_("Umschalt+Y"), N_("nächste Zone wählen und vorlesen"), False),
 	Schichttaste("kb:j", "zwischenablageLesen", "J", N_("Zwischenablage vorlesen (Hintergrundleser)"), False),
+	Schichttaste("kb:shift+j", "tondatei", N_("Umschalt+J"), N_("Text als Tondatei speichern: der markierte Text, sonst die ganze Seite (noch einmal: abbrechen)"), False),
 	# Welle 2A: Einfrieransichten (einfrieren.py)
 	Schichttaste("kb:control+f", "einfrierAnsichtNeu", N_("Strg+F"), N_("neue Einfrieransicht anlegen (Bereich wählen, der in einem Kasten in der Lupe ständig vergrößert sichtbar bleibt)"), False),
 	Schichttaste("kb:shift+f", "einfrierAnsichtenAus", N_("Umschalt+F"), N_("alle Einfrieransichten ausschalten (zweimal hintereinander löscht die Liste)"), False),
@@ -1383,6 +1384,11 @@ SCHICHT_TASTEN: tuple[Schichttaste, ...] = (
 	Schichttaste("kb:n", "nurBildschirmUmschalten", "N", N_("nur den Bildschirm vergrößern, auf dem die Maus steht (noch einmal: wieder alle Bildschirme)"), False),
 	Schichttaste("kb:shift+n", "programmHinueber", N_("Umschalt+N"), N_("Programm im Vordergrund auf den anderen Bildschirm legen, dort unvergrößert (noch einmal: zurückholen)"), False),
 	Schichttaste("kb:w", "sprachbefehl", "W", N_("einen Sprachbefehl sagen, zum Beispiel: größer (muss in den Einstellungen erlaubt sein)"), False),
+	# Eigenes Kamerafenster (kamera.py, 27.12.)
+	Schichttaste("kb:control+k", "kamera", N_("Strg+K"), N_("Kamera groß zeigen oder schließen (Dokumentenkamera, Webcam); im Kamerafenster nennt H die Tasten"), False),
+	# KI-Hilfe über das Add-on AI Content Describer (kihilfe.py, 27.12.)
+	Schichttaste("kb:x", "kiBeschreiben", "X", N_("das Fenster von einer KI beschreiben lassen (braucht das Add-on AI Content Describer; das Bild geht ins Internet)"), False),
+	Schichttaste("kb:shift+x", "kiFrage", N_("Umschalt+X"), N_("Rückfrage an die KI zum letzten Bild"), False),
 )
 
 VERSCHIEBEN_ANTEIL = 0.25  # ein Schritt = ein Viertel der Ansicht
@@ -1438,11 +1444,11 @@ def schichtTaste(identifikatoren) -> Schichttaste | None:
 	return None
 
 
-def schichtHilfeText() -> str:
-	"""Der Hilfetext der Schicht: jede Aktion einmal, mit ihren Haupttasten, in Tabellenreihenfolge."""
+def schichtHilfeText(ohne=()) -> str:
+	"""Der Hilfetext der Schicht: jede Aktion einmal, mit ihren Haupttasten, in Tabellenreihenfolge. ohne = Aktionen, die gerade ausgeschaltet sind."""
 	gruppen: dict[str, list[Schichttaste]] = {}
 	for t in SCHICHT_TASTEN:
-		if t.inHilfe:
+		if t.inHilfe and t.aktion not in ohne:
 			gruppen.setdefault(t.aktion, []).append(t)
 	teile = []
 	for g in gruppen.values():
@@ -1945,6 +1951,7 @@ def _selbsttest() -> None:
 	assert schichtTaste("kb:p+shift").aktion == "zeigerFarbeWeiter" and schichtTaste("kb(desktop):c+shift") is None
 	assert normalisiereGeste("kb:c+nvda+shift") == "kb:nvda+shift+c" and schichtTaste("kb:p").aktion == "zeigerGroesse"
 	assert schichtTaste("kb:l").aktion == "zeigerFinden" and schichtTaste("kb:shift+p").aktion == "zeigerFarbeWeiter" and schichtTaste("kb:p").aktion == "zeigerGroesse"
+	assert "Umschalt+X" in schichtHilfeText() and "KI" not in schichtHilfeText(("kiBeschreiben", "kiFrage"))
 	assert "Kommt bald" not in schichtHilfeText() and "smarte Invertierung" in schichtHilfeText()
 	assert "O: Übersicht an oder aus" in schichtHilfeText() and "Strg+N: Ansicht einfrieren" in schichtHilfeText() and "Zeilenlupe" in schichtHilfeText()
 	assert all("nvda" not in k.split(":")[1].split("+") for k in kennungen)  # in der Schicht keine NVDA-Taste nötig
@@ -2015,6 +2022,9 @@ def _selbsttest() -> None:
 		einfrierPfad = os.path.join(os.path.dirname(pfad), "einfrieren.py")  # die Skripte der Welle 2A (Einfrieransichten) liegen im Mixin einfrieren.py
 		if os.path.exists(einfrierPfad):
 			with open(einfrierPfad, encoding="utf-8") as datei:
+				quelle += datei.read()
+		for mixin in ("kamera.py", "kihilfe.py"):  # Kamerafenster, KI-Hilfe
+			with open(os.path.join(os.path.dirname(pfad), mixin), encoding="utf-8") as datei:
 				quelle += datei.read()
 		kontextPfad = os.path.join(os.path.dirname(pfad), "kontext.py")  # das Skript der Kontextansicht liegt im Mixin kontext.py
 		if os.path.exists(kontextPfad):
@@ -2616,7 +2626,7 @@ def _selbsttestTextNeu() -> None:
 	assert ausserhalbGelesen((0, 0, 100, 100), (0, 0, 100, 100)) is False and ausserhalbGelesen((20, 0, 120, 100), (0, 0, 100, 100)) is False  # im Rand
 	assert ausserhalbGelesen((30, 0, 130, 100), (0, 0, 100, 100)) is True and ausserhalbGelesen((0, 0, 100, 100), None) is False
 	# Keine Schicht-Taste mehr für "Text neu schreiben" und "Glättung" (keine Kinderentscheidungen)
-	assert schichtTaste("kb:w").aktion == "sprachbefehl" and schichtTaste("kb:x") is None and "textNeuUmschalten" not in AKTIONEN and "naechsteGlaettung" not in AKTIONEN  # keine Kinderentscheidungen
+	assert schichtTaste("kb:w").aktion == "sprachbefehl" and schichtTaste("kb:x").aktion == "kiBeschreiben" and "textNeuUmschalten" not in AKTIONEN and "naechsteGlaettung" not in AKTIONEN  # keine Kinderentscheidungen
 	assert "Text neu schreiben" not in schichtHilfeText() and "Glättung" not in schichtHilfeText()
 
 
@@ -3239,7 +3249,7 @@ def zeigerLokatorWerteAuto(art, zeigerFarbeName, zeigerGroesse, bedingung) -> tu
 UEBERNAHME_FEST = {
 	"schriftEntfaerben": True, "qualitaetAutomatisch": True, "schreibmarkeWann": 0, "fokusRahmenWann": 0, "lokatorBlinken": False,
 	"mitlesenDeckkraft": 40, "kontextExcel": True, "kontextSuche": True, "kontextDialog": True, "kontextWord": True, "kontextNurFremd": True,
-	"kontextZoom": 0.0, "schichtHinweis": True, "zwischenablageAudiodatei": False,
+	"kontextZoom": 0.0, "schichtHinweis": True,
 }
 
 

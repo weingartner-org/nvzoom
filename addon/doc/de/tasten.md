@@ -222,6 +222,10 @@ Vier Werkzeuge zum Lesen, wie ZoomTexts Sprich-Werkzeug, Textansicht, Zonen und 
 | Y | **Zone vorlesen**: die zuletzt gewählte Zone. |
 | Umschalt+Y | **Nächste Zone** wählen (rundum) und vorlesen; NVDA nennt zuerst den Namen der Zone. |
 | J | **Zwischenablage vorlesen** (Hintergrundleser). |
+| Umschalt+J | **Text als Tondatei speichern** (MP3, Ordner Musik\NVZoom); noch einmal bricht ab. |
+| X | **Fenster von einer KI beschreiben lassen** (ab Werk aus, braucht das Add-on AI Content Describer). |
+| Umschalt+X | **Rückfrage** an die KI zum letzten Bild. |
+| Strg+K | **Kamera** groß zeigen oder schließen. |
 
 **Wie der Text gefunden wird (Sprich-Werkzeug und Zonen):** NVZoom fragt NVDA an einem Raster von Punkten im Bereich, was dort liegt. Textfelder und Dokumente liefern ihre Zeilen mit dem Platz jedes Worts, Schaltflächen, Beschriftungen und Links ihren Namen. Gelesen werden nur Wörter, die im Bereich liegen, von oben nach unten und links nach rechts. Findet sich so kein Text (Bilder, gezeichnete Schrift, Fenster ohne Zugriff), benutzt NVZoom die **Windows-Texterkennung (OCR)** auf dem Bereich - das dauert einen Augenblick und liest in der Sprache, die NVDA für die Texterkennung eingestellt hat. Jede Taste beendet das Vorlesen.
 
@@ -269,7 +273,6 @@ J liest den Text, der in der Zwischenablage liegt. Einstellung "Text in der Text
 | Textansicht: Farbpaar | dieselbe Liste wie bei der Lesezeile | Gelb auf Schwarz | `textansichtFarbpaar` |
 | Textansicht: beim Öffnen vorlesen | an/aus | an | `textansichtVorlesen` |
 | Zwischenablage: Text in der Textansicht zeigen | an/aus | an | `zwischenablageAnzeigen` |
-| Zwischenablage: zusätzlich als Audiodatei speichern | an/aus (nur mit Windows-SAPI) | aus | `zwischenablageAudiodatei` |
 
 **Grenzen, ehrlich gesagt:**
 - Die Texterkennung von Windows liest keine Handschrift und macht bei sehr kleiner oder verzierter Schrift Fehler. Bei OCR-Text gibt es nur das Rechteck des einzelnen Worts, keine Satzzeichen-Feinheiten.

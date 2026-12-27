@@ -119,6 +119,8 @@ SYMBOLE: dict[str, tuple[str, tuple[tuple[float, float, float], ...]]] = {
 	"messwerte": ("M4 18c0-4.4 3.6-8 8-8s8 3.6 8 8 M12 18l4-6", ()),
 	"qualitaet": ("M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.6 6.7 19.4l1.2-6L3.4 9.3l6-.7z", ()),
 	"rad": ("M8 3h8v18H8z M12 7v3", ()),
+	"kamera": ("M3 7h4l2-3h6l2 3h4v13H3z", ((12, 13, 4),)),
+	"ton": ("M9 18V5l11-2v13", ((6.5, 18, 2.5), (17.5, 16, 2.5))),
 	"tasten": ("M3 6h18v12H3z M7 10h1 M11 10h1 M15 10h1 M7 14h10", ()),
 	"holen": ("M12 3v18 M3 12h18 M9 6l3-3 3 3 M9 18l3 3 3-3", ()),
 	"einstellungen": ("M4 6h9 M17 6h3 M4 12h3 M11 12h9 M4 18h11 M19 18h1 M15 4v4 M9 10v4 M17 16v4", ()),
@@ -409,4 +411,12 @@ if __name__ == "__main__":
 	assert listeLage((100, 300, 300, 400), 250, 700, _fl) == (100, 404, 250, 396)  # nirgends ganz: niedriger, dort wo mehr Platz ist, scrollt
 	assert listeLage((100, 500, 300, 600), 250, 700, _fl) == (100, 0, 250, 496)
 	assert listeLage((0, 0, 5000, 100), 100, 50, _fl)[2] == 1000  # nie breiter als die Arbeitsfläche
+	# Kein Reiter hat mehr Kacheln als Platz (27.12.2026: Kamera und Tondatei verdrängten still zwei andere)
+	import ast as _ast, os as _os
+	with open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "bedienfenster.py"), encoding="utf-8") as _f:
+		_baum = _ast.parse(_f.read())
+	_platz = next(_ast.literal_eval(n.value) for n in _ast.walk(_baum) if isinstance(n, _ast.Assign) and getattr(n.targets[0], "id", "") == "_KACHELN")
+	_reiter = next(n for n in _ast.walk(_baum) if isinstance(n, _ast.Dict) and {"lupe", "werkzeuge"} <= {getattr(k, "value", None) for k in n.keys})
+	_zahl = {k.value: len(v.elts) for k, v in zip(_reiter.keys, _reiter.values)}
+	assert _zahl["lupe"] and max(_zahl.values()) <= _platz, _zahl
 	print("bedienmodell.py: alle Prüfungen bestanden")

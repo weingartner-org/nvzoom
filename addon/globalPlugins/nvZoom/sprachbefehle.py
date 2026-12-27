@@ -29,6 +29,7 @@ BEFEHLE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 	"verschiebenLinks": (("nach links",), ("move left",)),
 	"verschiebenRechts": (("nach rechts",), ("move right",)),
 	"mitlesenSchreibmarke": (("vorlesen",), ("read aloud",)),
+	"kamera": (("Kamera",), ("camera",)),
 	"bedienfenster": (("Bedienfenster",), ("control window",)),
 	"status": (("Status ansagen",), ("say status",)),
 	"sprachHilfe": (("Hilfe", "welche Befehle"), ("help", "which commands")),

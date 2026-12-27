@@ -19,6 +19,7 @@ find "$BAU" -name "__pycache__" -type d -prune -exec rm -rf {} +
 find "$BAU" -name ".DS_Store" -delete
 mkdir -p "$BAU/globalPlugins/nvZoom/lib"
 cp "$DLL" "$BAU/globalPlugins/nvZoom/lib/lupenmaschine.dll"
+cp build/nvzoom-kamera.exe "$BAU/globalPlugins/nvZoom/lib/"
 
 rm -f "build/$ZIEL"
 (cd "$BAU" && zip -r -X -q "../$ZIEL" .)

@@ -37,6 +37,9 @@ class LesewerkzeugeMixin:
 			log.error("NVZoom: Zonen-Überwachung nicht gestartet", exc_info=True)
 
 	def _leseAufraeumen(self) -> None:
+		if self._tonAuftrag is not None:
+			self._tonAuftrag.stopp()
+			self._tonAuftrag = None
 		for schritt in (sprichwerkzeug.abbrechen, self._textansicht.aufraeumen, self._zonen.aufraeumen):
 			try:
 				schritt()
@@ -71,6 +74,120 @@ class LesewerkzeugeMixin:
 	def script_zwischenablageLesen(self, gesture) -> None:
 		wx.CallAfter(self._sicher, hintergrundleser.zwischenablageLesen, self)
 
+	# --- Text als Tondatei (tondatei.py) ---
+
+	_tonAuftrag = None
+
+	def script_tondatei(self, gesture) -> None:
+		"""Schicht, Umschalt+J: markierten Text oder die ganze Seite als MP3 speichern. Noch einmal bricht ab."""
+		if self._tonAuftrag is not None:
+			self._tonAuftrag.stopp()
+			return
+		from . import sicher
+
+		if not sicher.darfSchreiben():
+			ui.message(_("Auf dem Anmeldebildschirm lässt sich nichts speichern"))
+			return
+		self._sicher(self._tondateiStarten)
+
+	def _tondateiStarten(self) -> None:
+		import api
+		import synthDriverHandler
+
+		from . import lupenbild, tondatei
+		from .sprache import gewaehlteSprache
+
+		text, markiert = self._holeSeitenText()
+		if not text.strip():
+			ui.message(_("Hier ist kein Text, den NVZoom speichern kann"))
+			return
+		gekuerzt = len(text) > tondatei.ZEICHEN_MAX
+		try:
+			titel = api.getForegroundObject().name or ""
+		except Exception:
+			titel = ""
+		stimme = None
+		synth = synthDriverHandler.getSynth()
+		if synth is not None and synth.name in ("oneCore", "sapi5"):  # deren Stimmen heißen in NVDA wie in Windows
+			stimme = synth.voice
+		dll = self._dll
+
+		def nachMp3(wav, mp3):
+			if dll is None or not getattr(dll, "mp3Verfuegbar", False):
+				return False
+			hr = dll.lm_wavNachMp3(wav, mp3, tondatei.KBIT)
+			if hr != 0:
+				log.warning("NVZoom: MP3 nicht möglich (0x%08X), die WAV-Datei bleibt", hr & 0xFFFFFFFF)
+			return hr == 0
+
+		self._tonAuftrag = tondatei.Auftrag(text[: tondatei.ZEICHEN_MAX], lupenbild.musikOrdner(), titel, nachMp3, lambda pfad, grund: wx.CallAfter(self._tondateiFertig, pfad, grund, gekuerzt), stimme, gewaehlteSprache())
+		self._tonAuftrag.start()
+		ui.message(_("Markierter Text wird als Tondatei gespeichert") if markiert else _("Seite wird als Tondatei gespeichert"))
+
+	def _tondateiFertig(self, pfad, grund: str, gekuerzt: bool) -> None:
+		if self._tonAuftrag is None:  # NVDA beendet sich
+			return
+		self._tonAuftrag = None
+		if pfad:
+			import os
+
+			ui.message(_("Tondatei gespeichert im Ordner Musik, NVZoom: {name}").format(name=os.path.basename(pfad)))
+			if gekuerzt:
+				ui.message(_("Der Text war zu lang, das Ende fehlt"))
+		elif grund == "abbruch":
+			ui.message(_("Tondatei abgebrochen"))
+		else:
+			log.error("NVZoom: Tondatei: %s", grund)
+			ui.message(_("Die Tondatei konnte nicht gespeichert werden"))
+
+	def _holeSeitenText(self) -> tuple[str, bool]:
+		"""(Text, markiert?): die Markierung, sonst der ganze Text des Dokuments oder Felds mit dem Fokus."""
+		import api
+		import NVDAObjects
+		import textInfos
+
+		obj = api.getFocusObject()
+		baum = getattr(obj, "treeInterceptor", None)
+		aussen = baum is None
+		if aussen:
+			baum = self._sichtbaresDokument()  # Fokus in der Adresszeile oder einer Leiste: gemeint ist die Seite darunter, nicht die Adresse
+		quellen = [baum] if baum is not None and getattr(baum, "isReady", False) else []
+		if not (aussen and quellen) and getattr(obj, "TextInfo", None) is not NVDAObjects.NVDAObjectTextInfo:
+			quellen.append(obj)  # Textfeld oder Dokument; Knöpfe und Listen haben nur ihren Namen, das ist keine Seite
+		for q in quellen:
+			try:
+				t = q.makeTextInfo(textInfos.POSITION_SELECTION)
+				if not t.isCollapsed and (t.text or "").strip():
+					return t.clipboardText, True  # nicht .text: im Browser klebten Überschrift und Absatz sonst zusammen ("WaldIm")
+			except Exception:
+				pass  # keine Markierung möglich
+		for q in quellen:
+			try:
+				text = q.makeTextInfo(textInfos.POSITION_ALL).clipboardText or ""
+				if text.strip():
+					return text, False
+			except Exception:
+				log.debugWarning("NVZoom: Seitentext nicht lesbar", exc_info=True)
+		return "", False
+
+	def _sichtbaresDokument(self):
+		"""Der Lesemodus-Text der Seite, die im vordersten Fenster zu sehen ist, sonst None."""
+		import controlTypes
+		import treeInterceptorHandler
+		import winUser
+
+		try:
+			vorn = winUser.getForegroundWindow()
+			for t in list(treeInterceptorHandler.runningTable):
+				w = t.rootNVDAObject
+				if not getattr(t, "isReady", False) or winUser.getAncestor(w.windowHandle, winUser.GA_ROOT) != vorn or not winUser.isWindowVisible(w.windowHandle):
+					continue
+				if not {controlTypes.State.INVISIBLE, controlTypes.State.OFFSCREEN} & set(w.states):
+					return t
+		except Exception:
+			log.debugWarning("NVZoom: sichtbares Dokument nicht gefunden", exc_info=True)
+		return None
+
 	# --- Für die Kacheln im Bedienfenster (Reiter "Lesen") ---
 	# Das Bedienfenster hat selbst den Fokus. Was im Dokument lesen soll (Mitlesen, Textansicht), holt deshalb erst das zuletzt benutzte Programm
 	# nach vorn und beginnt 450 ms später, wenn NVDA den neuen Fokus kennt (wie die Kachel "Vorlesen").
@@ -91,6 +208,12 @@ class LesewerkzeugeMixin:
 			self._mitleser.umschalten(modus)  # läuft schon: das beendet es
 			return
 		self._imFremdfensterAusfuehren(lambda: self._mitleser.umschalten(modus))
+
+	def _tondateiKachel(self) -> None:
+		if self._tonAuftrag is not None:
+			self.script_tondatei(None)  # bricht ab
+			return
+		self._imFremdfensterAusfuehren(lambda: self.script_tondatei(None))
 
 	def _textansichtKachel(self) -> None:
 		if self._textansicht.offen:

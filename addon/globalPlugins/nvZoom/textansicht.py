@@ -41,7 +41,6 @@ CONFSPEC = {
 	"textansichtVorlesen": "boolean(default=True)",
 	# Hintergrundleser (hintergrundleser.py): Zwischenablage in der Textansicht zeigen (sonst nur Sprache); zusätzlich als Audiodatei speichern (Windows-SAPI)
 	"zwischenablageAnzeigen": "boolean(default=True)",
-	"zwischenablageAudiodatei": "boolean(default=False)",
 }
 
 

@@ -255,6 +255,10 @@ strong { font-weight: 700; }
 <tr><td>Y</td><td>Read a zone aloud (the one chosen last).</td></tr>
 <tr><td>Shift+Y</td><td>Choose the next zone and read it aloud.</td></tr>
 <tr><td>J</td><td>Read the clipboard aloud.</td></tr>
+<tr><td>Shift+J</td><td>Save text as an audio file (MP3): the selected text, otherwise the whole page.</td></tr>
+<tr><td>X</td><td>Have the window in the foreground described by an AI (off by default, see chapter 9, AI help).</td></tr>
+<tr><td>Shift+X</td><td>Follow-up question to the AI about the last picture.</td></tr>
+<tr><td>Ctrl+K</td><td>Show or close the camera in large size (see chapter 5, Camera).</td></tr>
 </tbody>
 </table>
 <h3 id="control-status-and-troubleshooting">Control, status and troubleshooting</h3>
@@ -372,6 +376,20 @@ strong { font-weight: 700; }
 <li>There is no split on the other screen either: NVZoom does not touch programs there.</li>
 <li>The choice is saved, with the device name and position of the screen. If it is no longer connected, NVZoom magnifies all screens again; when it is back, the choice applies again. It applies to all of NVZoom (not per program) and is not part of the export file.</li>
 </ul>
+<h3 id="camera">Camera</h3>
+<p><strong>Ctrl+K</strong> in the layer shows a document camera or webcam in large size in its own window. If the magnifier is running, NVZoom splits the screen: the camera stands unmagnified on one side, Windows magnified on the other. Without the magnifier the camera fills the screen. The tile <strong>Camera</strong> on the Tools tab does the same. Ctrl+K again or Escape closes it.</p>
+<p>In the camera window these keys work without NVDA+Z. NVDA announces every change:</p>
+<ul>
+<li><strong>Plus and minus</strong> or the mouse wheel: larger and smaller, up to 24 times.</li>
+<li><strong>Arrow keys</strong> or dragging with the mouse: move. <strong>Home:</strong> the whole picture again.</li>
+<li><strong>C:</strong> next colours (natural, inverted, black on white, white on black, yellow on black, greyscale). Shift+C goes back. The three two-colour modes even out shadows on the page.</li>
+<li><strong>Space:</strong> freeze, so you can read a board in peace. Again: the picture runs on.</li>
+<li><strong>R:</strong> rotate by 90 degrees. <strong>N:</strong> next camera.</li>
+<li><strong>B:</strong> save the visible picture (folder Pictures, NVZoom).</li>
+<li><strong>F</strong> or double-click: full screen. <strong>H:</strong> announce all keys.</li>
+</ul>
+<p>The camera is only on while the window is open. Nothing is recorded and nothing is sent. A picture is saved only when you press B. If the window shows no picture, another program is often using the camera, or Windows does not allow it (Windows Settings, Privacy, Camera, "desktop apps").</p>
+<p>With two screens, <strong>Shift+N</strong> puts the camera window on the other screen.</p>
 <h2 id="6-colours-and-text">6. Colours and text</h2>
 <h3 id="colour-filters">Colour filters</h3>
 <p>The key <strong>C</strong> in the layer changes the colour filter. There are five:</p>
@@ -608,6 +626,39 @@ strong { font-weight: 700; }
 <h3 id="read-the-clipboard">Read the clipboard</h3>
 <p><strong>J</strong> in the layer reads the text that is on the clipboard (background reader). With the setting "Read clipboard: show the text in the text view" (default on) it appears in the text view while being read; otherwise it is only spoken.</p>
 <p>NVDA itself <strong>cannot</strong> write speech to an audio file. The former option to also save the text as an audio file is no longer a field (niche function); it is off by default.</p>
+<h3 id="save-text-as-an-audio-file">Save text as an audio file</h3>
+<p><strong>Shift+J</strong> in the layer saves text as an MP3 file, for example to listen to it on your phone. If text is selected, only that text is saved, otherwise the whole page or document. The tile <strong>As audio file</strong> on the Reading tab of the control panel does the same.</p>
+<ul>
+<li>The file is in the <strong>Music</strong> folder, subfolder <strong>NVZoom</strong>. It is named after the window. NVDA tells you when it is ready.</li>
+<li>Shift+J again cancels.</li>
+<li>The voices of Windows speak the text, without internet. If you use a Windows voice in NVDA, it is exactly that voice, at normal speed. Otherwise NVZoom takes a Windows voice in your language.</li>
+<li>Very long texts (more than 400,000 characters) are shortened; NVDA tells you.</li>
+<li>If Windows lacks the MP3 component (Windows "N"), you get a larger WAV file.</li>
+</ul>
+<h3 id="ai-help">AI help</h3>
+<p>AI help describes pictures, graphics, charts and the layout of a window. It is <strong>off by default</strong>. NVZoom does not bring its own AI but uses another free add-on: <strong>AI Content Describer</strong> by Carter Temm.</p>
+<p><strong>Turning it on:</strong> NVDA menu, Preferences, Settings, category NVZoom, at the very bottom "Let an AI describe pictures and windows". After OK an assistant opens:</p>
+<ol>
+<li>It explains what will be downloaded and what you need.</li>
+<li>The button <strong>Download</strong> gets the add-on from the NVDA Add-on Store. NVDA then restarts.</li>
+<li>The new add-on asks whether it may download missing additional files. Answer Yes and confirm the message at the end with OK. The files need about 200 MB of space. NVDA restarts once more.</li>
+<li>The assistant continues by itself. Choose your AI service and paste your key.</li>
+</ol>
+<p><strong>Using it:</strong></p>
+<ul>
+<li><strong>X</strong> in the layer takes a picture of the window in the foreground and has it described. The add-on shows the answer in its own window, NVDA reads it aloud.</li>
+<li><strong>Shift+X</strong> opens the window for follow-up questions about the last picture.</li>
+</ul>
+<p><strong>What you should know:</strong></p>
+<ul>
+<li>You need your own account and a key with an AI service. This can cost money. Many services have a minimum age.</li>
+<li>The picture goes to this service over the internet, but only when you press the key. It shows only the window in the foreground. Do not use AI help with confidential content.</li>
+<li>OpenRouter uses free models first. Their providers may be allowed to use your pictures for training.</li>
+<li>An AI can be wrong. Check numbers and names.</li>
+<li>With the check box "Answers in my language and following the description rules of NVZoom" the assistant enters a ready-made instruction: first one sentence saying what it is, then the most important things, axes and values for charts, and no solutions to school exercises.</li>
+<li>The add-on stores the key unencrypted in its settings on this computer.</li>
+<li>Further services and models are set in the NVDA settings, category AI Content Describer.</li>
+</ul>
 <h3 id="settings-for-the-reading-tools">Settings for the reading tools</h3>
 <p>Settings page NVZoom: Reading, group "Text view and clipboard":</p>
 <table>
@@ -683,7 +734,7 @@ strong { font-weight: 700; }
 </table>
 <p>The colour filters are in the tab <strong>Colours</strong> only, no longer twice. Key only now (no tile any more): save magnifier picture (B), status (S) and measured values (Shift+S).</p>
 <h3 id="tab-reading">Tab Reading</h3>
-<p>This tab holds everything about reading. There used to be a separate tab "Read aloud". It was only a second remote control for NVDA's speech and was dropped. You set voice, rate, volume, typing echo and punctuation in NVDA. The tile "Voice and rate" opens NVDA's <strong>Speech</strong> page for that.</p>
+<p>This tab holds everything about reading. There used to be a separate tab "Read aloud". It was only a second remote control for NVDA's speech and was dropped. You set voice, rate, volume, typing echo and punctuation in NVDA. The tile "Settings" on the Tools tab, choice "Voice and rate", opens NVDA's <strong>Speech</strong> page for that.</p>
 <table>
 <thead><tr><th scope="col">Tile</th><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
 <tbody>
@@ -692,7 +743,7 @@ strong { font-weight: 700; }
 <tr><td>Speak tool</td><td>Q</td><td>Choose a region and read it aloud.</td></tr>
 <tr><td>Text view</td><td>Ctrl+T</td><td>Open or close the text view.</td></tr>
 <tr><td>Zone or clipboard</td><td>Y, J</td><td>Choice: read a zone aloud (Y and Shift+Y) or the clipboard (J).</td></tr>
-<tr><td>Voice and rate</td><td>none</td><td>Opens NVDA's settings on the Speech page (voice, rate, volume, punctuation).</td></tr>
+<tr><td>As audio file</td><td>Shift+J</td><td>Saves the selected text, otherwise the whole page, as an MP3.</td></tr>
 </tbody>
 </table>
 <h3 id="tab-pointer">Tab Pointer</h3>
@@ -732,11 +783,11 @@ strong { font-weight: 700; }
 <table>
 <thead><tr><th scope="col">Tile</th><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
 <tbody>
+<tr><td>Camera</td><td>Ctrl+K</td><td>Shows a document camera or webcam in large size, or closes it (chapter 5, Camera).</td></tr>
 <tr><td>Freeze</td><td>Ctrl+N</td><td>Freeze the view.</td></tr>
 <tr><td>Context view</td><td>Shift+K</td><td>Box with extra information (for example the formula bar of Excel) on or off.</td></tr>
-<tr><td>Manage</td><td>none</td><td>Opens the management (for example of the freeze views, fixed boxes showing a screen area).</td></tr>
 <tr><td>Keys and manual</td><td>H</td><td>Choice: announce all keys of the layer (H) or open this manual in the browser.</td></tr>
-<tr><td>Settings</td><td>none</td><td>Opens the settings page NVZoom.</td></tr>
+<tr><td>Settings</td><td>none</td><td>Choice: settings page NVZoom, "Voice and rate" (NVDA's settings on the Speech page) or "Manage" (for example the freeze views, fixed boxes showing a screen area).</td></tr>
 <tr><td>Own settings</td><td>Shift+U</td><td>Keeps the current settings for the program you were last in, or turns them off again (see chapter 12). The tile shows which program it applies to.</td></tr>
 </tbody>
 </table>
@@ -894,7 +945,7 @@ strong { font-weight: 700; }
 <li><strong>Configurations</strong> (groups of settings) are called <strong>profiles</strong> in NVDA. You create a profile for a program with Shift+U (chapter 12). You find everything else about profiles in NVDA's user guide.</li>
 <li><strong>Settings</strong> are in NVDA's settings dialog, not in a window of their own. The control panel is the toolbar.</li>
 <li><strong>Setup assistant:</strong> There is one, called "NVZoom: Set up". You open it with the <strong>Setup assistant …</strong> button on the NVZoom settings page.</li>
-<li><strong>Reading aloud</strong> is done by NVDA, not by the magnifier. You set voice, speed, keyboard echo and punctuation in NVDA. The tile "Voice and rate" on the tab Reading of the control panel opens NVDA's Speech page.</li>
+<li><strong>Reading aloud</strong> is done by NVDA, not by the magnifier. You set voice, speed, keyboard echo and punctuation in NVDA. The tile "Settings" on the Tools tab of the control panel, choice "Voice and rate", opens NVDA's Speech page.</li>
 </ul>
 <h3 id="what-nvda-does-itself">What NVDA does itself</h3>
 <ul>
@@ -907,7 +958,6 @@ strong { font-weight: 700; }
 </ul>
 <h3 id="what-zoomtext-has-and-nvzoom-does-not-have-yet">What ZoomText has and NVZoom does not have yet</h3>
 <ul>
-<li><strong>Its own camera program.</strong> NVZoom does not control a camera. Use the program of your camera or the Windows Camera app. With one screen it stands unmagnified beside the magnifier (split the screen, chapter 5). With two screens, Shift+N puts it on the other one (chapter 5, Several screens).</li>
 <li><strong>Free speech.</strong> NVZoom only understands its fixed voice commands (chapter 11). For free speech, Windows 11 has its own voice access.</li>
 <li><strong>Scripts and control from outside:</strong> not available.</li>
 </ul>
@@ -1001,6 +1051,10 @@ strong { font-weight: 700; }
 <tr><td>Y</td><td>Read zone</td></tr>
 <tr><td>Shift+Y</td><td>Next zone</td></tr>
 <tr><td>J</td><td>Read clipboard</td></tr>
+<tr><td>Shift+J</td><td>Save text as audio file</td></tr>
+<tr><td>X</td><td>Have a window described by an AI</td></tr>
+<tr><td>Shift+X</td><td>Follow-up question to the AI</td></tr>
+<tr><td>Ctrl+K</td><td>Camera</td></tr>
 <tr><td>U</td><td>Control panel</td></tr>
 <tr><td>Shift+U</td><td>Own settings for the program on or off</td></tr>
 <tr><td>S</td><td>Announce status</td></tr>

@@ -14705,3 +14705,5 @@ LM_API int lm_holeAuflage(int* rechteck4) {
 	if (rechteck4) { rechteck4[0] = gAuflageL.load(); rechteck4[1] = gAuflageO.load(); rechteck4[2] = gAuflageR.load(); rechteck4[3] = gAuflageU.load(); }
 	return gLaeuft.load() && gRuheJetzt.load() && gAuflageSichtbar.load() ? 1 : 0;
 }
+
+#include "tondatei.inc"

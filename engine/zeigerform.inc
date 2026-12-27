@@ -14,7 +14,7 @@
 // Koordinaten der Formen: "Einheiten" = Pixel eines 32er-Windows-Zeigers (wie die Aero-Zeiger bei 100 %), y nach unten, Pixel (i, j) deckt [i, i+1] x [j, j+1].
 // Ausgabe-Pixel je Einheit s = Zoom x Zeigergröße x (CursorBaseSize x DPI / 96) / 32 - dieselbe Grundgröße wie der Bildzeiger.
 // Hotspot: Punkt H (Einheiten) liegt auf (Maus - Ursprung) x Zoom + Anker x Zoom (Anker 0 = linke obere Ecke des Maus-Quellpixels, 0,5 = seine Mitte).
-// Neue Konstanten (ans Ende des Puffers gehängt): zfA = (Form, s, Zeit in s, frei), zfB = (Hotspot in Ausgabe-Pixeln x/y, H x/y in Einheiten).
+// Neue Konstanten (ans Ende des Puffers gehängt): zfA = (Form, s, Zeit in s, eingestellte Zeigergröße), zfB = (Hotspot in Ausgabe-Pixeln x/y, H x/y in Einheiten).
 // Kein neues Texturregister (die Formen sind reine Rechnung; invertiert liest wie der Bildzeiger t15 zlGrund).
 
 #if defined(ZF_TEIL_HLSL)
@@ -124,8 +124,12 @@ float4 zfZeichnen(VsAus e) {
 	[branch] if (form == 1) {
 		zfPfeil(acc, u, pw, f, r);
 	} else if (form == 2) {
-		const float dI = min(zfKasten(u, float2(0, 0), float2(0.5, 7.5)), min(zfKasten(u, float2(0, -7.5), float2(3.5, 0.5)), zfKasten(u, float2(0, 7.5), float2(3.5, 0.5))));
-		const float dO = min(zfKasten(u, float2(0, 0), float2(1.5, 8.5)), min(zfKasten(u, float2(0, -7.5), float2(4.5, 1.5)), zfKasten(u, float2(0, 7.5), float2(4.5, 1.5))));
+		// Textstrich (27.12.2026 schmaler): Rand 0,7 und Kern 0,8 Einheiten statt 1 und 1; bei größerem Zeiger (zfA.w) wächst die Höhe voll, die Strichdicke nur mit der
+		// Wurzel - sonst verdeckt der Strich ganze Buchstaben. Nie dünner als etwa ein Ausgabe-Pixel. Außenmaße (9 x 17 Einheiten) bleiben.
+		const float duenn = 1.0 / sqrt(max(zfA.w, 1.0));
+		const float kern = max(0.4 * duenn, min(0.5, 0.5 * pw)), dick = kern + max(0.7 * duenn, min(1.0, pw)), fuss = 8.5 - dick;
+		const float dI = min(zfKasten(u, float2(0, 0), float2(kern, fuss)), min(zfKasten(u, float2(0, -fuss), float2(4.5 - dick + kern, kern)), zfKasten(u, float2(0, fuss), float2(4.5 - dick + kern, kern))));
+		const float dO = min(zfKasten(u, float2(0, 0), float2(dick, 8.5)), min(zfKasten(u, float2(0, -fuss), float2(4.5, dick)), zfKasten(u, float2(0, fuss), float2(4.5, dick))));
 		zfForm(acc, dI, dO, pw, f, r);
 	} else if (form == 3) {
 		const float d = zfHandFuell(u);
@@ -179,6 +183,7 @@ public:
 	// ---------- Vektorzeiger: Zustand und Haken (Teil der Klasse Maschine) ----------
 	int mZfForm = 0;            // Vektorform des zuletzt gelesenen Zeiger-Handles (ZF_*), 0 = Bildzeiger
 	int mZfSoll = 32;           // Zeigergröße in Bildschirm-Pixeln (CursorBaseSize x DPI / 96), wie zeigerAusHandle
+	float mZfTestGroesse = 1.0f;   // nur Tests: eingestellte Zeigergröße
 	double mZfTestZeit = -1.0;  // nur Tests: feste Zeit (s) für die drehenden Formen, < 0 = echte Uhr
 
 	// Haken in zeigerAusHandle: welches System-Zeiger-Handle ist es?
@@ -204,7 +209,7 @@ public:
 		if (!f || !(s > 0.0f)) return;
 		const ZfLage l = zfLage(*f, (maus.x + mMausDx - ox) * z, (maus.y + mMausDy - oy) * z, z, s);
 		k.zx = l.x; k.zy = l.y; k.zb = l.b; k.zh = l.h;
-		k.zfForm = float(mZfForm); k.zfMass = s;
+		k.zfForm = float(mZfForm); k.zfMass = s; k.zfPad1 = massstab / std::max(z, 0.01f);   // eingestellte Zeigergröße (Textstrich)
 		k.zfZeit = float(mZfTestZeit >= 0.0 ? mZfTestZeit : std::fmod(double(GetTickCount64()) / 1000.0, 3600.0));
 		k.zfHotX = l.hotX; k.zfHotY = l.hotY; k.zfHx = f->hx; k.zfHy = f->hy;
 	}
@@ -229,7 +234,7 @@ public:
 	// Zeichnet ein Bild b x h (links oben im Ziel) und liest es zurück (BGRA).
 	std::vector<uint32_t> zfZeichne(ZfUmgebung& u, float ox, float oy, float z, POINT maus, int b, int h) {
 		mAusB = b; mAusH = h;
-		rendern(ox, oy, z, maus, 0, 0, 1.0f, true);
+		rendern(ox, oy, z, maus, 0, 0, mZfTestGroesse, true);
 		mKontext->CopyResource(u.lager, u.ziel);
 		std::vector<uint32_t> bild(size_t(b) * h, 0);
 		D3D11_MAPPED_SUBRESOURCE ms;
@@ -357,6 +362,24 @@ public:
 			pruefe(nMitte > 0 && mittig == nMitte, "Vektorzeiger: symmetrische Formen liegen auf 1 Pixel genau um den Hotspot (Mitte des Maus-Quellpixels), " + std::to_string(mittig) + " von " + std::to_string(nMitte));
 		}
 		mZfSoll = 32;
+		// 2b. Textstrich schmal (27.12.2026): Dicke des Strichs in der Mitte, 8-fach bei 150 %, Zeigergröße 1 und 4; Rand und Kern auf Weiß und Schwarz sichtbar
+		{
+			const bool gesetzt = zfFormSetzen(ZF_TEXT); const int sollAlt = mZfSoll; mZfSoll = 48;
+			auto strich = [&](float gr, int grund, int& schwarz, int& weiss) {   // Pixel des Strichs in einer Zeile neben der Mitte
+				mZfTestGroesse = gr; const Bild b = zeichne(ZF_TEXT, 8.0f, grund, ZM / 2.0f, ZM / 2.0f); mZfTestGroesse = 1.0f;
+				const int y = ZM / 2 + 20; int von = ZM, bis = -1; schwarz = weiss = 0;
+				const bool heller = grund == 0;
+				for (int x = 0; x < ZM; x++) { const int g = G(b.px[size_t(y) * ZM + x]); if (heller ? g < 128 : g >= 128) { von = std::min(von, x); bis = std::max(bis, x); } }
+				for (int x = von; x <= bis; x++) { const int g = G(b.px[size_t(y) * ZM + x]); if (g < 60) schwarz++; else if (g > 195) weiss++; }
+				return bis - von + 1;
+			};
+			int s1, w1, s4, w4, sd, wd;
+			const int b1 = strich(1.0f, 0, s1, w1), b4 = strich(4.0f, 0, s4, w4), bd = strich(1.0f, 1, sd, wd);
+			pruefe(gesetzt && b1 >= 20 && b1 <= 29 && s1 >= 12 && w1 >= 6, "Textstrich 8-fach bei 150 %: " + std::to_string(b1) + " Pixel breit (vorher 36), davon Rand " + std::to_string(s1) + ", Kern " + std::to_string(w1));
+			pruefe(b4 >= 44 && b4 <= 58, "Textstrich bei 4-facher Zeigergröße: " + std::to_string(b4) + " Pixel breit (vorher 144), also doppelt statt vierfach");
+			pruefe(bd >= 6 && wd >= 6, "Textstrich auf schwarzem Grund: heller Kern " + std::to_string(wd) + " Pixel sichtbar");
+			mZfSoll = sollAlt;
+		}
 		// 3. Hotspot des Pfeils pixelgenau: Spitze in der linken oberen Ecke des Maus-Quellpixels; Gegenprobe: Maus 1 Quellpixel weiter = genau z Pixel weiter
 		{
 			zfFormSetzen(ZF_PFEIL); mZfSoll = 32;
