@@ -68,9 +68,9 @@ The assistant has a few pages. Each page has a heading, an explanation and a cho
 |---|---|
 | Welcome | text only |
 | Magnification | 2x, 3x, 4x, 6x or 8x |
-| Colours | normal, inverted, smart invert, brightness inverted, yellow on black |
+| Colours | normal, inverted, smart invert, brightness inverted, yellow on black, plus six more colour pairs and five colours for tinting the page |
 | Mouse pointer | size, and colour |
-| Text cursor | highlight (off, bar, wedges, frame) and colour |
+| Text cursor | highlight (off, bar, wedges, frame, one wedge, circle) and colour |
 | Start | whether the magnifier starts with NVDA: off, on or as when you last quit |
 | View | full screen or split |
 | Finish | summary |
@@ -181,6 +181,7 @@ A key written with "arrow keys" applies to all four arrows: up, down, left, righ
 | Ctrl+F | New freeze view: drag out an area, it appears as its own box in the magnifier (see chapter 10). |
 | Shift+F | All freeze views off; a second press within 8 seconds deletes the list. |
 | Shift+K | Context view on or off: shows extra information (Excel formula bar, search box, message text of a dialog, comments pane in Word) in a box (see chapter 10). |
+| Shift+B | Bold text on or off |
 | N | Magnify only the screen the mouse is on; once more: all screens again (see chapter 5, Several screens). |
 | Shift+N | Put the program in the foreground on the other screen, large and unmagnified; once more: bring it back (see chapter 5, Several screens). |
 | E | Reading line on or off. |
@@ -191,7 +192,7 @@ A key written with "arrow keys" applies to all four arrows: up, down, left, righ
 
 | Key in the layer | What happens |
 |---|---|
-| C | Next colour filter: normal, inverted, grey, smart invert, brightness inverted, yellow on black. |
+| C | Next colour filter: normal, inverted, grey, smart invert, brightness inverted, yellow on black, two colours, dyed. For the last two, the colour you last chose in the list applies. |
 | I | Smart invert on or off. Pressing I again restores the previous colour filter. |
 
 ### Pointer, text cursor and focus
@@ -202,7 +203,7 @@ A key written with "arrow keys" applies to all four arrows: up, down, left, righ
 | Shift+P | Next colour of the mouse pointer. |
 | L | Find pointer: rings show for 2.5 seconds where the mouse pointer is. |
 | Shift+L | Switch the permanent pointer locator: off, circle, cross, crosshair. |
-| R | Highlight the text cursor: off, bar, wedges, frame. Each press gives the next kind. |
+| R | Highlight the text cursor: off, bar, wedges, frame, one wedge, circle. Each press gives the next kind. |
 | F | Focus frame on or off. |
 
 ### Moving and remembering
@@ -407,6 +408,8 @@ The key **C** in the layer changes the colour filter. There are five:
 | smart invert | Text and surfaces are inverted. Photos and pictures stay as they are. |
 | brightness inverted | Only the brightness is mirrored, the hue stays. White becomes black, but red stays reddish and blue stays bluish. |
 | yellow on black | Everything becomes yellow on a black background: black text turns yellow, white paper turns black. This applies to pictures too. The tint is paused meanwhile. |
+| two colours | The whole picture consists of two colours and the steps between them: dark parts get the first colour, light parts the second. You can choose yellow on dark blue, white on black, black on yellow, green on black, blue on yellow and white on dark blue. If a window or page is already dark, NVZoom swaps the colours: the background keeps the second colour and does not dazzle. This happens shortly after you switch to that window. |
+| dyed | Black stays black, white becomes yellow, orange, green, light blue or pink. This is like a coloured sheet over the paper and reduces glare. |
 
 **Smart invert.** The magnifier looks at the surroundings of each spot. If it consists almost only of two colours (text and background) or of a calm surface, it is text or interface and is inverted. If the colours are spread over many tones (gradients, photos), it is a picture and stays unchanged. At the edge of a picture there is a soft transition of a few pixels. A perfectly smooth gradient without any noise looks like a picture to the magnifier.
 
@@ -439,13 +442,15 @@ If the computer is too slow, the magnifier adjusts the quality by itself and inv
 
 **ClearType colour fringes** are always removed; there is no checkbox for it any more. ClearType is the way Windows makes text smoother with coloured edge pixels. At high magnification you can see these coloured edges. NVZoom removes them.
 
+**Bold text** (NVDA+Z, then Shift+B, or the checkbox on the settings page NVZoom) makes all strokes heavier when letters look too thin or too pale. Spacing and line width stay the same. It works with “Sharp” from 2x and only where NVZoom draws the letters anew, for example in browsers, Notepad and Word. In other programs nothing changes.
+
 ## 7. Pointer, text cursor and focus
 
 ### Mouse pointer
 
 The magnifier draws its own large mouse pointer.
 
-- **Size:** the key **P** in the layer. The five sizes are 1x, 1.5x, 2x, 3x and 4x, followed by "Own pointer off". With the last one, the magnifier shows no pointer of its own.
+- **Size:** the key **P** in the layer. The key steps through five sizes: 1x, 1.5x, 2x, 3x and 4x. After that comes "Own pointer off", and the magnifier shows no pointer of its own. The lists (NVZoom window, settings page) offer 15 sizes from 1x to 6x.
 - **Colour:** **Shift+P**. The colours are Default (white with black outline, like Windows), Inverted, yellow, green, red, magenta and cyan. The colours are one colour right to the edge, as in ZoomText: a light outline was distracting on light, a dark one on dark backgrounds. **Inverted** turns each pixel white over dark and black over light backgrounds, so the pointer stays visible everywhere.
 
 ### Find pointer (short)
@@ -467,7 +472,7 @@ The key **Shift+L** in the layer switches on: off, circle, cross, crosshair, off
 On the settings pages (NVZoom, group "Mouse pointer and markings": the kind; NVZoom: Advanced, group "Pointer locator": the condition):
 
 - "Pointer locator": the kind. Default off.
-- **Colour and size** are no longer fields: the pointer locator has the **colour of the mouse pointer** (the fill colour of the pointer colour; yellow for "Standard white/black") and **grows with the pointer** (medium at 1x, large at 1.5x and 2x).
+- **Colour and size** are no longer fields: the pointer locator has the **colour of the mouse pointer** (the fill colour of the pointer colour; yellow for "Standard white/black") and **grows with the pointer** (medium at 1x, large from 1.25x).
 - "Show pointer locator when": always, or only when the mouse moves. With the second choice, it fades out softly after about one and a half seconds of rest and comes back with the next movement.
 
 
@@ -483,6 +488,8 @@ The text cursor is the blinking line in text. The key **R** in the layer switche
 | bar | A strong vertical line. |
 | wedges | Triangles above and below. |
 | frame | A frame around the spot. |
+| one wedge | Only the triangle below. The line above stays free. |
+| circle | A circle around the spot. |
 
 On the settings page NVZoom (group "Mouse pointer and markings") you choose the kind. **Colour and strength** are the shared marking colour and marking strength (see below). The text cursor exists only in text fields (document, edit field), not on buttons and lists.
 
@@ -580,6 +587,7 @@ The setting "Zoom steps of the keys" applies to the layer, the direct keys and t
 | fine (default) | 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64 |
 | coarse | Whole numbers from 1 to 16, then 20, 24, 32, 48, 64. |
 | continuous | Times or divided by 1.25. |
+| my steps | Only the steps you tick in the list below (space bar). The list appears only with this choice. If nothing is ticked, the fine steps apply. |
 
 If the zoom is between two steps, the key jumps to the next step. At the ends (1 and 64) you hear a low tone.
 
@@ -631,6 +639,17 @@ NVDA reads, and the magnifier shows **the word being spoken**. The view follows 
 - Voices that do not report words: NVZoom says so and highlights only lines.
 - If the program gives no rectangle for a word (some web pages), NVZoom shows the line or the whole object instead.
 - If the magnifier is off, NVZoom still reads along, but without a mark.
+
+### Searching and reading on from there
+
+NVZoom has no search window of its own, it uses the search of NVDA. It works wherever NVDA shows a document in browse mode, for example on web pages.
+
+1. Press **NVDA+Ctrl+F**, type the word, press Enter.
+2. The match is now in the middle of the magnifier, large and highlighted like the spoken word when reading along.
+3. **NVDA+F3** jumps to the next match, **NVDA+Shift+F3** to the previous one.
+4. **NVDA+Z, then D** reads on from the match.
+
+The highlight disappears as soon as you move on or switch windows.
 
 ### Speak tool
 
@@ -1124,6 +1143,7 @@ If the picture flickers or keeps getting blurry: NVDA menu > Tools > NVZoom > **
 | Ctrl+F | New freeze view |
 | Shift+F | Freeze views off (twice: delete) |
 | Shift+K | Context view on or off |
+| Shift+B | Bold text on or off |
 | N | Only one screen magnified, or all |
 | Shift+N | Program to the other screen or back |
 | W | Say a voice command |

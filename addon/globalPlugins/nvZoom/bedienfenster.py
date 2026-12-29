@@ -947,9 +947,16 @@ def bereiche(p, fenster: "NVZoomFenster", einstellungenOeffnen) -> dict[str, lis
 			kurz=lambda: "0 %" if not e()[schluessel] else logik.stufenNamen()[logik.stufeIndex(e()[schluessel])],   # "(unverändert)" passt nicht in die Kachel
 			setze=lambda i: setzeUndMelde(schluessel, logik.STUFEN_PROZENT[i], p._setzeFarbverbesserung, _("{name} {wert}").format(name=_(name), wert=_(logik.stufenNamen()[i]))))
 
+	def farbenSetze(i):
+		werte = logik.farbWahlWerte(i, p._filterStufe())
+		for schluessel in ("farbpaar", "einfaerbFarbe"):
+			if schluessel in werte:
+				e()[schluessel] = werte[schluessel]
+		setzeUndMelde("filter", werte["filter"], p._setzeFilter, _(logik.farbWahl(p._filterStufe())[i][1]))
+
 	filterDef = Def("filter", "farben", N_("Farben"), "C", "wahl",
-		werte=lambda: [n for n in logik.filterNamen(p._filterStufe())], index=lambda: logik.filterWahlIndex(e()["filter"], p._filterStufe()),
-		setze=lambda i: setzeUndMelde("filter", logik.filterAusWahl(i, p._filterStufe()), p._setzeFilter, _(logik.filterNamen(p._filterStufe())[i])),
+		werte=lambda: [n for _f, n in logik.farbWahl(p._filterStufe())], index=lambda: logik.farbWahlIndex(e()["filter"], str(e()["farbpaar"]), str(e()["einfaerbFarbe"]), p._filterStufe()),
+		setze=farbenSetze,
 		weiter=lambda: p.script_naechsterFilter(None))
 
 	# Kacheln, die mehrere Funktionen bündeln ("Auswahl"): ein Klick löst die zuletzt gewählte (oder die Standard-)Funktion aus, die Liste bietet alle.

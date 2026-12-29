@@ -2,16 +2,21 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # NVZoom - Prozessor schonen beim Mausbewegen (24.12.2026). Gemessen am Laptop (4-fach, Maus fährt über Text, % eines Kerns): die Lupe selbst 2-4,
 # NVDA fragt bei JEDER Mausmeldung das Objekt unter dem Zeiger ab 13-18, die Stimme liest jeden überfahrenen Text an rund 19.
-# Solange die Lupe läuft, werden diese Abfragen gebündelt: höchstens alle 80 ms, beim schnellen Wischen erst, wenn die Maus langsamer wird
+# Solange die Lupe läuft, werden diese Abfragen gebündelt: höchstens alle 110 ms, beim schnellen Wischen erst, wenn die Maus langsamer wird
 # (spätestens nach 250 ms). Bleibt die Maus stehen, kommt die letzte Abfrage gleich danach - es geht keine Stelle verloren, an der man anhält.
 # Die Lupe selbst folgt der Maus ohne NVDA und bleibt davon unberührt. Selbstprüfung: python -I mausruhe.py
 import math
 import time
 
-ABSTAND_S = 0.080   # kleinster Abstand zweier Abfragen
+ABSTAND_S = 0.110   # kleinster Abstand zweier Abfragen (bis 0.9.6: 0,08; eine Abfrage kostet NVDA im Browser rund 15 ms)
 SPAETESTENS_S = 0.250   # so lange höchstens warten, wenn die Maus schnell bleibt
 NACHSEHEN_S = 0.040   # schnelle Maus: so bald wieder nachsehen
 SCHNELL_PX_S = 500.0   # ab hier kann niemand mitlesen (bei 4-fach laufen 2000 Bildpunkte je Sekunde vorbei)
+
+
+def schnellGrenze(zoom: float) -> float:
+	"""Grenze in Bildschirmpunkten je Sekunde: es zählt, wie schnell das vergrößerte Bild läuft (ab 1000 Bildpunkten je Sekunde liest niemand mit)."""
+	return max(200.0, min(SCHNELL_PX_S, 1000.0 / max(1.0, zoom)))
 
 
 class Buendler:
@@ -22,6 +27,7 @@ class Buendler:
 		self._ort = None
 		self._ortZeit = 0.0
 		self._tempo = 0.0
+		self.grenze = SCHNELL_PX_S
 
 	def warten(self, jetzt: float, ort: tuple) -> float:
 		if self._ort is None:
@@ -33,7 +39,7 @@ class Buendler:
 		vergangen = jetzt - self._zuletzt
 		if vergangen < ABSTAND_S:
 			return max(0.001, ABSTAND_S - vergangen)
-		if self._tempo > SCHNELL_PX_S and vergangen < SPAETESTENS_S:
+		if self._tempo > self.grenze and vergangen < SPAETESTENS_S:
 			return max(0.001, min(NACHSEHEN_S, SPAETESTENS_S - vergangen))
 		self._zuletzt = jetzt
 		return 0.0
@@ -45,8 +51,8 @@ _buendler = None
 _geplant = False
 
 
-def an() -> None:
-	"""NVDAs Mausabfrage bündeln (solange die Lupe läuft). Passt NVDA nicht (andere Fassung), bleibt alles wie es ist."""
+def an(zoom=None) -> None:
+	"""NVDAs Mausabfrage bündeln (solange die Lupe läuft). Passt NVDA nicht (andere Fassung), bleibt alles wie es ist. zoom: Funktion, die die Vergrößerung nennt."""
 	global _original, _eigene, _buendler
 	if _original is not None:
 		return
@@ -70,6 +76,8 @@ def an() -> None:
 		try:
 			# Töne für die Mausposition (NVDA-Einstellung) sollen fließend bleiben
 			if mouseHandler.mouseMoved and not config.conf["mouse"]["audioCoordinatesOnMouseMove"]:
+				if zoom is not None:
+					_buendler.grenze = schnellGrenze(float(zoom()))
 				pause = _buendler.warten(time.monotonic(), tuple(mouseHandler.curMousePos))
 				if pause > 0.0:
 					if not _geplant:
@@ -118,8 +126,9 @@ def _selbstpruefung() -> None:
 		assert not offen, "die letzte Abfrage fehlt"
 		return aus_
 
+	assert schnellGrenze(1.0) == 500.0 == schnellGrenze(2.0) and schnellGrenze(4.0) == 250.0 and schnellGrenze(16.0) == 200.0
 	langsam = fahrt(3.0, 100.0)
-	assert 25 <= len(langsam) <= 3.0 / ABSTAND_S + 2, len(langsam)   # dazu die erste und die letzte
+	assert 20 <= len(langsam) <= 3.0 / ABSTAND_S + 2, len(langsam)   # dazu die erste und die letzte
 	schnell = fahrt(3.0, 1200.0)
 	assert 10 <= len(schnell) <= 15, len(schnell)
 	for f, tempo in ((langsam, 100.0), (schnell, 1200.0)):

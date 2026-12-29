@@ -66,9 +66,9 @@ Der Assistent hat wenige Seiten. Jede Seite hat eine Überschrift, einen Erklär
 |---|---|
 | Willkommen | nur Text |
 | Vergrößerung | 2-, 3-, 4-, 6- oder 8-fach |
-| Farben | normal, invertiert, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz |
+| Farben | normal, invertiert, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz, dazu sechs weitere Farbpaare und fünf Farben zum Einfärben |
 | Mauszeiger | Größe, und die Farbe |
-| Schreibmarke | Hervorhebung (aus, Balken, Keile, Rahmen) und Farbe |
+| Schreibmarke | Hervorhebung (aus, Balken, Keile, Rahmen, ein Keil, Kreis) und Farbe |
 | Start | Soll die Lupe mit NVDA starten: aus, an oder wie beim Beenden |
 | Ansicht | Vollbild oder Teilung |
 | Fertig | Zusammenfassung |
@@ -179,6 +179,7 @@ Eine Taste mit "Pfeiltasten" gilt für alle vier Pfeile: hoch, runter, links, re
 | Strg+F | Neue Einfrieransicht: einen Bereich aufziehen, er erscheint als eigener Kasten in der Lupe (siehe Kapitel 10). |
 | Umschalt+F | Alle Einfrieransichten aus; ein zweites Mal innerhalb von 8 Sekunden löscht die Liste. |
 | Umschalt+K | Kontextansicht an oder aus: zeigt Zusatzinformation (Excel-Bearbeitungsleiste, Suchfeld, Meldungstext eines Dialogs, Kommentarbereich in Word) in einem Kasten (siehe Kapitel 10). |
+| Umschalt+B | Fette Schrift an oder aus |
 | N | Nur den Bildschirm vergrößern, auf dem die Maus steht; noch einmal: wieder alle Bildschirme (siehe Kapitel 5, Mehrere Bildschirme). |
 | Umschalt+N | Das Programm im Vordergrund groß auf den anderen Bildschirm legen, dort unvergrößert; noch einmal: zurückholen (siehe Kapitel 5, Mehrere Bildschirme). |
 | E | Lesezeile an oder aus. |
@@ -189,7 +190,7 @@ Eine Taste mit "Pfeiltasten" gilt für alle vier Pfeile: hoch, runter, links, re
 
 | Taste in der Schicht | Was passiert |
 |---|---|
-| C | Nächster Farbfilter: normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz. |
+| C | Nächster Farbfilter: normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz, zwei Farben, eingefärbt. Bei den letzten zwei gilt die Farbe, die Sie zuletzt in der Liste gewählt haben. |
 | I | Smarte Invertierung an oder aus. Noch einmal I stellt den vorherigen Farbfilter wieder her. |
 
 ### Zeiger, Schreibmarke und Fokus
@@ -200,7 +201,7 @@ Eine Taste mit "Pfeiltasten" gilt für alle vier Pfeile: hoch, runter, links, re
 | Umschalt+P | Nächste Farbe des Mauszeigers. |
 | L | Zeiger finden: Ringe zeigen 2,5 Sekunden, wo der Mauszeiger ist. |
 | Umschalt+L | Dauerhaften Zeiger-Lokator weiterschalten: aus, Kreis, Kreuz, Fadenkreuz. |
-| R | Schreibmarke hervorheben: aus, Balken, Keile, Rahmen. Jedes Mal die nächste Art. |
+| R | Schreibmarke hervorheben: aus, Balken, Keile, Rahmen, ein Keil, Kreis. Jedes Mal die nächste Art. |
 | F | Fokus-Rahmen an oder aus. |
 
 ### Bewegen und Merken
@@ -405,6 +406,8 @@ Taste **C** in der Schicht wechselt den Farbfilter. Es gibt fünf:
 | smart invertiert | Text und Oberflächen werden invertiert. Fotos und Bilder bleiben, wie sie sind. |
 | Helligkeit invertiert | Nur die Helligkeit wird gespiegelt, der Farbton bleibt. Weiß wird Schwarz, aber Rot bleibt rötlich und Blau bläulich. |
 | Gelb auf Schwarz | Alles wird gelb auf schwarzem Grund: Schwarze Schrift wird gelb, weißes Papier schwarz. Das gilt auch für Bilder. Die Tönung ruht dabei. |
+| zwei Farben | Das ganze Bild besteht nur noch aus zwei Farben und den Stufen dazwischen: Dunkles bekommt die erste Farbe, Helles die zweite. Zur Wahl stehen Gelb auf Dunkelblau, Weiß auf Schwarz, Schwarz auf Gelb, Grün auf Schwarz, Blau auf Gelb und Weiß auf Dunkelblau. Ist ein Fenster oder eine Seite schon dunkel, tauscht NVZoom die Farben: Der Grund bleibt in der zweiten Farbe und blendet nicht. Das geschieht kurz nach dem Wechsel zu diesem Fenster. |
+| eingefärbt | Schwarz bleibt schwarz, Weiß wird gelb, orange, grün, hellblau oder rosa. Das ist wie eine farbige Folie auf dem Papier und nimmt die Blendung. |
 
 **Smart invertiert.** Die Lupe schaut sich die Umgebung jeder Stelle an. Besteht sie fast nur aus zwei Farben (Schrift und Grund) oder aus einer ruhigen Fläche, ist es Text oder Oberfläche und wird invertiert. Verteilen sich die Farben über viele Töne (Verläufe, Fotos), ist es ein Bild und bleibt unverändert. Am Rand eines Bildes gibt es einen weichen Übergang von wenigen Pixeln. Ein ganz glatter Verlauf ohne jedes Rauschen sieht für die Lupe wie ein Bild aus.
 
@@ -437,13 +440,15 @@ Ist der Rechner zu langsam, regelt die Lupe die Qualität selbst und unsichtbar 
 
 **ClearType-Farbsäume** werden immer entfernt, dafür gibt es kein Kästchen mehr. ClearType ist Windows' Verfahren, Schrift mit bunten Randpixeln glatter zu zeigen. Bei starker Vergrößerung sieht man diese bunten Ränder. NVZoom entfernt sie.
 
+**Fette Schrift** (NVDA+Z, dann Umschalt+B, oder das Kästchen auf der Einstellungsseite NVZoom) macht alle Striche kräftiger, wenn Buchstaben zu dünn oder zu blass wirken. Abstände und Zeilenbreite bleiben gleich. Das wirkt bei „Scharf“ ab 2-fach und nur dort, wo NVZoom die Buchstaben neu zeichnet, zum Beispiel in Browsern, im Editor und in Word. In anderen Programmen ändert sich nichts.
+
 ## 7. Zeiger, Schreibmarke und Fokus
 
 ### Mauszeiger
 
 Die Lupe zeichnet einen eigenen, großen Mauszeiger.
 
-- **Größe:** Taste **P** in der Schicht. Die fünf Größen sind 1-fach, 1,5-fach, 2-fach, 3-fach und 4-fach, danach kommt "Eigener Zeiger aus". Bei der letzten zeigt die Lupe keinen eigenen Zeiger.
+- **Größe:** Taste **P** in der Schicht. Die Taste springt durch fünf Größen: 1-fach, 1,5-fach, 2-fach, 3-fach und 4-fach. Danach kommt "Eigener Zeiger aus", dann zeigt die Lupe keinen eigenen Zeiger. In den Listen (NVZoom-Fenster, Einstellungsseite) stehen 15 Größen von 1-fach bis 6-fach.
 - **Farbe:** **Umschalt+P**. Die Farben sind Standard (weiß mit schwarzem Rand, wie Windows), Invertiert, Gelb, Grün, Rot, Magenta und Cyan. Die Farben sind einfarbig bis zum Rand, wie bei ZoomText: ein heller Rand störte auf hellem, ein dunkler auf dunklem Grund. **Invertiert** wird je Bildpunkt weiß über dunklem und schwarz über hellem Grund - so bleibt der Zeiger überall gut zu sehen.
 
 ### Zeiger finden (kurz)
@@ -465,7 +470,7 @@ Taste **Umschalt+L** in der Schicht schaltet weiter: aus, Kreis, Kreuz, Fadenkre
 Auf den Einstellungsseiten (NVZoom, Gruppe "Mauszeiger und Markierungen": die Art; NVZoom: Erweitert, Gruppe "Zeiger-Lokator": die Bedingung):
 
 - "Zeiger-Lokator": die Art. Standard aus.
-- **Farbe und Größe** sind keine Felder mehr: Der Zeiger-Lokator hat die **Farbe des Mauszeigers** (Füllfarbe der Zeigerfarbe; bei "Standard Weiß/Schwarz" Gelb) und wird **mit dem Zeiger größer** (mittel bei 1-fach, groß bei 1,5- und 2-fach).
+- **Farbe und Größe** sind keine Felder mehr: Der Zeiger-Lokator hat die **Farbe des Mauszeigers** (Füllfarbe der Zeigerfarbe; bei "Standard Weiß/Schwarz" Gelb) und wird **mit dem Zeiger größer** (mittel bei 1-fach, groß ab 1,25-fach).
 - "Zeiger-Lokator zeigen": immer, oder nur bei Mausbewegung. Bei der zweiten Wahl blendet er nach etwa anderthalb Sekunden Ruhe weich aus und kommt mit der nächsten Bewegung zurück. Das Feld ist nur bedienbar, wenn der Zeiger-Lokator an ist.
 
 Die Farbfilter färben den Zeiger-Lokator nicht um. Er liegt unter dem eigenen Mauszeiger der Lupe und über dem Bild, der Schreibmarke und dem Fokus-Rahmen. Im Bedienfenster gibt es dafür noch keine Kachel.
@@ -480,6 +485,8 @@ Die Schreibmarke ist der blinkende Strich im Text. Taste **R** in der Schicht sc
 | Balken | Eine kräftige senkrechte Linie. |
 | Keile | Dreiecke oben und unten. |
 | Rahmen | Ein Rahmen um die Stelle. |
+| ein Keil | Nur das Dreieck unten. Die Zeile darüber bleibt frei. |
+| Kreis | Ein Kreis um die Stelle. |
 
 Auf der Einstellungsseite NVZoom (Gruppe "Mauszeiger und Markierungen") wählen Sie die Art. **Farbe und Stärke** sind die gemeinsame Markierungsfarbe und Markierungsstärke (siehe unten). Die Schreibmarke gibt es nur in Textfeldern (Dokument, Eingabefeld), nicht bei Schaltern und Listen.
 
@@ -577,6 +584,7 @@ Die Einstellung "Zoomschritte der Tasten" gilt für die Schicht, die direkten Ta
 | fein (Standard) | 1, 1,25, 1,5, 1,75, 2, 2,5, 3, 3,5, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64 |
 | grob | Ganze Zahlen von 1 bis 16, dann 20, 24, 32, 48, 64. |
 | stufenlos | Mal oder geteilt durch 1,25. |
+| meine Stufen | Nur die Stufen, die Sie in der Liste darunter ankreuzen (Leertaste). Die Liste erscheint erst bei dieser Wahl. Ist nichts angekreuzt, gelten die feinen Stufen. |
 
 Steht der Zoom zwischen zwei Stufen, springt die Taste zur nächsten Stufe. An den Enden (1 und 64) ertönt ein tiefer Ton.
 
@@ -628,6 +636,17 @@ NVDA liest, und die Lupe zeigt dazu **das gerade gesprochene Wort**. Die Ansicht
 - Stimmen, die keine Wörter melden: NVZoom sagt es an und hebt nur Zeilen hervor.
 - Liefert das Programm für ein Wort kein Rechteck (manche Browser-Seiten), zeigt NVZoom ersatzweise die Zeile oder das ganze Objekt.
 - Ist die Lupe aus, liest NVZoom trotzdem mit, aber ohne Marke.
+
+### Suchen und von dort weiterlesen
+
+NVZoom hat kein eigenes Suchfenster, es benutzt die Suche von NVDA. Sie geht überall, wo NVDA ein Dokument im Lesemodus zeigt, zum Beispiel auf Webseiten.
+
+1. **NVDA+Strg+F** drücken, das Wort eintippen, Eingabe drücken.
+2. Die Fundstelle steht jetzt groß in der Mitte der Lupe und ist markiert wie das gelesene Wort beim Mitlesen.
+3. **NVDA+F3** springt zum nächsten Treffer, **NVDA+Umschalt+F3** zum vorigen.
+4. **NVDA+Z, dann D** liest von der Fundstelle weiter.
+
+Die Markierung verschwindet, sobald Sie weitergehen oder das Fenster wechseln.
 
 ### Sprich-Werkzeug
 
@@ -1119,6 +1138,7 @@ Flimmert das Bild oder wird es immer wieder unscharf: NVDA-Menü > Werkzeuge > N
 | Strg+F | Neue Einfrieransicht |
 | Umschalt+F | Einfrieransichten aus (zweimal: löschen) |
 | Umschalt+K | Kontextansicht an oder aus |
+| Umschalt+B | Fette Schrift an oder aus |
 | N | Nur ein Bildschirm vergrößert, oder alle |
 | Umschalt+N | Programm auf den anderen Bildschirm oder zurück |
 | W | Sprachbefehl sagen |

@@ -500,6 +500,27 @@ private:
 	const bool mVor22Dez = GetEnvironmentVariableW(L"FREIELUPE_VOR_22DEZ", nullptr, 0) > 0;
 	bool mTestVgAlt = mVor22Dez || mVor20Dez;   // Stand bis 0.2.34: genauer Vergleich, unsichere Stellen sofort in die Kopie, nach 100 ms ohne Antwort "geändert"
 	double mTestVgSpaetMs = 0;                  // nur Selbsttest: Antworten kommen frühestens nach so vielen ms (überlastete Grafik)
+	// 28.12.2026: Was läuft (Video, pulsierender Punkt, Laufschrift), ändert sich in jeder Meldung ganz. Dort jedes Mal nachzufragen kostet Prozessor (bis zu 160 Abfragen je Bild, dazu
+	// das Warten) und sagt nichts Neues: nach VG_LAUF_SERIE Meldungen, in denen JEDES Stück anders war, gilt dieselbe Stelle bis zu VG_LAUF_FREI-mal ungeprüft als geändert.
+	static constexpr int VG_LAUF_SERIE = 4, VG_LAUF_FREI = 10;
+	struct VgLauf { RECT r; int serie, frei; double ms; };
+	std::vector<VgLauf> mVgLauf; bool mTestVgLaufAus = GetEnvironmentVariableW(L"FREIELUPE_VG_LAUF_ALT", nullptr, 0) > 0;
+	VgLauf* vgLaufSuchen(const RECT& x) {   // dieselbe Stelle, auch wenn sie etwas wächst oder schrumpft (pulsierender Ring)
+		for (VgLauf& v : mVgLauf) if (std::abs(v.r.left - x.left) <= 8 && std::abs(v.r.top - x.top) <= 8 && std::abs(v.r.right - x.right) <= 8 && std::abs(v.r.bottom - x.bottom) <= 8) return &v;
+		return nullptr;
+	}
+	void vgLaufMerken(const std::vector<RECT>& gemeldet, const std::vector<RECT>& geaendert) {
+		const double jetzt = zeitMs();
+		mVgLauf.erase(std::remove_if(mVgLauf.begin(), mVgLauf.end(), [&](const VgLauf& v) { return jetzt - v.ms > 500.0; }), mVgLauf.end());
+		for (const RECT& x : gemeldet) {
+			long long f = (long long)(x.right - x.left) * (x.bottom - x.top);
+			for (const RECT& g : geaendert) { const LONG b = std::min(x.right, g.right) - std::max(x.left, g.left), h = std::min(x.bottom, g.bottom) - std::max(x.top, g.top); if (b > 0 && h > 0) f -= (long long)b * h; }
+			VgLauf* v = vgLaufSuchen(x);
+			if (f > 0) { if (v) v->ms = -1.0e12; continue; }   // etwas war unverändert: von vorn zählen
+			if (v) { v->r = x; v->serie++; v->frei = 0; v->ms = jetzt; } else if (mVgLauf.size() < 16) mVgLauf.push_back(VgLauf{ x, 1, 0, jetzt });
+		}
+	}
+	double mVgWachS = [] { wchar_t t[16]; return GetEnvironmentVariableW(L"FREIELUPE_VG_WACH_US", t, 16) > 0 ? _wtof(t) * 1.0e-6 : 0.00015; }();
 	int mVgGrossRuhig = 0;                      // große Meldungen hintereinander ohne geänderte Pixel
 	ID3D11Texture2D* mVgKand = nullptr; ID3D11ShaderResourceView* mVgKandSicht = nullptr; UINT mVgKandB = 0, mVgKandH = 0;   // neueste Pixel der offenen Stellen
 	ID3D11Buffer* mVgKonst = nullptr;           // b5: Toleranz (nicht gebunden = 0 = genau)
@@ -616,6 +637,15 @@ private:
 	// Rückgabe (22.12.2026): true = geprüft, r sind nur noch die geänderten Stellen; false = nicht geprüft (r unverändert, alles gilt als geändert)
 	bool aenderungPruefen(ID3D11Texture2D* neu, std::vector<RECT>& r, std::vector<RECT>* unsicher = nullptr) {
 		if (!mPsVergleich || !mVsVoll || !mKopieSicht || (mKopieNeu && (!mKopieInhalt || mTestErfassungAlt)) || mScheinNr >= 0 || r.empty() || (r.size() > 64 && (mTestVgGrenzeAlt || r.size() > 4096)) || mTestOhneVergleich) return false;
+		std::vector<RECT> laeuft;
+		if (!mTestVgLaufAus && !mVgLauf.empty()) r.erase(std::remove_if(r.begin(), r.end(), [&](const RECT& x) {
+			VgLauf* v = vgLaufSuchen(x);
+			if (!v || v->serie < VG_LAUF_SERIE || v->frei >= ((long long)(x.right - x.left) * (x.bottom - x.top) * 16 <= (long long)mBreite * mHoehe ? VG_LAUF_FREI : 3) || zeitMs() - v->ms > 500.0) return false;
+			for (const VgOffen& o : mVgOffen) if (x.left < o.r.right && x.right > o.r.left && x.top < o.r.bottom && x.bottom > o.r.top) return false;   // dort steht noch ein Urteil aus
+			v->frei++; v->ms = zeitMs(); v->r = x; laeuft.push_back(x); return true;
+		}), r.end());
+		if (r.empty()) { r.swap(laeuft); return true; }
+		const std::vector<RECT> rAlle = r;
 		long long gemeldet = 0; for (const RECT& x : r) gemeldet += (long long)std::max<LONG>(0, x.right - x.left) * std::max<LONG>(0, x.bottom - x.top);
 		const bool klein = gemeldet * 16 <= (long long)mBreite * mHoehe;   // Tippen, Schreibmarke, kleine Fenster - sonst große Meldung (Startmenü, ganzer Bildschirm)
 		{ // große Rechtecke in Stücke von 256 x 256 teilen: oft ändert sich in einem ganzen gemeldeten Bildschirm nur wenig (gemessen: Windows meldete in jedem Bild
@@ -637,7 +667,7 @@ private:
 				// macht (ob sie dort die Ursache ist, ist NICHT belegt - am Laptop kam mit echten Widgets immer nur ein Rechteck je Meldung): meldet Windows viele oder sich
 				// überdeckende große Rechtecke, wurden es mehr als 160 Stücke, die Prüfung entfiel und ALLES galt als geändert. Jetzt zählt jede Stelle nur einmal (festes
 				// Raster), notfalls mit größeren Stücken: die Prüfung entfällt nicht mehr wegen der Menge.
-				if (mTestVgGrenzeAlt) return false;
+				if (mTestVgGrenzeAlt) { r.insert(r.end(), laeuft.begin(), laeuft.end()); return false; }
 				for (int st = 128; ; st *= 2) {
 					std::map<std::pair<LONG, LONG>, RECT> raster;
 					for (const RECT& x : r) {
@@ -653,7 +683,7 @@ private:
 					teile.clear(); for (const auto& p : raster) teile.push_back(p.second);
 					break;
 				}
-				if (teile.empty()) return false;
+				if (teile.empty()) { r.insert(r.end(), laeuft.begin(), laeuft.end()); return false; }
 			}
 			r.swap(teile);
 		}
@@ -666,18 +696,18 @@ private:
 			r.erase(std::remove_if(r.begin(), r.end(), [&](const RECT& x) {   // ganz in so einer Stelle: keine zweite Abfrage (eine kleine Änderung wartet aber nie auf eine große)
 				for (const VgOffen& o : mVgOffen) if (o.nochmal && (o.klein || !klein) && x.left >= o.r.left && x.right <= o.r.right && x.top >= o.r.top && x.bottom <= o.r.bottom) return true;
 				return false; }), r.end());
-			if (r.empty()) return true;
+			if (r.empty()) { r.swap(laeuft); return true; }
 		}
 
 		ID3D11ShaderResourceView* sv = nullptr;
-		if (FAILED(mGeraet->CreateShaderResourceView(neu, nullptr, &sv)) || !sv) return false;
+		if (FAILED(mGeraet->CreateShaderResourceView(neu, nullptr, &sv)) || !sv) { r.insert(r.end(), laeuft.begin(), laeuft.end()); return false; }
 		if (mVgAbfragen.size() < r.size()) mVgAbfragen.resize(r.size(), nullptr);
 		for (size_t i = 0; i < r.size(); i++) if (!mVgAbfragen[i]) {   // (eine Abfrage mit offenem Urteil wandert nach mVgOffen: hier neu anlegen)
 			mVgAbfragen[i] = vgAbfrageNeu();
-			if (!mVgAbfragen[i]) { freigeben(sv); return false; }
+			if (!mVgAbfragen[i]) { freigeben(sv); r.insert(r.end(), laeuft.begin(), laeuft.end()); return false; }
 		}
 		std::vector<char> pruefen;
-		if (!vgStellen(sv, r, mVgAbfragen.data(), pruefen)) { freigeben(sv); return false; }
+		if (!vgStellen(sv, r, mVgAbfragen.data(), pruefen)) { freigeben(sv); r.insert(r.end(), laeuft.begin(), laeuft.end()); return false; }
 		freigeben(sv);
 		const double warteS = !klein && !mTestVgAlt && mVgGrossRuhig >= 3 ? std::min(mVgWarteS, 0.002) : mVgWarteS;
 		LARGE_INTEGER f, a, j; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
@@ -692,7 +722,7 @@ private:
 			QueryPerformanceCounter(&j);
 			const double seit = double(j.QuadPart - a.QuadPart) / double(f.QuadPart);
 			if (offen == 0 || seit > warteS) break;
-			if (seit > 0.001 && !mTestVgVollWarten) feinWarten(100); else YieldProcessor();   // 23.12.2026: die erste Millisekunde wach (fast alle Antworten), danach den Prozessor freigeben
+			if (seit > mVgWachS && !mTestVgVollWarten) feinWarten(100); else YieldProcessor();   // kurz wach, danach den Prozessor freigeben (23.12.2026: 1 ms; 28.12.2026: 0,15 ms - die Antwort kommt meist nach 0,4 bis 0,7 ms)
 		}
 		QueryPerformanceCounter(&j); mTaktJetzt.vgWarteUs += int32_t(1.0e6 * double(j.QuadPart - a.QuadPart) / double(f.QuadPart));
 		size_t w = 0;
@@ -706,8 +736,10 @@ private:
 			r[w++] = r[i];
 		}
 		r.resize(w);
+		if (offen == 0) vgLaufMerken(rAlle, r);   // nur mit vollständigen Antworten: "zu spät" ist kein Beweis für eine Änderung
+		r.insert(r.end(), laeuft.begin(), laeuft.end());
 		if (neuerWeg && spaetN) vgKopieren(neu, mVgKand, *unsicher);
-		if (!klein) { if (w > 0) mVgGrossRuhig = 0; else if (spaetN == 0 && gleichN > 0) mVgGrossRuhig++; }
+		if (!klein) { if (w > 0 || !laeuft.empty()) mVgGrossRuhig = 0; else if (spaetN == 0 && gleichN > 0) mVgGrossRuhig++; }
 		return true;
 	}
 
@@ -1268,6 +1300,17 @@ public:
 				std::vector<RECT> anders{ RECT{ 300, 200, 420, 260 } };
 				quelleSetzen(q0); aenderungPruefen(neuTex, anders);
 				pruefe(gleich.empty() && !anders.empty() && std::all_of(anders.begin(), anders.end(), [](const RECT& x) { return x.left >= 300 && x.right <= 420 && x.top >= 200 && x.bottom <= 260; }), vor + "Gegenprobe Änderungs-Rechtecke: gleicher Inhalt verworfen (" + std::to_string(gleich.size()) + " übrig), geänderter bleibt (" + std::to_string(anders.size()) + ")");
+				{ // 28.12.2026: was läuft, wird nicht jedes Mal gefragt - und kommt die Stelle zur Ruhe, fällt es bald auf (mit Gegenprobe)
+					auto folge = [&](bool aus) {
+						mTestVgLaufAus = aus; mVgLauf.clear(); quelleSetzen(q0); int gefragt = 0; bool immerDa = true;
+						for (int n = 0; n < 9; n++) { mTaktJetzt = LmTaktBild{}; std::vector<RECT> v{ RECT{ 301 - n % 2, 201, 419, 259 } }; aenderungPruefen(neuTex, v); gefragt += mTaktJetzt.vgGeprueft > 0; immerDa = immerDa && !v.empty(); }
+						quelleSetzen(q1); int bis = 0; for (; bis < 30; bis++) { std::vector<RECT> v{ RECT{ 301, 201, 419, 259 } }; aenderungPruefen(neuTex, v); if (v.empty()) break; }
+						mVgLauf.clear(); mTestVgLaufAus = false; quelleSetzen(q0);
+						return std::array<int, 3>{ gefragt, immerDa ? 1 : 0, bis };
+					};
+					const auto neuF = folge(false), altF = folge(true);
+					pruefe(neuF[0] <= VG_LAUF_SERIE && neuF[1] && neuF[2] <= VG_LAUF_FREI && altF[0] == 9 && altF[2] == 0, vor + "laufende Stelle: von 9 Meldungen " + std::to_string(neuF[0]) + " geprüft (Gegenprobe " + std::to_string(altF[0]) + "), keine Änderung verloren; Ruhe nach " + std::to_string(neuF[2]) + " Meldungen erkannt");
+				}
 				mVgWarteS = warteAlt; freigeben(neuTex);
 			} else pruefe(false, vor + "Änderungs-Rechtecke prüfen: Testtextur");
 			mKopieNeu = kopieNeuAlt; mTaktJetzt = LmTaktBild{};

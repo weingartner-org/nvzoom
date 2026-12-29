@@ -43,16 +43,26 @@ FARBPAARE: tuple[Farbpaar, ...] = (
 )
 STANDARD_FARBPAAR = FARBPAARE[0].name
 
-FILTER_NAMEN = (N_("normal"), N_("invertiert"), N_("grau"), N_("zweifarbig (Beta)"), N_("smart invertiert"), N_("Helligkeit invertiert"), N_("Gelb auf Schwarz"))
+FILTER_NAMEN = (N_("normal"), N_("invertiert"), N_("grau"), N_("zweifarbig (Beta)"), N_("smart invertiert"), N_("Helligkeit invertiert"), N_("Gelb auf Schwarz"), N_("zwei Farben"), N_("eingefärbt"))
 FILTER_SMART = 4
 FILTER_ZWEIFARBIG = 3
 FILTER_HELLIGKEIT = 5  # Helligkeit spiegeln, Farbton bleibt (DLL mit lm_kannFilter)
 # 26.12.2026: Gelb auf Schwarz gibt es nur im Add-on: die Maschine invertiert und tönt voll gelb (Weiß -> Schwarz, Schwarz -> Gelb, Grau -> dunkles Gelb).
 FILTER_GELB_SCHWARZ = 6
 GELB_AUF_SCHWARZ = 0xFFEB3B  # dasselbe Gelb wie im Farbpaar "Gelb auf Schwarz"
+# 28.12.2026: weicher Verlauf zwischen zwei Farben (Maschinenfilter 6). 7 nimmt das Farbpaar aus "farbpaar", 8 Schwarz und die Farbe aus "einfaerbFarbe".
+# In den Listen steht jede Farbe als eigener Eintrag (farbWahl), damit kein weiteres Feld nötig ist; die Taste C schaltet nur zur zuletzt gewählten.
+FILTER_ZWEI_FARBEN = 7
+FILTER_EINGEFAERBT = 8
+MASCHINE_VERLAUF = 6
+EINFAERB_FARBEN: tuple[tuple[str, int], ...] = (
+	(N_("eingefärbt gelb"), 0xFFEB3B), (N_("eingefärbt orange"), 0xFFC266), (N_("eingefärbt grün"), 0x8CF09A), (N_("eingefärbt hellblau"), 0x99DAFF), (N_("eingefärbt rosa"), 0xFFBDD8),
+)
 FILTER_OHNE_SMART = 4  # Anzahl der Filter mit älterer DLL (ohne "smart invertiert")
-# Filterstufe der DLL: 0 = ohne "smart invertiert" (4 Filter), 1 / True = mit smart (5), 2 = auch "Helligkeit invertiert" und "Gelb auf Schwarz" (7)
-FILTER_ANZAHL_JE_STUFE = (FILTER_OHNE_SMART, 5, 7)
+# Filterstufe der DLL: 0 = ohne "smart invertiert" (4 Filter), 1 / True = mit smart (5), 2 = auch "Helligkeit invertiert" und "Gelb auf Schwarz" (7),
+# 3 = auch "zwei Farben" und "eingefärbt" (9)
+FILTER_ANZAHL_JE_STUFE = (FILTER_OHNE_SMART, 5, 7, 9)
+FILTER_STUFE_MAX = len(FILTER_ANZAHL_JE_STUFE) - 1
 # "zweifarbig (Beta)" ruht vorerst: nicht in den Auswahlen, nicht in der Maschine, kein Textwissen. Der Code bleibt; wer es freigibt, setzt das auf True.
 ZWEIFARBIG_FREIGEGEBEN = False
 # Befund C (09.11.): Rückmeldung verstand "bilinear / bikubisch / kantenscharf" nicht. Gespeichert und an die Maschine geschickt werden weiter deren Zahlen
@@ -113,8 +123,11 @@ def glaettungAngehoben(wert) -> int:
 	return 3
 
 # (Wert, Anzeigename); 0 = eigener Zeiger aus
-ZEIGER_STUFEN = (1.0, 1.5, 2.0, 3.0, 4.0, 0.0)   # fünf Größen (26.12.2026), dann aus
-ZEIGER_NAMEN = (N_("1-fach"), N_("1,5-fach"), N_("2-fach"), N_("3-fach"), N_("4-fach"), N_("Eigener Zeiger aus"))
+# 28.12.2026: 15 Größen in den Listen; die Taste P springt weiter durch die fünf Hauptgrößen (ZEIGER_HAUPTSTUFEN)
+ZEIGER_STUFEN = (1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0, 5.0, 6.0, 0.0)
+ZEIGER_NAMEN = (N_("1-fach"), N_("1,25-fach"), N_("1,5-fach"), N_("1,75-fach"), N_("2-fach"), N_("2,25-fach"), N_("2,5-fach"), N_("2,75-fach"), N_("3-fach"), N_("3,25-fach"),
+	N_("3,5-fach"), N_("3,75-fach"), N_("4-fach"), N_("5-fach"), N_("6-fach"), N_("Eigener Zeiger aus"))
+ZEIGER_HAUPTSTUFEN = (1.0, 1.5, 2.0, 3.0, 4.0, 0.0)
 
 # Fokus-Rahmen: benannte Farben (kein freier Farbwähler), 0xRRGGBB. Standard ist die erste.
 FOKUS_FARBEN: tuple[tuple[str, int], ...] = (
@@ -297,6 +310,17 @@ def zeigerIndex(wert: float) -> int:
 		if abs(stufe - wert) < abs(ZEIGER_STUFEN[bester] - wert):
 			bester = i
 	return bester
+
+
+def naechsteZeigerGroesse(wert) -> float:
+	"""Taste P: die nächste Hauptgröße; von einer Zwischengröße zur nächstgrößeren, nach der letzten (4-fach und darüber) aus, danach wieder 1-fach."""
+	try:
+		w = float(wert)
+	except (TypeError, ValueError):
+		return ZEIGER_HAUPTSTUFEN[0]
+	if w <= 0.0:
+		return ZEIGER_HAUPTSTUFEN[0]
+	return next((s for s in ZEIGER_HAUPTSTUFEN if s > w + 0.01), 0.0)
 
 
 def zeigerName(wert: float) -> str:
@@ -1379,6 +1403,7 @@ SCHICHT_TASTEN: tuple[Schichttaste, ...] = (
 	Schichttaste("kb:control+f", "einfrierAnsichtNeu", N_("Strg+F"), N_("neue Einfrieransicht anlegen (Bereich wählen, der in einem Kasten in der Lupe ständig vergrößert sichtbar bleibt)"), False),
 	Schichttaste("kb:shift+f", "einfrierAnsichtenAus", N_("Umschalt+F"), N_("alle Einfrieransichten ausschalten (zweimal hintereinander löscht die Liste)"), False),
 	# Kontextansicht (kontext.py): Zusatzinformation von woanders auf dem Bildschirm (Excel-Formelzeile, Suchfeld, Meldungstext) in einem Kasten der Lupe
+	Schichttaste("kb:shift+b", "fetteSchriftUmschalten", N_("Umschalt+B"), N_("Fette Schrift an oder aus (Text, den die Lupe neu zeichnet, bekommt kräftigere Striche)"), False),
 	Schichttaste("kb:shift+k", "kontextUmschalten", N_("Umschalt+K"), N_("Kontextansicht an oder aus (zeigt Zusatzinformation wie die Excel-Bearbeitungsleiste, das Suchfeld oder den Meldungstext eines Dialogs in einem Kasten)"), False),
 	# Mehrere Bildschirme (14.12.): nur den Bildschirm vergrößern, auf dem die Maus steht, oder wieder alle (Einstellung "Vergrößern auf", bildschirme.py)
 	Schichttaste("kb:n", "nurBildschirmUmschalten", "N", N_("nur den Bildschirm vergrößern, auf dem die Maus steht (noch einmal: wieder alle Bildschirme)"), False),
@@ -1428,7 +1453,7 @@ AKTIONEN = tuple(dict.fromkeys(t.aktion for t in SCHICHT_TASTEN if t.aktion not 
 NUR_MIT_LUPE = frozenset((
 	"zoomNiedriger", "zoomUmschalten", "naechsterFilter", "zeigerGroesse", "zeigerFarbeWeiter", "fokusRahmenUmschalten",
 	"ansichtUmschalten", "lesezeileUmschalten", "mausMitfuehrenUmschalten", "smartUmschalten", "schreibmarkeWeiter",
-	"zeigerLokatorWeiter", "lokatorWeiter",
+	"zeigerLokatorWeiter", "lokatorWeiter", "fetteSchriftUmschalten",
 ))
 
 
@@ -1503,10 +1528,10 @@ def zoomUmschalten(aktuell: float, vorher: float, standard: float = 3.0) -> tupl
 	return vorher, vorher
 
 
-def statusText(laeuft: bool, zoom: float, filterIndex, glaettungIndex, ansichtArtWert, lesezeile: bool, kantenscharf: bool = True) -> str:
+def statusText(laeuft: bool, zoom: float, filterIndex, glaettungIndex, ansichtArtWert, lesezeile: bool, kantenscharf: bool = True, farbe: str = "") -> str:
 	"""Satz für die Status-Ansage, z. B. "NVZoom an, 3-fach, Farbfilter normal, Glättung Weich, Ansicht Vollbild, Lesezeile aus"."""
 	try:
-		f = FILTER_NAMEN[int(begrenze(int(filterIndex), 0, len(FILTER_NAMEN) - 1))]
+		f = farbe or FILTER_NAMEN[int(begrenze(int(filterIndex), 0, len(FILTER_NAMEN) - 1))]
 	except (TypeError, ValueError):
 		f = FILTER_NAMEN[0]
 	g = glaettungName(glaettungBegrenze(glaettungIndex, kantenscharf))
@@ -1521,8 +1546,8 @@ def statusText(laeuft: bool, zoom: float, filterIndex, glaettungIndex, ansichtAr
 
 def filterWerte(smart) -> tuple[int, ...]:
 	"""Die angebotenen Filter als Zahlen der Maschine; "smart invertiert" nur, wenn die DLL es kann, "zweifarbig" nur bei ZWEIFARBIG_FREIGEGEBEN.
-	smart: Filterstufe (False/0, True/1 = mit smart, 2 = auch "Helligkeit invertiert")."""
-	alle = range(FILTER_ANZAHL_JE_STUFE[int(begrenze(int(smart), 0, 2))])
+	smart: Filterstufe (False/0, True/1 = mit smart, 2 = auch "Helligkeit invertiert", 3 = auch zwei Farben)."""
+	alle = range(FILTER_ANZAHL_JE_STUFE[int(begrenze(int(smart), 0, FILTER_STUFE_MAX))])
 	return tuple(w for w in alle if ZWEIFARBIG_FREIGEGEBEN or w != FILTER_ZWEIFARBIG)
 
 
@@ -1546,12 +1571,74 @@ def filterBegrenze(wert, smart) -> int:
 
 def filterMaschine(filterWert) -> int:
 	"""Zahl für lm_setzeFilter: "Gelb auf Schwarz" ist für die Maschine "invertiert" (die Farbe kommt von der Tönung, toenungZumFilter)."""
+	if filterWert in (FILTER_ZWEI_FARBEN, FILTER_EINGEFAERBT):
+		return MASCHINE_VERLAUF
 	return 1 if filterWert == FILTER_GELB_SCHWARZ else filterWert
 
 
 def toenungZumFilter(filterWert, name) -> tuple[int, float]:
 	"""(Farbe, Stärke) der Tönung für die Maschine: "Gelb auf Schwarz" bringt seine eigene mit, sonst gilt die gewählte."""
+	if filterWert in (FILTER_ZWEI_FARBEN, FILTER_EINGEFAERBT):
+		return toenungWerte("aus")  # die zwei Farben sollen genau die gewählten bleiben
 	return (GELB_AUF_SCHWARZ, 1.0) if filterWert == FILTER_GELB_SCHWARZ else toenungWerte(name)
+
+
+def farbWahlPaare() -> tuple[str, ...]:
+	"""Farbpaare, die es als "zwei Farben" gibt. "Gelb auf Schwarz" und "Schwarz auf Weiß" fehlen: das sind schon die Filter 6 und "grau"."""
+	return tuple(p.name for p in FARBPAARE if p.name not in ("Gelb auf Schwarz", "Schwarz auf Weiß"))
+
+
+def farbWahl(stufe) -> tuple[tuple[int, str], ...]:
+	"""Alle Einträge der Auswahlliste "Farben": (Filter, Anzeigename). Zwei Farben und eingefärbt stehen mit jeder Farbe einzeln darin."""
+	erg: list[tuple[int, str]] = []
+	for w in filterWerte(stufe):
+		if w == FILTER_ZWEI_FARBEN:
+			erg += [(w, n) for n in farbWahlPaare()]
+		elif w == FILTER_EINGEFAERBT:
+			erg += [(w, n) for n, _f in EINFAERB_FARBEN]
+		else:
+			erg.append((w, FILTER_NAMEN[w]))
+	return tuple(erg)
+
+
+def farbName(filterWert, farbpaar, einfaerbFarbe) -> str:
+	"""Anzeigename des gewählten Filters, bei zwei Farben und eingefärbt mit der Farbe; unbekannte gespeicherte Namen ergeben den ersten."""
+	if filterWert == FILTER_ZWEI_FARBEN:
+		return farbpaar if farbpaar in farbWahlPaare() else farbWahlPaare()[0]
+	if filterWert == FILTER_EINGEFAERBT:
+		return einfaerbFarbe if any(n == einfaerbFarbe for n, _f in EINFAERB_FARBEN) else EINFAERB_FARBEN[0][0]
+	return FILTER_NAMEN[filterWert]
+
+
+def farbWahlIndex(filterWert, farbpaar, einfaerbFarbe, stufe) -> int:
+	f = filterBegrenze(filterWert, stufe)
+	return farbWahl(stufe).index((f, farbName(f, farbpaar, einfaerbFarbe)))
+
+
+def farbWahlWerte(index, stufe) -> dict:
+	"""Einstellungen (Schlüssel -> Wert) zum Eintrag der Liste; Unbrauchbares ergibt "normal"."""
+	liste = farbWahl(stufe)
+	try:
+		f, name = liste[int(index)] if 0 <= int(index) < len(liste) else liste[0]
+	except (TypeError, ValueError):
+		f, name = liste[0]
+	werte = {"filter": f}
+	if f == FILTER_ZWEI_FARBEN:
+		werte["farbpaar"] = name
+	elif f == FILTER_EINGEFAERBT:
+		werte["einfaerbFarbe"] = name
+	return werte
+
+
+def verlaufFarben(filterWert, farbpaar, einfaerbFarbe):
+	"""(Schrift, Grund) für lm_setzeZweifarbig, None bei den anderen Filtern. Dunkles bekommt die Schriftfarbe, Helles die Grundfarbe."""
+	name = farbName(filterWert, farbpaar, einfaerbFarbe)
+	if filterWert == FILTER_ZWEI_FARBEN:
+		p = farbpaarNachName(name)
+		return p.schrift, p.grund
+	if filterWert == FILTER_EINGEFAERBT:
+		return 0x000000, dict(EINFAERB_FARBEN)[name]
+	return None
 
 
 def filterWahlIndex(wert, smart) -> int:
@@ -1577,8 +1664,8 @@ def naechsterFilter(wert, smart) -> int:
 def smartUmschalten(filterWert, vorher) -> tuple[int, int]:
 	"""Taste I: ist "smart invertiert" an, zurück auf den gemerkten Filter (nie wieder smart); sonst den heutigen Filter
 	merken und smart einschalten. Ergebnis: (neuer Filter, gemerkter Filter)."""
-	f = filterBegrenze(filterWert, 2)
-	v = filterBegrenze(vorher, 2)
+	f = filterBegrenze(filterWert, FILTER_STUFE_MAX)
+	v = filterBegrenze(vorher, FILTER_STUFE_MAX)
 	if f == FILTER_SMART:
 		if v == FILTER_SMART:
 			v = 0
@@ -1700,8 +1787,8 @@ def naechsteZeigerFarbe(name) -> str:
 	return ZEIGER_FARBEN[(zeigerFarbeIndex(name) + 1) % len(ZEIGER_FARBEN)][0]
 
 
-# Schreibmarke hervorheben: Art (0 aus, 1 Balken, 2 Keile, 3 Rahmen), benannte Farbe, benannte Dicke (Pixel der Ausgabe)
-SCHREIBMARKE_ARTEN = (N_("aus"), N_("Balken"), N_("Keile"), N_("Rahmen"))
+# Schreibmarke hervorheben: Art (0 aus, 1 Balken, 2 Keile, 3 Rahmen, 4 ein Keil unten, 5 Kreis; neue ans Ende, die Zahl ist gespeichert), benannte Farbe, benannte Dicke (Pixel der Ausgabe)
+SCHREIBMARKE_ARTEN = (N_("aus"), N_("Balken"), N_("Keile"), N_("Rahmen"), N_("ein Keil"), N_("Kreis"))
 SCHREIBMARKE_FARBEN: tuple[tuple[str, int], ...] = (
 	(N_("Rot"), 0xFF2020),
 	(N_("Orange"), 0xFF8000),
@@ -1719,7 +1806,7 @@ ZEIGER_FINDER_MS = 2500
 
 
 def schreibmarkeArt(wert) -> int:
-	"""Art 0 bis 3; Unbrauchbares ergibt 0 (aus)."""
+	"""Art 0 bis 5; Unbrauchbares ergibt 0 (aus)."""
 	try:
 		return int(begrenze(int(wert), 0, len(SCHREIBMARKE_ARTEN) - 1))
 	except (TypeError, ValueError):
@@ -1819,8 +1906,14 @@ def _selbsttest() -> None:
 		assert 0 <= p.schrift <= 0xFFFFFF and 0 <= p.grund <= 0xFFFFFF and 0 <= p.marke <= 0xFFFFFF
 		assert p.schrift != p.grund
 	assert len(ZEIGER_STUFEN) == len(ZEIGER_NAMEN)
-	assert [zeigerIndex(w) for w in ZEIGER_STUFEN] == [0, 1, 2, 3, 4, 5]
-	assert zeigerIndex(1.4) == 1 and zeigerName(0.0) == "Eigener Zeiger aus"
+	assert [zeigerIndex(w) for w in ZEIGER_STUFEN] == list(range(16)) and len(set(ZEIGER_NAMEN)) == 16
+	w, folge = 1.0, []
+	for _i in range(6):
+		w = naechsteZeigerGroesse(w)
+		folge.append(w)
+	assert folge == [1.5, 2.0, 3.0, 4.0, 0.0, 1.0] and [naechsteZeigerGroesse(w) for w in (1.25, 3.75, 6.0, "x")] == [1.5, 4.0, 0.0, 1.0]
+	assert all(s in ZEIGER_STUFEN for s in ZEIGER_HAUPTSTUFEN)
+	assert zeigerIndex(1.4) == 2 and zeigerName(0.0) == "Eigener Zeiger aus"
 	assert hoeheNachProzent(0.18) == 18 and hoeheNachProzent(0.9) == 50 and hoeheNachProzent(0.0) == 5
 	assert abs(prozentNachHoehe(18) - 0.18) < 1e-9
 	assert schriftIndex("Verdana") == 1 and schriftIndex("x") == 0
@@ -2044,7 +2137,24 @@ def _selbsttestEtappeA() -> None:
 	# zweifarbig ruht: nicht in der Auswahl, ein gespeicherter Wert 3 gilt als normal, die Zahlen der Maschine bleiben (smart 4, Helligkeit 5)
 	assert ZWEIFARBIG_FREIGEGEBEN is False and filterWerte(2) == (0, 1, 2, 4, 5, 6) and filterWerte(1) == (0, 1, 2, 4) and filterWerte(0) == (0, 1, 2)
 	assert filterNamen(True) == ("normal", "invertiert", "grau", "smart invertiert") and filterNamen(False) == ("normal", "invertiert", "grau")
-	assert filterNamen(2) == ("normal", "invertiert", "grau", "smart invertiert", "Helligkeit invertiert", "Gelb auf Schwarz") and filterNamen(9) == filterNamen(2)
+	assert filterNamen(2) == ("normal", "invertiert", "grau", "smart invertiert", "Helligkeit invertiert", "Gelb auf Schwarz") and filterNamen(9) == filterNamen(3) == filterNamen(2) + ("zwei Farben", "eingefärbt")
+	# zwei Farben und eingefärbt (28.12.): jede Farbe ein Eintrag, Taste C nur die Filter
+	assert farbWahl(2) == tuple(zip(filterWerte(2), filterNamen(2))) and len(farbWahl(3)) == 6 + 6 + 5 and len({n for _f, n in farbWahl(3)}) == 17
+	for i, (f, n) in enumerate(farbWahl(3)):
+		w = farbWahlWerte(i, 3)
+		assert farbWahlIndex(w["filter"], w.get("farbpaar", "x"), w.get("einfaerbFarbe", "x"), 3) == i and w["filter"] == f and farbName(f, w.get("farbpaar"), w.get("einfaerbFarbe")) == n
+	assert farbWahlWerte(99, 3) == farbWahlWerte("x", 3) == {"filter": 0} and farbWahlIndex(7, "Gelb auf Schwarz", "", 3) == 6 and farbWahlIndex(8, "", "?", 3) == 12 and farbWahlIndex(7, "", "", 2) == 5
+	assert verlaufFarben(7, "Blau auf Gelb", "") == (0x0000CC, 0xFFEB3B) and verlaufFarben(8, "", "eingefärbt rosa") == (0, 0xFFBDD8) and verlaufFarben(6, "", "") is None and verlaufFarben(0, "", "") is None
+	assert [naechsterFilter(w, 3) for w in (6, 7, 8)] == [7, 8, 0] and [filterMaschine(w) for w in (7, 8)] == [6, 6] and toenungZumFilter(7, "Sepia")[1] == 0.0 and smartUmschalten(8, 0) == (4, 8)
+	assert ", Farbfilter Blau auf Gelb," in statusText(True, 2.0, 7, 3, 0, False, farbe="Blau auf Gelb")
+	# Kontrast nach WCAG, wie der Verlauf rechnet: schwarze Schrift auf Weiß mindestens 9:1, graue (4,54:1 im Original) mindestens 3,8:1
+	def _lum(c):
+		return sum(k * (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4) for k, v in zip((0.2126, 0.7152, 0.0722), c))
+	for f, n in farbWahl(3)[6:]:
+		s, g = ([((c >> b) & 255) / 255 for b in (16, 8, 0)] for c in verlaufFarben(f, n, n))
+		for grau, soll in ((0.0, 9.0), (0x76 / 255, 3.8)):
+			hell, dunkel = sorted((_lum(g), _lum([a + (e - a) * grau for a, e in zip(s, g)])), reverse=True)
+			assert (hell + 0.05) / (dunkel + 0.05) >= soll, (n, grau, (hell + 0.05) / (dunkel + 0.05))
 	assert FILTER_NAMEN[FILTER_HELLIGKEIT] == "Helligkeit invertiert"
 	assert [filterBegrenze(w, 2) for w in (0, 3, 4, 5, 6, 7, -1, "x")] == [0, 0, 4, 5, 6, 6, 0, 0] and filterBegrenze(5, True) == 4 and filterBegrenze(5, False) == 2
 	assert [filterWahlIndex(w, 2) for w in (0, 1, 2, 3, 4, 5, 6)] == [0, 1, 2, 0, 3, 4, 5] and [filterAusWahl(i, 2) for i in (0, 3, 4, 5, 9, "x")] == [0, 4, 5, 6, 0, 0]
@@ -2085,9 +2195,9 @@ def _selbsttestEtappeA() -> None:
 	assert naechsteZeigerFarbe(ZEIGER_FARBEN[-1][0]) == ZEIGER_FARBEN[0][0] and naechsteZeigerFarbe("Gelb/Schwarz") == "Grün" and naechsteZeigerFarbe("Gelb") == "Grün"
 	assert all(f in (0xFFFFFFFF, ZEIGER_INVERTIERT) or 0 <= f <= 0xFFFFFF for _n, f, _r in ZEIGER_FARBEN) and all(f == r for _n, f, r in ZEIGER_FARBEN), "einfarbig bis zum Rand"
 	# Schreibmarke
-	assert SCHREIBMARKE_ARTEN == ("aus", "Balken", "Keile", "Rahmen")
-	assert [schreibmarkeArt(w) for w in (0, 3, 4, -1, "x", None, "2")] == [0, 3, 3, 0, 0, 0, 2]
-	assert [naechsteSchreibmarke(a) for a in range(4)] == [1, 2, 3, 0]
+	assert SCHREIBMARKE_ARTEN == ("aus", "Balken", "Keile", "Rahmen", "ein Keil", "Kreis")
+	assert [schreibmarkeArt(w) for w in (0, 3, 9, -1, "x", None, "2")] == [0, 3, 5, 0, 0, 0, 2]
+	assert [naechsteSchreibmarke(a) for a in range(6)] == [1, 2, 3, 4, 5, 0]
 	assert schreibmarkeFarbeNamen()[0] == "Rot" and len(set(schreibmarkeFarbeNamen())) == len(SCHREIBMARKE_FARBEN)
 	assert schreibmarkeFarbeWert("Rot") == 0xFF2020 and schreibmarkeFarbeWert("gibt es nicht") == 0xFF2020 and schreibmarkeFarbeWert("Gelb") == 0xFFFF00
 	assert all(0 <= w <= 0xFFFFFF for _n, w in SCHREIBMARKE_FARBEN) and len({w for _n, w in SCHREIBMARKE_FARBEN}) == len(SCHREIBMARKE_FARBEN)
@@ -2397,6 +2507,30 @@ def hatRechtsNachLinks(text: str) -> bool:
 	return any(lo <= ord(z) <= hi for z in text for lo, hi in _RTL_BEREICHE)
 
 
+def nebenFenster(mitte, orte):
+	"""Zweites Programm in der Ansicht: orte = (Fenster, UIA) an den Rändern. Nur, was an mindestens zwei Stellen liegt (keine Taskleiste, kein schmaler Streifen)."""
+	zahl: dict = {}
+	for o in orte:
+		if o[0] and o[0] != mitte[0]:
+			zahl[o] = zahl.get(o, 0) + 1
+	beste = max(zahl, key=lambda o: zahl[o], default=None)
+	return beste if beste is not None and zahl[beste] >= 2 else None
+
+
+def laeufeVerbinden(laeufe) -> list:
+	"""Kurze Stücke, die der Browser getrennt meldet, obwohl sie ohne Lücke nebeneinander stehen und gleich aussehen (Fußnote "[" "1" "]"), zu einem Lauf verbinden:
+	einzeln sind sie zu schmal, um sie sicher zu erkennen, und blieben Pixelbild (28.12.2026)."""
+	aus: list = []
+	for l in sorted(laeufe, key=lambda l: (l.y, l.x)):
+		v = aus[-1] if aus else None
+		if (v is not None and -1 <= v.x + v.breite - l.x <= 2 and min(len(v.text), len(l.text)) <= 3 and l.x > v.x
+				and (v.y, v.hoehe, v.grundlinie, v.schriftPx, v.gewicht, v.kursiv, v.farbe, v.grund, v.schriftart) == (l.y, l.hoehe, l.grundlinie, l.schriftPx, l.gewicht, l.kursiv, l.farbe, l.grund, l.schriftart)):
+			aus[-1] = v._replace(breite=l.x + l.breite - v.x, text=v.text + l.text)
+		else:
+			aus.append(l)
+	return aus
+
+
 def laufAusStueck(stueck: LaufStueck, rechteck, dpi: int) -> TextLauf | None:
 	"""Baut den Lauf für die Maschine aus einem Stück, dem Rechteck (links, oben, rechts, unten; Desktop-Pixel) und der DPI. None, wenn etwas nicht verlässlich ist
 	(Schriftart oder Größe unbekannt, Rechteck unbrauchbar, Schrift nicht zeichenbar, Text von rechts nach links)."""
@@ -2525,6 +2659,10 @@ def _selbsttestTextNeu() -> None:
 	# Formatfeld
 	f = formatAusFeld({"font-name": "Segoe UI", "font-size": "11 pt", "bold": True, "color": Farbe(0, 0, 255)})
 	assert f == Formatierung("Segoe UI", 11.0, True, False, 0x0000FF, False)
+	assert nebenFenster((5, True), [(5, True)] * 5 + [(7, False)] * 3) == (7, False) and nebenFenster((5, True), [(5, True)] * 7 + [(7, False)]) is None is nebenFenster((5, True), [(0, False)] * 8)
+	_l = lambda x, b, t, **k: TextLauf(**{**dict(x=x, y=5, breite=b, hoehe=20, grundlinie=0, schriftPx=20.0, gewicht=400, kursiv=0, farbe=1, grund=2, schriftart="Arial", text=t), **k})
+	assert [(l.x, l.breite, l.text) for l in laeufeVerbinden([_l(12, 7, "]"), _l(0, 7, "["), _l(5, 7, "1"), _l(30, 9, "a")])] == [(0, 19, "[1]"), (30, 9, "a")]
+	assert len(laeufeVerbinden([_l(0, 7, "["), _l(7, 6, "1", farbe=9)])) == 2 == len(laeufeVerbinden([_l(0, 40, "lang"), _l(40, 40, "Wort")]))  # andere Farbe, lange Stücke: bleiben
 	assert formatAusFeld({"font-name": "Arial", "underline": True}).unbrauchbar and formatAusFeld({"font-name": "Arial", "strikethrough": True}).unbrauchbar
 	assert formatAusFeld({"font-name": "Arial", "text-position": "super"}).unbrauchbar and not formatAusFeld({"font-name": "Arial", "text-position": "baseline"}).unbrauchbar
 	assert formatAusFeld({}).art == "" and formatAusFeld(None).art == "" and formatAusFeld({"font-name": 5}).art == ""
@@ -2805,9 +2943,12 @@ def startSoll(modus, zuletzt) -> bool:
 
 
 # --- Feste Zoomschritte für die Tasten ---
-ZOOM_SCHRITTE_NAMEN = (N_("fein (feste Stufen)"), N_("grob (ganze Zahlen)"), N_("stufenlos (mal 1,25)"))
+ZOOM_SCHRITTE_NAMEN = (N_("fein (feste Stufen)"), N_("grob (ganze Zahlen)"), N_("stufenlos (mal 1,25)"), N_("meine Stufen"))
+ZOOM_EIGEN = 3
 ZOOM_FEIN = tuple(sorted(set(ZOOM_STUFEN) | {7.0, 14.0, 28.0, 40.0, 56.0}))
 ZOOM_GROB = tuple(float(z) for z in range(1, 17)) + (20.0, 24.0, 32.0, 48.0, 64.0)
+ZOOM_ANGEBOT = tuple(sorted(set(ZOOM_FEIN) | set(ZOOM_GROB)))  # was man bei "meine Stufen" ankreuzen kann
+ZOOM_EIGENE_STANDARD = "1 2 3 4 6 8 12 16"  # Einstellung zoomEigene: Zahlen mit Leerzeichen (Kommas würden in nvda.ini zur Liste)
 ZOOM_FAKTOR = 1.25  # stufenlos: wie bisher
 ZOOM_TOLERANZ = 0.005  # so nah an einer Stufe zählt ein Wert als "auf der Stufe"
 
@@ -2819,13 +2960,30 @@ def zoomSchritteBegrenze(wert) -> int:
 		return 0
 
 
-def zoomListe(modus):
-	"""Die Stufenliste zum Modus; None bei "stufenlos"."""
+def zoomEigeneStufen(text) -> tuple[float, ...]:
+	"""Gespeicherte eigene Stufen -> aufsteigende Stufen aus dem Angebot; Unbekanntes fällt weg, nichts angekreuzt = leer."""
+	werte = set()
+	for teil in str(text or "").split():
+		try:
+			werte.add(float(teil))
+		except ValueError:
+			pass
+	return tuple(z for z in ZOOM_ANGEBOT if z in werte)
+
+
+def zoomEigeneText(stufen) -> str:
+	return " ".join(f"{float(z):g}" for z in stufen)
+
+
+def zoomListe(modus, eigene=ZOOM_EIGENE_STANDARD):
+	"""Die Stufenliste zum Modus; None bei "stufenlos". Eigene Stufen: ist nichts angekreuzt, gelten die feinen."""
 	m = zoomSchritteBegrenze(modus)
+	if m == ZOOM_EIGEN:
+		return zoomEigeneStufen(eigene) or ZOOM_FEIN
 	return ZOOM_FEIN if m == 0 else ZOOM_GROB if m == 1 else None
 
 
-def naechsterZoom(aktuell, hoch: bool, modus=0) -> float:
+def naechsterZoom(aktuell, hoch: bool, modus=0, eigene=ZOOM_EIGENE_STANDARD) -> float:
 	"""Der Zoom nach einem Tastendruck: in den Listen zur nächsthöheren/-niedrigeren Stufe (auch von krummen Werten aus), stufenlos mal/geteilt 1,25.
 	An den Enden bleibt der Wert stehen (1 und 64)."""
 	try:
@@ -2833,18 +2991,18 @@ def naechsterZoom(aktuell, hoch: bool, modus=0) -> float:
 	except (TypeError, ValueError):
 		z = ZOOM_MIN
 	z = begrenze(z, ZOOM_MIN, ZOOM_MAX)
-	liste = zoomListe(modus)
+	liste = zoomListe(modus, eigene)
 	if liste is None:
 		return round(begrenze(z * ZOOM_FAKTOR if hoch else z / ZOOM_FAKTOR, ZOOM_MIN, ZOOM_MAX), 4)
 	if hoch:
 		for s in liste:
 			if s > z + ZOOM_TOLERANZ:
 				return s
-		return liste[-1]
+		return z  # nichts darüber: stehen bleiben (bei eigenen Stufen kann der Zoom schon darüber liegen)
 	for s in reversed(liste):
 		if s < z - ZOOM_TOLERANZ:
 			return s
-	return liste[0]
+	return z
 
 
 # --- Ausrichtung "innerhalb der Kante" ---
@@ -3375,13 +3533,18 @@ def _selbsttestWelle1B() -> None:
 	assert naechsterZoom(1.953125, True, 2) == round(1.953125 * 1.25, 4) != 2.0
 	# Enden
 	assert naechsterZoom(64.0, True, 0) == 64.0 and naechsterZoom(1.0, False, 0) == 1.0 and naechsterZoom(64.0, True, 2) == 64.0 and naechsterZoom(1.0, False, 2) == 1.0
-	assert naechsterZoom(100.0, True, 1) == 64.0 and naechsterZoom(0.2, False, 1) == 1.0 and naechsterZoom("x", True, 0) == 1.25 and naechsterZoom(None, True, 9) == 1.25
+	assert naechsterZoom(100.0, True, 1) == 64.0 and naechsterZoom(0.2, False, 1) == 1.0 and naechsterZoom("x", True, 0) == 1.25 and naechsterZoom(None, True, 9) == 2.0
 	# jede Stufe der Liste ist von unten wie von oben erreichbar, ohne Stufen auszulassen
 	for modus in (0, 1):
 		liste = zoomListe(modus)
 		for a, b in zip(liste, liste[1:]):
 			assert naechsterZoom(a, True, modus) == b and naechsterZoom(b, False, modus) == a, (modus, a, b)
-	assert zoomListe(2) is None and zoomSchritteBegrenze(7) == 2 and zoomSchritteBegrenze("x") == 0
+	assert zoomListe(2) is None and zoomSchritteBegrenze(7) == ZOOM_EIGEN and zoomSchritteBegrenze("x") == 0
+	# eigene Stufen
+	assert zoomEigeneStufen("8 2 x 2 3.3 1.5") == (1.5, 2.0, 8.0) and zoomEigeneStufen("") == () and zoomEigeneStufen(None) == () and zoomEigeneText((1.0, 1.25, 16.0)) == "1 1.25 16"
+	assert zoomEigeneStufen(zoomEigeneText(ZOOM_ANGEBOT)) == ZOOM_ANGEBOT and len(zoomEigeneStufen(ZOOM_EIGENE_STANDARD)) == 8 and set(ZOOM_STUFEN) <= set(ZOOM_ANGEBOT)
+	assert naechsterZoom(2.0, True, 3, "2 8") == 8.0 and naechsterZoom(3.0, False, 3, "2 8") == 2.0 and naechsterZoom(2.0, True, 0, "2 8") == 2.5  # Gegenprobe: fein kennt die eigenen nicht
+	assert naechsterZoom(16.0, True, 3, "2 8") == 16.0 and naechsterZoom(1.0, False, 3, "2 8") == 1.0 and naechsterZoom(2.0, True, 3, "") == 2.5  # nie in die falsche Richtung; leer = fein
 	# Ausrichtung: Ansicht 960x540 bei (1440, 810)-(2400, 1350); Rand 15 % = 144 x 81
 	ans = (1440, 810, 2400, 1350)
 	assert kanteMitte(ans, (1900, 1000, 1901, 1001), 15) is None          # mitten drin: nichts tun

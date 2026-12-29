@@ -32,11 +32,11 @@ In der Schicht (erst NVDA+Z, dann die Taste):
 | Pfeil hoch / runter (Zoom ein/aus) | Pfeil hoch / Pfeil runter (auch Ziffernblock Plus/Minus) | Vergrößerung erhöhen / verringern, Schicht bleibt 2 s offen |
 | Eingabe (Zoom und 1x umschalten) | Eingabe | zwischen Vergrößerung und 1-fach umschalten. **Neu:** die Lupe merkt sich die Vergrößerung und springt wieder dorthin zurück |
 | Strg+Eingabe (ZoomText ein/aus) | Strg+Eingabe | Lupe an oder aus |
-| C (Farbe verbessern) | C | nächster Farbfilter (normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz) |
+| C (Farbe verbessern) | C | nächster Farbfilter (normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz, zwei Farben, eingefärbt; die letzten zwei mit der zuletzt gewählten Farbe) |
 | I (Smart Invert) | I | smarte Invertierung an oder aus: Text, Flächen und Oberflächen werden invertiert, Fotos und Bilder bleiben, wie sie sind. Noch einmal I stellt den vorherigen Farbfilter wieder her |
-| P (Zeiger) | P | Mauszeiger-Größe wechseln |
+| P (Zeiger) | P | Mauszeiger-Größe wechseln (fünf Hauptgrößen; alle 15 stehen in den Listen) |
 | - | Umschalt+P | nächste Mauszeiger-Farbe (Standard, Invertiert, Gelb, Grün, Rot, Magenta, Cyan) |
-| R (Schreibmarke) | R | Schreibmarke hervorheben: aus, Balken, Keile, Rahmen (jedes Mal die nächste Art) |
+| R (Schreibmarke) | R | Schreibmarke hervorheben: aus, Balken, Keile, Rahmen, ein Keil, Kreis (jedes Mal die nächste Art) |
 | L (View Locator) | L | Zeiger finden: für 2,5 Sekunden zeigen schrumpfende Ringe, wo der Mauszeiger ist |
 | F (Fokus) | F | Fokus-Rahmen an oder aus |
 | Z (Fensterart, Zoom Window Type) | Z (auch V) | nächste Ansicht, immer in dieser Reihenfolge: Vollbild, Lupenfenster, Zeilenlupe, angedockt links, rechts, oben, unten, dann wieder Vollbild |
@@ -73,6 +73,7 @@ In der Schicht (erst NVDA+Z, dann die Taste):
 | Einfrieransicht (Freeze View) | Strg+F | **Neue Einfrieransicht** anlegen: Bereich wählen, der danach in einem Kasten in der Lupe ständig vergrößert sichtbar bleibt (siehe Abschnitt Einfrieransichten) |
 | - | Umschalt+F | **Alle Einfrieransichten aus**; zweimal hintereinander (innerhalb von 8 Sekunden) löscht die Liste |
 | Kontextansicht (Context View) | Umschalt+K | **Kontextansicht an oder aus**: zeigt Zusatzinformation (Excel-Bearbeitungsleiste, Suchfeld, Meldungstext eines Dialogs) in einem Kasten (siehe Abschnitt Kontextansicht) |
+| Fette Schrift (xFont Bold) | Umschalt+B | **Fette Schrift an oder aus**: Text, den die Lupe neu zeichnet, bekommt kräftigere Striche. |
 | - | Escape | Schicht verlassen |
 
 ### Die Ansichtsarten (wie ZoomTexts "Zoom Window Type")
@@ -103,6 +104,7 @@ Alle Einstellungen dieses Abschnitts stehen auf der Einstellungsseite **NVZoom: 
 | fein (Standard) | 1, 1,25, 1,5, 1,75, 2, 2,5, 3, 3,5, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64 |
 | grob | ganze Zahlen 1 bis 16, dann 20, 24, 32, 48, 64 |
 | stufenlos | mal oder geteilt durch 1,25 (wie früher) |
+| meine Stufen | nur die angekreuzten Stufen (`zoomEigene`) |
 
 Steht der Zoom zwischen zwei Stufen (zum Beispiel nach dem Mausrad), springt die Taste zur nächsthöheren oder nächstniedrigeren Stufe. An den Enden (1 und 64) ertönt ein tiefer Ton.
 
@@ -305,6 +307,7 @@ Ein Kasten in der Lupe, der **automatisch Zusatzinformation von woanders auf dem
 | Taste (erst NVDA+Z) | Was passiert |
 |---|---|
 | Umschalt+K | **Kontextansicht an oder aus**, mit Ansage. (K allein bleibt "Maus mitführen".) |
+| Umschalt+B | **Fette Schrift an oder aus**, mit Ansage. |
 
 | Regel | Wann | Zeigt |
 |---|---|---|
@@ -341,13 +344,13 @@ Alles hier steht auch auf den Einstellungsseiten (NVDA-Menü, Einstellungen, **N
 
 | Einstellung | Auswahl |
 |---|---|
-| Farbfilter | normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz |
+| Farbfilter | normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz, sechs weitere Farbpaare, eingefärbt in fünf Farben |
 | Helligkeit | -50 % bis +50 % in Schritten von 10 (0 = unverändert) |
 | Kontrast | -50 % bis +50 % (-50 % = halb so viel Kontrast, +50 % = doppelt so viel) |
 | Sättigung | -50 % bis +50 % (-50 % = ganz grau, +50 % = doppelt so kräftig) |
 | Tönung | aus, Sepia, Blau, Gelb, Grün, Rot (färbt den Grund der ganzen Ansicht leicht ein) |
 | Mauszeiger-Farbe | Standard, Invertiert, Gelb, Grün, Rot, Magenta, Cyan (einfarbig bis zum Rand; Invertiert: hell auf dunklem, dunkel auf hellem Grund) |
-| Schreibmarke hervorheben | aus, Balken (kräftige senkrechte Linie), Keile (Dreiecke oben und unten), Rahmen |
+| Schreibmarke hervorheben | aus, Balken (kräftige senkrechte Linie), Keile (Dreiecke oben und unten), Rahmen, ein Keil (nur unten), Kreis |
 | Schreibmarken-Farbe | Rot, Orange, Gelb, Grün, Cyan, Magenta, Weiß |
 | Schreibmarken-Dicke | dünn, mittel, dick, sehr dick |
 | Ansicht | Vollbild, Lupenfenster, Zeilenlupe, angedockt links, rechts, oben, unten (Reihenfolge wie bei der Taste Z) |
@@ -422,9 +425,9 @@ Beim **ersten Start** des Add-ons (Konfig `assistentGezeigt`, Standard aus) und 
 |---|---|
 | Willkommen | nur Text |
 | Vergrößerung | 2-, 3-, 4-, 6-, 8-fach |
-| Farben | normal, invertiert, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz (nur, was die Lupenmaschine kann) |
+| Farben | normal, invertiert, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz, zwei Farben, eingefärbt (nur, was die Lupenmaschine kann) |
 | Mauszeiger | Größe; Farbe (mit neuer Lupenmaschine) |
-| Schreibmarke | Hervorhebung (aus, Balken, Keile, Rahmen) und Farbe (mit neuer Lupenmaschine) |
+| Schreibmarke | Hervorhebung (aus, Balken, Keile, Rahmen, ein Keil, Kreis) und Farbe (mit neuer Lupenmaschine) |
 | Start | Lupe beim Start von NVDA: aus, an, wie beim Beenden |
 | Ansicht | Vollbild oder Teilung (Lupe oben, rechts, unten, links; Teilung nur mit neuer Lupenmaschine) |
 | Fertig | Zusammenfassung der Auswahl |

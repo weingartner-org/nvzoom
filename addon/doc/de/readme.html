@@ -111,9 +111,9 @@ strong { font-weight: 700; }
 <tbody>
 <tr><td>Willkommen</td><td>nur Text</td></tr>
 <tr><td>Vergrößerung</td><td>2-, 3-, 4-, 6- oder 8-fach</td></tr>
-<tr><td>Farben</td><td>normal, invertiert, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz</td></tr>
+<tr><td>Farben</td><td>normal, invertiert, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz, dazu sechs weitere Farbpaare und fünf Farben zum Einfärben</td></tr>
 <tr><td>Mauszeiger</td><td>Größe, und die Farbe</td></tr>
-<tr><td>Schreibmarke</td><td>Hervorhebung (aus, Balken, Keile, Rahmen) und Farbe</td></tr>
+<tr><td>Schreibmarke</td><td>Hervorhebung (aus, Balken, Keile, Rahmen, ein Keil, Kreis) und Farbe</td></tr>
 <tr><td>Start</td><td>Soll die Lupe mit NVDA starten: aus, an oder wie beim Beenden</td></tr>
 <tr><td>Ansicht</td><td>Vollbild oder Teilung</td></tr>
 <tr><td>Fertig</td><td>Zusammenfassung</td></tr>
@@ -202,6 +202,7 @@ strong { font-weight: 700; }
 <tr><td>Strg+F</td><td>Neue Einfrieransicht: einen Bereich aufziehen, er erscheint als eigener Kasten in der Lupe (siehe Kapitel 10).</td></tr>
 <tr><td>Umschalt+F</td><td>Alle Einfrieransichten aus; ein zweites Mal innerhalb von 8 Sekunden löscht die Liste.</td></tr>
 <tr><td>Umschalt+K</td><td>Kontextansicht an oder aus: zeigt Zusatzinformation (Excel-Bearbeitungsleiste, Suchfeld, Meldungstext eines Dialogs, Kommentarbereich in Word) in einem Kasten (siehe Kapitel 10).</td></tr>
+<tr><td>Umschalt+B</td><td>Fette Schrift an oder aus</td></tr>
 <tr><td>N</td><td>Nur den Bildschirm vergrößern, auf dem die Maus steht; noch einmal: wieder alle Bildschirme (siehe Kapitel 5, Mehrere Bildschirme).</td></tr>
 <tr><td>Umschalt+N</td><td>Das Programm im Vordergrund groß auf den anderen Bildschirm legen, dort unvergrößert; noch einmal: zurückholen (siehe Kapitel 5, Mehrere Bildschirme).</td></tr>
 <tr><td>E</td><td>Lesezeile an oder aus.</td></tr>
@@ -213,7 +214,7 @@ strong { font-weight: 700; }
 <table>
 <thead><tr><th scope="col">Taste in der Schicht</th><th scope="col">Was passiert</th></tr></thead>
 <tbody>
-<tr><td>C</td><td>Nächster Farbfilter: normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz.</td></tr>
+<tr><td>C</td><td>Nächster Farbfilter: normal, invertiert, grau, smart invertiert, Helligkeit invertiert, Gelb auf Schwarz, zwei Farben, eingefärbt. Bei den letzten zwei gilt die Farbe, die Sie zuletzt in der Liste gewählt haben.</td></tr>
 <tr><td>I</td><td>Smarte Invertierung an oder aus. Noch einmal I stellt den vorherigen Farbfilter wieder her.</td></tr>
 </tbody>
 </table>
@@ -225,7 +226,7 @@ strong { font-weight: 700; }
 <tr><td>Umschalt+P</td><td>Nächste Farbe des Mauszeigers.</td></tr>
 <tr><td>L</td><td>Zeiger finden: Ringe zeigen 2,5 Sekunden, wo der Mauszeiger ist.</td></tr>
 <tr><td>Umschalt+L</td><td>Dauerhaften Zeiger-Lokator weiterschalten: aus, Kreis, Kreuz, Fadenkreuz.</td></tr>
-<tr><td>R</td><td>Schreibmarke hervorheben: aus, Balken, Keile, Rahmen. Jedes Mal die nächste Art.</td></tr>
+<tr><td>R</td><td>Schreibmarke hervorheben: aus, Balken, Keile, Rahmen, ein Keil, Kreis. Jedes Mal die nächste Art.</td></tr>
 <tr><td>F</td><td>Fokus-Rahmen an oder aus.</td></tr>
 </tbody>
 </table>
@@ -401,6 +402,8 @@ strong { font-weight: 700; }
 <tr><td>smart invertiert</td><td>Text und Oberflächen werden invertiert. Fotos und Bilder bleiben, wie sie sind.</td></tr>
 <tr><td>Helligkeit invertiert</td><td>Nur die Helligkeit wird gespiegelt, der Farbton bleibt. Weiß wird Schwarz, aber Rot bleibt rötlich und Blau bläulich.</td></tr>
 <tr><td>Gelb auf Schwarz</td><td>Alles wird gelb auf schwarzem Grund: Schwarze Schrift wird gelb, weißes Papier schwarz. Das gilt auch für Bilder. Die Tönung ruht dabei.</td></tr>
+<tr><td>zwei Farben</td><td>Das ganze Bild besteht nur noch aus zwei Farben und den Stufen dazwischen: Dunkles bekommt die erste Farbe, Helles die zweite. Zur Wahl stehen Gelb auf Dunkelblau, Weiß auf Schwarz, Schwarz auf Gelb, Grün auf Schwarz, Blau auf Gelb und Weiß auf Dunkelblau. Ist ein Fenster oder eine Seite schon dunkel, tauscht NVZoom die Farben: Der Grund bleibt in der zweiten Farbe und blendet nicht. Das geschieht kurz nach dem Wechsel zu diesem Fenster.</td></tr>
+<tr><td>eingefärbt</td><td>Schwarz bleibt schwarz, Weiß wird gelb, orange, grün, hellblau oder rosa. Das ist wie eine farbige Folie auf dem Papier und nimmt die Blendung.</td></tr>
 </tbody>
 </table>
 <p><strong>Smart invertiert.</strong> Die Lupe schaut sich die Umgebung jeder Stelle an. Besteht sie fast nur aus zwei Farben (Schrift und Grund) oder aus einer ruhigen Fläche, ist es Text oder Oberfläche und wird invertiert. Verteilen sich die Farben über viele Töne (Verläufe, Fotos), ist es ein Bild und bleibt unverändert. Am Rand eines Bildes gibt es einen weichen Übergang von wenigen Pixeln. Ein ganz glatter Verlauf ohne jedes Rauschen sieht für die Lupe wie ein Bild aus.</p>
@@ -429,11 +432,12 @@ strong { font-weight: 700; }
 </table>
 <p>Ist der Rechner zu langsam, regelt die Lupe die Qualität selbst und unsichtbar nach, ohne Ansage und ohne Schild. Die Lupe läuft dabei immer weiter. Die Messwerte (NVDA+Z, dann Umschalt+S) nennen nur Zahlen.</p>
 <p><strong>ClearType-Farbsäume</strong> werden immer entfernt, dafür gibt es kein Kästchen mehr. ClearType ist Windows' Verfahren, Schrift mit bunten Randpixeln glatter zu zeigen. Bei starker Vergrößerung sieht man diese bunten Ränder. NVZoom entfernt sie.</p>
+<p><strong>Fette Schrift</strong> (NVDA+Z, dann Umschalt+B, oder das Kästchen auf der Einstellungsseite NVZoom) macht alle Striche kräftiger, wenn Buchstaben zu dünn oder zu blass wirken. Abstände und Zeilenbreite bleiben gleich. Das wirkt bei „Scharf“ ab 2-fach und nur dort, wo NVZoom die Buchstaben neu zeichnet, zum Beispiel in Browsern, im Editor und in Word. In anderen Programmen ändert sich nichts.</p>
 <h2 id="7-zeiger-schreibmarke-und-fokus">7. Zeiger, Schreibmarke und Fokus</h2>
 <h3 id="mauszeiger">Mauszeiger</h3>
 <p>Die Lupe zeichnet einen eigenen, großen Mauszeiger.</p>
 <ul>
-<li><strong>Größe:</strong> Taste <strong>P</strong> in der Schicht. Die fünf Größen sind 1-fach, 1,5-fach, 2-fach, 3-fach und 4-fach, danach kommt "Eigener Zeiger aus". Bei der letzten zeigt die Lupe keinen eigenen Zeiger.</li>
+<li><strong>Größe:</strong> Taste <strong>P</strong> in der Schicht. Die Taste springt durch fünf Größen: 1-fach, 1,5-fach, 2-fach, 3-fach und 4-fach. Danach kommt "Eigener Zeiger aus", dann zeigt die Lupe keinen eigenen Zeiger. In den Listen (NVZoom-Fenster, Einstellungsseite) stehen 15 Größen von 1-fach bis 6-fach.</li>
 <li><strong>Farbe:</strong> <strong>Umschalt+P</strong>. Die Farben sind Standard (weiß mit schwarzem Rand, wie Windows), Invertiert, Gelb, Grün, Rot, Magenta und Cyan. Die Farben sind einfarbig bis zum Rand, wie bei ZoomText: ein heller Rand störte auf hellem, ein dunkler auf dunklem Grund. <strong>Invertiert</strong> wird je Bildpunkt weiß über dunklem und schwarz über hellem Grund - so bleibt der Zeiger überall gut zu sehen.</li>
 </ul>
 <h3 id="zeiger-finden-kurz">Zeiger finden (kurz)</h3>
@@ -452,7 +456,7 @@ strong { font-weight: 700; }
 <p>Auf den Einstellungsseiten (NVZoom, Gruppe "Mauszeiger und Markierungen": die Art; NVZoom: Erweitert, Gruppe "Zeiger-Lokator": die Bedingung):</p>
 <ul>
 <li>"Zeiger-Lokator": die Art. Standard aus.</li>
-<li><strong>Farbe und Größe</strong> sind keine Felder mehr: Der Zeiger-Lokator hat die <strong>Farbe des Mauszeigers</strong> (Füllfarbe der Zeigerfarbe; bei "Standard Weiß/Schwarz" Gelb) und wird <strong>mit dem Zeiger größer</strong> (mittel bei 1-fach, groß bei 1,5- und 2-fach).</li>
+<li><strong>Farbe und Größe</strong> sind keine Felder mehr: Der Zeiger-Lokator hat die <strong>Farbe des Mauszeigers</strong> (Füllfarbe der Zeigerfarbe; bei "Standard Weiß/Schwarz" Gelb) und wird <strong>mit dem Zeiger größer</strong> (mittel bei 1-fach, groß ab 1,25-fach).</li>
 <li>"Zeiger-Lokator zeigen": immer, oder nur bei Mausbewegung. Bei der zweiten Wahl blendet er nach etwa anderthalb Sekunden Ruhe weich aus und kommt mit der nächsten Bewegung zurück. Das Feld ist nur bedienbar, wenn der Zeiger-Lokator an ist.</li>
 </ul>
 <p>Die Farbfilter färben den Zeiger-Lokator nicht um. Er liegt unter dem eigenen Mauszeiger der Lupe und über dem Bild, der Schreibmarke und dem Fokus-Rahmen. Im Bedienfenster gibt es dafür noch keine Kachel.</p>
@@ -465,6 +469,8 @@ strong { font-weight: 700; }
 <tr><td>Balken</td><td>Eine kräftige senkrechte Linie.</td></tr>
 <tr><td>Keile</td><td>Dreiecke oben und unten.</td></tr>
 <tr><td>Rahmen</td><td>Ein Rahmen um die Stelle.</td></tr>
+<tr><td>ein Keil</td><td>Nur das Dreieck unten. Die Zeile darüber bleibt frei.</td></tr>
+<tr><td>Kreis</td><td>Ein Kreis um die Stelle.</td></tr>
 </tbody>
 </table>
 <p>Auf der Einstellungsseite NVZoom (Gruppe "Mauszeiger und Markierungen") wählen Sie die Art. <strong>Farbe und Stärke</strong> sind die gemeinsame Markierungsfarbe und Markierungsstärke (siehe unten). Die Schreibmarke gibt es nur in Textfeldern (Dokument, Eingabefeld), nicht bei Schaltern und Listen.</p>
@@ -541,6 +547,7 @@ strong { font-weight: 700; }
 <tr><td>fein (Standard)</td><td>1, 1,25, 1,5, 1,75, 2, 2,5, 3, 3,5, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64</td></tr>
 <tr><td>grob</td><td>Ganze Zahlen von 1 bis 16, dann 20, 24, 32, 48, 64.</td></tr>
 <tr><td>stufenlos</td><td>Mal oder geteilt durch 1,25.</td></tr>
+<tr><td>meine Stufen</td><td>Nur die Stufen, die Sie in der Liste darunter ankreuzen (Leertaste). Die Liste erscheint erst bei dieser Wahl. Ist nichts angekreuzt, gelten die feinen Stufen.</td></tr>
 </tbody>
 </table>
 <p>Steht der Zoom zwischen zwei Stufen, springt die Taste zur nächsten Stufe. An den Enden (1 und 64) ertönt ein tiefer Ton.</p>
@@ -588,6 +595,15 @@ strong { font-weight: 700; }
 <li>Liefert das Programm für ein Wort kein Rechteck (manche Browser-Seiten), zeigt NVZoom ersatzweise die Zeile oder das ganze Objekt.</li>
 <li>Ist die Lupe aus, liest NVZoom trotzdem mit, aber ohne Marke.</li>
 </ul>
+<h3 id="suchen-und-von-dort-weiterlesen">Suchen und von dort weiterlesen</h3>
+<p>NVZoom hat kein eigenes Suchfenster, es benutzt die Suche von NVDA. Sie geht überall, wo NVDA ein Dokument im Lesemodus zeigt, zum Beispiel auf Webseiten.</p>
+<ol>
+<li><strong>NVDA+Strg+F</strong> drücken, das Wort eintippen, Eingabe drücken.</li>
+<li>Die Fundstelle steht jetzt groß in der Mitte der Lupe und ist markiert wie das gelesene Wort beim Mitlesen.</li>
+<li><strong>NVDA+F3</strong> springt zum nächsten Treffer, <strong>NVDA+Umschalt+F3</strong> zum vorigen.</li>
+<li><strong>NVDA+Z, dann D</strong> liest von der Fundstelle weiter.</li>
+</ol>
+<p>Die Markierung verschwindet, sobald Sie weitergehen oder das Fenster wechseln.</p>
 <h3 id="sprich-werkzeug">Sprich-Werkzeug</h3>
 <p>Mit <strong>Q</strong> in der Schicht wählen Sie einen Bereich des Bildschirms, der vorgelesen wird.</p>
 <ul>
@@ -1020,6 +1036,7 @@ strong { font-weight: 700; }
 <tr><td>Strg+F</td><td>Neue Einfrieransicht</td></tr>
 <tr><td>Umschalt+F</td><td>Einfrieransichten aus (zweimal: löschen)</td></tr>
 <tr><td>Umschalt+K</td><td>Kontextansicht an oder aus</td></tr>
+<tr><td>Umschalt+B</td><td>Fette Schrift an oder aus</td></tr>
 <tr><td>N</td><td>Nur ein Bildschirm vergrößert, oder alle</td></tr>
 <tr><td>Umschalt+N</td><td>Programm auf den anderen Bildschirm oder zurück</td></tr>
 <tr><td>W</td><td>Sprachbefehl sagen</td></tr>

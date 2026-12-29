@@ -215,14 +215,16 @@ void helligkeitInvertiert(double& r, double& g, double& b) {
 	r = std::fmax(0.0, std::fmin(1.0, yn + s * d[0])); g = std::fmax(0.0, std::fmin(1.0, yn + s * d[1])); b = std::fmax(0.0, std::fmin(1.0, yn + s * d[2]));
 }
 
-// Rechteck der Schreibmarke (Desktop) -> Rechteck in Ausgabe-Pixeln für den Shader, je nach Art (1 Balken, 2 Keile, 3 Rahmen).
+// Rechteck der Schreibmarke (Desktop) -> Rechteck in Ausgabe-Pixeln für den Shader, je nach Art (1 Balken, 2 Keile, 3 Rahmen, 4 ein Keil unten, 5 Kreis).
 // Art 1: das Rechteck des Balkens selbst (Dicke breit, in der Mitte der Schreibmarke, Höhe wie die Schreibmarke); Art 2: die Schreibmarke
 // (Keile oben/unten); Art 3: das Innere des Rings (Schreibmarke plus 2 Pixel Luft), der Ring liegt außen darum.
 // zeigen = false: nichts zu zeichnen (aus, leeres Rechteck, ganz außerhalb des Bildes).
+// Kreis (Art 5): Innenradius um die Mitte der Schreibmarke, sodass sie samt 2 Pixel Luft hineinpasst (genauso in psMarke)
+float markeKreisRadius(float l, float o, float r, float u) { return 0.5f * std::sqrt((r - l) * (r - l) + (u - o) * (u - o)) + 2.0f; }
 struct MarkeLage { float l = 0, o = 0, r = 0, u = 0; bool zeigen = false; };
 MarkeLage markeLage(RECT desk, RECT bildschirm, float ox, float oy, float z, float ausB, float ausH, int art, float dicke) {
 	MarkeLage m;
-	if (art < 1 || art > 3 || desk.right <= desk.left || desk.bottom <= desk.top) return m;
+	if (art < 1 || art > 5 || desk.right <= desk.left || desk.bottom <= desk.top) return m;
 	const float d = std::fmax(1.0f, std::floor(std::fmin(64.0f, dicke) + 0.5f));
 	float l = std::floor((desk.left - bildschirm.left - ox) * z + 0.5f), o = std::floor((desk.top - bildschirm.top - oy) * z + 0.5f);
 	float r = std::floor((desk.right - bildschirm.left - ox) * z + 0.5f), u = std::floor((desk.bottom - bildschirm.top - oy) * z + 0.5f);
@@ -232,7 +234,9 @@ MarkeLage markeLage(RECT desk, RECT bildschirm, float ox, float oy, float z, flo
 	if (art == 1) {
 		const float x0 = std::floor(0.5f * (l + r) - 0.5f * d + 0.5f);
 		l = x0; r = x0 + d; rand = 0;
-	} else if (art == 2) {
+	} else if (art == 5) {
+		rand = d + 4.0f + markeKreisRadius(l, o, r, u);
+	} else if (art == 2 || art == 4) {
 		rand = d * 3.0f + 8.0f; // Keilgröße (siehe psMarke)
 	} else {
 		l -= 2; o -= 2; r += 2; u += 2;
@@ -392,7 +396,8 @@ RECT auflageUmriss(const AuflageFormen& f, int b, int h) {
 	if (f.marke) {
 		if (f.markeArt == 1) dazu(f.mL, f.mO, f.mR, f.mU);
 		else if (f.markeArt == 3) dazu(f.mL - f.mD, f.mO - f.mD, f.mR + f.mD, f.mU + f.mD);
-		else { const float s = f.mD * 3.0f + 6.0f, hh = s * 0.7f, cx = 0.5f * (f.mL + f.mR); dazu(cx - hh - 2, f.mO - 2 - s, cx + hh + 2, f.mU + 2 + s); }
+		else if (f.markeArt == 5) { const float ra = markeKreisRadius(f.mL, f.mO, f.mR, f.mU) + f.mD + 1.0f, cx = 0.5f * (f.mL + f.mR), cy = 0.5f * (f.mO + f.mU); dazu(cx - ra, cy - ra, cx + ra, cy + ra); }
+		else { const float s = f.mD * 3.0f + 6.0f, hh = s * 0.7f, cx = 0.5f * (f.mL + f.mR); dazu(cx - hh - 2, f.markeArt == 4 ? f.mU : f.mO - 2 - s, cx + hh + 2, f.mU + 2 + s); }
 	}
 	if (f.wort) {
 		if (f.wortArt == 1) dazu(f.wL, f.wO, f.wR, f.wU);
@@ -432,12 +437,20 @@ void auflageMalen(const AuflageFormen& f, uint32_t* bild, int bB, int bH, int x0
 		const float L = f.mL, O = f.mO, R = f.mR, U = f.mU, d = f.mD;
 		if (f.markeArt == 1) flaeche(L, O, R, U, f.mFarbe, 1.0f, [](float, float) { return 1.0f; });
 		else if (f.markeArt == 3) flaeche(L - d, O - d, R + d, U + d, f.mFarbe, 1.0f, [&](float px, float py) { return (px >= L && px < R && py >= O && py < U) ? 0.0f : 1.0f; });
+		else if (f.markeArt == 5) {
+			const float cx = 0.5f * (L + R), cy = 0.5f * (O + U), ri = markeKreisRadius(L, O, R, U), ra = ri + d;
+			flaeche(cx - ra - 1, cy - ra - 1, cx + ra + 1, cy + ra + 1, f.mFarbe, 1.0f, [&](float px, float py) {
+				const float a = std::sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+				auto sat = [](float v) { return std::fmax(0.0f, std::fmin(1.0f, v)); };
+				return sat(ra - a + 0.5f) * sat(a - ri + 0.5f);
+			});
+		}
 		else {
 			const float cx = 0.5f * (L + R), s = d * 3.0f + 6.0f, hh = s * 0.7f;
 			flaeche(cx - hh - 2, O - 2 - s, cx + hh + 2, U + 2 + s, f.mFarbe, 1.0f, [&](float px, float py) {
 				const float yo = (py - (O - 1.0f - s)) / s, yu = ((U + 1.0f + s) - py) / s;
 				auto sat = [](float v) { return std::fmax(0.0f, std::fmin(1.0f, v)); };
-				const float co = (yo >= 0.0f && yo < 1.0f) ? sat(hh * (1.0f - yo) - std::fabs(px - cx) + 0.5f) : 0.0f;
+				const float co = (f.markeArt == 2 && yo >= 0.0f && yo < 1.0f) ? sat(hh * (1.0f - yo) - std::fabs(px - cx) + 0.5f) : 0.0f;
 				const float cu = (yu >= 0.0f && yu < 1.0f) ? sat(hh * (1.0f - yu) - std::fabs(px - cx) + 0.5f) : 0.0f;
 				return std::fmax(co, cu);
 			});
@@ -3878,6 +3891,7 @@ float4 psLupe(VsAus e) : SV_Target {
 	if (LUPE_F == 1) c.rgb = 1.0 - c.rgb;
 	else if (LUPE_F == 2) c.rgb = l;
 	else if (LUPE_F == 5) c.rgb = helligkeitInvert(c.rgb);   // Helligkeit invertiert
+	else if (LUPE_F == 6) c.rgb = lerp(zweiSchrift.rgb, zweiGrund.rgb, saturate(l));   // Verlauf zwischen zwei Farben, auch "Einfärben"
 #endif
 #if !defined(LM_SPEZ) || LM_FG == 1
 	if (LUPE_F == 3) {
@@ -3971,7 +3985,8 @@ float4 psRahmen(VsAus e) : SV_Target {
 }
 
 // ---------- Etappe A: Schreibmarke und Zeiger-Finder (eigene Durchgänge über dem Bild; Vollbild-Dreieck, Mischen an) ----------
-// Schreibmarke, Lage in markeR (siehe markeLage), Art in etappeA.x: 1 Balken, 2 Keile oben/unten, 3 Rahmen (Ring außen um markeR, Dicke markeF.a).
+// Schreibmarke, Lage in markeR (siehe markeLage), Art in etappeA.x: 1 Balken, 2 Keile oben/unten, 3 Rahmen (Ring außen um markeR, Dicke markeF.a),
+// 4 nur der Keil unten, 5 Kreis um die Schreibmarke (Dicke markeF.a).
 float4 psMarke(VsAus e) : SV_Target {
 	float2 p = e.pos.xy;
 	int art = int(etappeA.x + 0.5);
@@ -3984,12 +3999,15 @@ float4 psMarke(VsAus e) : SV_Target {
 		bool aussen = p.x >= L - d && p.x < R + d && p.y >= O - d && p.y < U + d;
 		bool innen = p.x >= L && p.x < R && p.y >= O && p.y < U;
 		cov = (aussen && !innen) ? 1.0 : 0.0;
-	} else if (art == 2) {
+	} else if (art == 5) {
+		float ri = 0.5 * length(float2(R - L, U - O)) + 2.0, a = length(p - 0.5 * float2(L + R, O + U));
+		cov = saturate(ri + markeF.a - a + 0.5) * saturate(a - ri + 0.5);
+	} else if (art == 2 || art == 4) {
 		float cx = 0.5 * (L + R);
 		float s = markeF.a * 3.0 + 6.0, h = s * 0.7;   // Höhe und halbe Breite der Keile
 		float yo = (p.y - (O - 1.0 - s)) / s;           // oben: 0 an der Basis, 1 an der Spitze (Spitze liegt über der Schreibmarke)
 		float yu = ((U + 1.0 + s) - p.y) / s;           // unten: gespiegelt
-		float co = (yo >= 0.0 && yo < 1.0) ? saturate(h * (1.0 - yo) - abs(p.x - cx) + 0.5) : 0.0;
+		float co = (art == 2 && yo >= 0.0 && yo < 1.0) ? saturate(h * (1.0 - yo) - abs(p.x - cx) + 0.5) : 0.0;
 		float cu = (yu >= 0.0 && yu < 1.0) ? saturate(h * (1.0 - yu) - abs(p.x - cx) + 0.5) : 0.0;
 		cov = max(co, cu);
 	}
@@ -9157,7 +9175,48 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 					}
 					pruefe(ok * 1000 >= f.size() * 995 && f != o, std::string("Filter 5 mit Glättung ") + (gl == 0 ? "aus" : gl == 1 ? "bilinear" : gl == 2 ? "bikubisch" : "kantenscharf") + ": folgt der Rechenvorschrift (" + std::to_string(ok) + " von " + std::to_string(f.size()) + ")");
 				}
-				pruefe(lm_kannFilter(0) == 1 && lm_kannFilter(4) == 1 && lm_kannFilter(5) == 1 && lm_kannFilter(6) == 0 && lm_kannFilter(-1) == 0, "lm_kannFilter: 0 bis 5 bekannt, 6 und -1 nicht");
+				pruefe(lm_kannFilter(0) == 1 && lm_kannFilter(4) == 1 && lm_kannFilter(5) == 1 && lm_kannFilter(6) == 1 && lm_kannFilter(7) == 0 && lm_kannFilter(-1) == 0, "lm_kannFilter: 0 bis 6 bekannt, 7 und -1 nicht");
+				// Filter 6 "Verlauf": Helligkeit mischt zwischen den zwei Farben. Szene mit feinem Grauverlauf, damit jede Stufe vorkommt.
+				{
+					const uint32_t altS = gZweiSchrift.load(), altG = gZweiGrund.load();
+					for (int yy = H / 2; yy < H; yy++) for (int xx = 0; xx < B; xx++) { const uint32_t g = uint32_t(xx * 255 / (B - 1)); szene[size_t(yy) * B + xx] = 0xFF000000u | g << 16 | g << 8 | g; }
+					freigeben(mKopieSicht); freigeben(mKopie); quelleAnlegen(szene.data()); mFotoGueltig = false;
+					auto folgt = [&](const std::vector<uint32_t>& f, const std::vector<uint32_t>& o, uint32_t s, uint32_t gr, int tol) {
+						size_t ok = 0;
+						for (size_t i = 0; i < f.size(); i++) {
+							const double l = (0.2126 * kanal(o[i], 2) + 0.7152 * kanal(o[i], 1) + 0.0722 * kanal(o[i], 0)) / 255.0; bool gut = true;
+							for (int k = 0; k < 3; k++) { const double a = double(kanal(s, k)), e = double(kanal(gr, k)); gut &= std::fabs(kanal(f[i], k) - (a + (e - a) * l)) <= tol; }
+							ok += gut;
+						}
+						return ok;
+					};
+					const struct { uint32_t s, g; const char* n; const wchar_t* b; } paare[3] = { { 0xFFEB3B, 0x0B1F4D, "Gelb auf Dunkelblau", L"filter6-gelb-dunkelblau" }, { 0x0000CC, 0xFFEB3B, "Blau auf Gelb", nullptr }, { 0x000000, 0xFFEB3B, "eingefärbt gelb", L"filter6-eingefaerbt" } };
+					const auto o1 = lauf(0, 0, 1, 0, 0, 0, keineMaus, nullptr);
+					for (const auto& p : paare) {
+						lm_setzeZweifarbig(p.s, p.g);
+						const auto f6 = lauf(0, 0, 1, 6, 0, 0, keineMaus, p.b);
+						const size_t ok = folgt(f6, o1, p.s, p.g, 2);
+						pruefe(ok == f6.size(), std::string("Filter 6 Verlauf, ") + p.n + ": jedes Pixel liegt nach seiner Helligkeit zwischen den zwei Farben (" + std::to_string(ok) + " von " + std::to_string(f6.size()) + ")");
+						// weich und ohne Sprünge: im Grauverlauf nie mehr als die Schrittweite der Quelle, Reihenfolge bleibt (daran scheiterte „zweifarbig“)
+						int sprung = 0, falsch = 0; const int zeileY = H * 3 / 4;
+						for (int xx = 1; xx < B; xx++) for (int k = 0; k < 3; k++) {
+							const int d = kanal(f6[size_t(zeileY) * B + xx], k) - kanal(f6[size_t(zeileY) * B + xx - 1], k), richtung = kanal(p.g, k) - kanal(p.s, k);
+							sprung = std::max(sprung, std::abs(d)); falsch += d != 0 && (d > 0) != (richtung > 0);
+						}
+						pruefe(sprung <= 2 && falsch == 0, std::string("Filter 6 Verlauf, ") + p.n + ": Grauverlauf bleibt weich (größter Sprung " + std::to_string(sprung) + "), Hell und Dunkel vertauschen sich nirgends (" + std::to_string(falsch) + ")");
+						if (&p == &paare[0]) {
+							const auto f3 = lauf(0, 0, 1, 3, 0, 0, keineMaus, nullptr);
+							pruefe(folgt(f3, o1, p.s, p.g, 2) < f3.size() * 9 / 10, "Gegenprobe Filter 6: das alte „zweifarbig“ (3) folgt dieser Rechnung nicht (" + std::to_string(folgt(f3, o1, p.s, p.g, 2)) + " Pixel)");
+							pruefe(folgt(f6, o1, p.g, p.s, 2) < f6.size() / 10, "Gegenprobe Filter 6: mit vertauschten Farben passt die Rechnung nicht");
+						}
+						for (int gl = 0; gl < 4; gl++) {
+							const auto o = lauf(0, 0, 4, 0, gl, 0, keineMaus, nullptr), f = lauf(0, 0, 4, 6, gl, 0, keineMaus, nullptr);
+							const size_t okG = folgt(f, o, p.s, p.g, 3);
+							pruefe(okG * 1000 >= f.size() * 998, std::string("Filter 6, ") + p.n + ", Glättung " + std::to_string(gl) + ": folgt der Rechnung (" + std::to_string(okG) + " von " + std::to_string(f.size()) + ")");
+						}
+					}
+					lm_setzeZweifarbig(altS, altG);
+				}
 				freigeben(mKopieSicht); freigeben(mKopie); quelleAnlegen(quelle.data()); mFotoGueltig = false;
 			}
 
@@ -9931,6 +9990,48 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 					pruefe((bei1(keile, 323, 195) & 0xFFFFFF) == MC && (bei1(keile, 324, 195) & 0xFFFFFF) == MC && (bei1(keile, 323, 285) & 0xFFFFFF) == MC && (bei1(keile, 324, 285) & 0xFFFFFF) == MC && bei1(keile, 324 + 20, 195) == bei1(base4, 324 + 20, 195),
 						"Schreibmarke Keile: Spitzen zeigen auf die Schreibmarke (volle Farbe nahe der Spitze), weit seitlich ist nichts");
 				}
+				// Art 4: nur der Keil unten = genau die untere Hälfte von Art 2
+				{
+					lm_setzeSchreibmarkenAussehen(4, MC, 4);
+					auto keil = lauf(ox, oy, z, 0, 0, 0, keineMaus, L"schreibmarke-ein-keil");
+					size_t anders = 0, obenNeu = 0, untenDa = 0;
+					for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < B; xx++) {
+						const size_t i = size_t(yy) * B + xx;
+						anders += keil[i] != (yy < 240 ? base4[i] : keile[i]); obenNeu += yy < 240 && keile[i] != base4[i]; untenDa += yy >= 240 && keil[i] != base4[i];
+					}
+					pruefe(anders == 0 && untenDa > 100, "Schreibmarke ein Keil: unten genau der Keil von „Keile“ (" + std::to_string(untenDa) + " Pixel), oben nichts");
+					pruefe(obenNeu > 100, "Gegenprobe ein Keil: „Keile“ hat oben etwas (" + std::to_string(obenNeu) + " Pixel), die Prüfung oben würde es sehen");
+				}
+				// Art 5: Kreis; Schreibmarke x 320..328, y 200..280 -> Mitte (324, 240), Innenradius 0,5 * Diagonale + 2 = 42,2
+				{
+					lm_setzeSchreibmarkenAussehen(5, MC, 4);
+					auto kreis = lauf(ox, oy, z, 0, 0, 0, keineMaus, L"schreibmarke-kreis");
+					auto kreisFehler = [&](double ri) {
+						size_t fe = 0;
+						for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < B; xx++) {
+							const size_t i = size_t(yy) * B + xx; const double a = std::hypot(xx + 0.5 - 324, yy + 0.5 - 240);
+							if (a > ri + 0.6 && a < ri + 3.4) fe += (kreis[i] & 0xFFFFFF) != MC;
+							else if (a < ri - 0.6 || a > ri + 4.6) fe += kreis[i] != base4[i];
+						}
+						return fe;
+					};
+					const double ri = 0.5 * std::hypot(8.0, 80.0) + 2.0;
+					pruefe(kreisFehler(ri) == 0 && anzFarbe(kreis, MC) > 700, "Schreibmarke Kreis (Dicke 4): Ring um die ganze Schreibmarke, innen und außen unverändert (" + std::to_string(anzFarbe(kreis, MC)) + " Pixel, " + std::to_string(kreisFehler(ri)) + " falsch)");
+					pruefe(kreisFehler(ri + 2) > 100, "Gegenprobe Kreis: ein um 2 größerer Soll-Kreis passt NICHT");
+				}
+				// Zeigergrößen bis 6-fach (28.12.2026): doppelt so hoch wie 3-fach, Grenze der Schnittstelle bei 6
+				{
+					lm_setzeSchreibmarkenAussehen(0, MC, 4);
+					const POINT mz{ 20, 20 };
+					auto g0 = lauf(0, 0, 1, 0, 0, 0, keineMaus, nullptr);
+					auto hoehe = [&](float g, const wchar_t* name) { auto b = lauf(0, 0, 1, 0, 0, g, mz, name); int o = H, u = -1; for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < B; xx++) if (b[size_t(yy) * B + xx] != g0[size_t(yy) * B + xx]) { o = std::min(o, yy); u = std::max(u, yy); } return u - o + 1; };
+					const int h3 = hoehe(3.0f, nullptr), h6 = hoehe(6.0f, L"zeiger-6-fach"), h4 = hoehe(4.0f, nullptr);
+					pruefe(h3 > 30 && std::abs(h6 - 2 * h3) <= 6, "Zeiger 6-fach ist doppelt so hoch wie 3-fach (" + std::to_string(h6) + " gegen " + std::to_string(h3) + " Pixel)");
+					pruefe(std::abs(h4 - 2 * h3) > 6, "Gegenprobe Zeigergröße: 4-fach (" + std::to_string(h4) + ") ist NICHT doppelt so hoch wie 3-fach");
+					const float alt = gZeigerGroesse.load();
+					lm_setzeZeigerGroesse(6.0f); const float g6 = gZeigerGroesse.load(); lm_setzeZeigerGroesse(9.0f); const float g9 = gZeigerGroesse.load(); lm_setzeZeigerGroesse(alt);
+					pruefe(g6 == 6.0f && g9 == 6.0f, "lm_setzeZeigerGroesse nimmt bis 6-fach, mehr wird 6");
+				}
 				// über dem Bild, UNTER dem eigenen Zeiger
 				{
 					lm_setzeSchreibmarkenAussehen(1, MC, 6);
@@ -10557,7 +10658,7 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 			nein([](RuheLage& x) { x.lesezeileImBild = true; }); nein([](RuheLage& x) { x.bildAnforderung = true; }); nein([](RuheLage& x) { x.ohneErfassung = true; }); nein([](RuheLage& x) { x.abgeschaltet = true; });
 			pruefe(gegen == faelle, "Gegenprobe Zoom-1-Ruhe: ändert die Lupe das Bild (Zoom > 1, angedockt, Übersicht, Einfrieren, Filter, Farben, Tönung, eigener Zeiger, Zeiger-Lokator/-Finder, Plakette, Lesezeile, Belegbild) oder ist sie abgeschaltet, ruht sie nicht (" + std::to_string(gegen) + " von " + std::to_string(faelle) + ")");
 			{ RuheLage x; x.zeigerGroesse = 0.0f; RuheLage y; y.zeigerGroesse = 1.0f; pruefe(zoom1Ruhe(x) && zoom1Ruhe(y), "Zoom-1-Ruhe: eigener Zeiger aus oder in Normalgröße - der echte Zeiger genügt"); }
-			// Auflage gegen die Shader: dreimal andere Arten von Fokus-Rahmen, Schreibmarke und Wort-Marke, je das GPU-Bild bei 1-fach gegen Grundbild + Auflage (Prozessor)
+			// Auflage gegen die Shader: fünfmal andere Arten von Fokus-Rahmen, Schreibmarke und Wort-Marke, je das GPU-Bild bei 1-fach gegen Grundbild + Auflage (Prozessor)
 			const RECT altBs = mBildschirm; const int altB = mBreite, altH = mHoehe, altDpi = mBsDpi;
 			mBildschirm = { 0, 0, B, H }; mBreite = B; mHoehe = H; mBsDpi = 96;
 			RECT sRahmen; uint32_t sRF; float sRD; int sRA; { std::lock_guard<std::mutex> g(gRahmenSperre); sRahmen = gRahmenRect; sRF = gRahmenFarbe; sRD = gRahmenDicke; sRA = gRahmenArt; }
@@ -10566,9 +10667,11 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 			lm_setzeFokusRahmen(0, 0, 0, 0); lm_setzeSchreibmarke(0, 0, 0, 0); lm_setzeWortMarke(0, 0, 0, 0);
 			const std::vector<uint32_t> grund = lauf(0, 0, 1, 0, 0, 0, keineMaus, nullptr);
 			struct AFall { int ra, ma, wa; RECT r, m, w; };
-			const AFall af[3] = { { 0, 2, 1, { 60, 50, 300, 140 }, { 120, 200, 122, 222 }, { 330, 300, 420, 320 } },
+			const AFall af[5] = { { 0, 2, 1, { 60, 50, 300, 140 }, { 120, 200, 122, 222 }, { 330, 300, 420, 320 } },
 			                      { 1, 3, 3, { 40, 260, 260, 380 }, { 500, 100, 502, 118 }, { 420, 420, 520, 440 } },
-			                      { 2, 1, 2, { 300, 40, 560, 90 }, { 100, 400, 102, 430 }, { 600, 200, 700, 222 } } };
+			                      { 2, 1, 2, { 300, 40, 560, 90 }, { 100, 400, 102, 430 }, { 600, 200, 700, 222 } },
+			                      { 0, 4, 1, { 60, 50, 300, 140 }, { 120, 200, 122, 222 }, { 330, 300, 420, 320 } },
+			                      { 1, 5, 3, { 40, 260, 260, 380 }, { 500, 100, 502, 118 }, { 420, 420, 520, 440 } } };
 			int abweichend = 0, gemalt = 0, ausserhalb = 0, umrissOk = 1;
 			for (const AFall& a : af) {
 				lm_setzeFokusRahmenAussehen(0xFF00FF, 5); lm_setzeFokusRahmenArt(a.ra); lm_setzeFokusRahmen(a.r.left, a.r.top, a.r.right, a.r.bottom);
@@ -10593,7 +10696,7 @@ MausGlatt mausGlatt; float gleitStartX = 0, gleitStartY = 0; double gleitStartMs
 				}
 			}
 			pruefe(umrissOk && gemalt > 3000 && ausserhalb == 0, "Zoom-1-Ruhe, Auflage: alles, was die Shader bei 1-fach malen, liegt im Umriss der Auflage (" + std::to_string(gemalt) + " Pixel gemalt, " + std::to_string(ausserhalb) + " außerhalb)");
-			pruefe(abweichend == 0, "Zoom-1-Ruhe, Auflage: Grundbild + Auflage (Prozessor) = Bild der Shader, 3 x Rahmen/Block/Unterstrich, Balken/Keile/Ring, Block/Unterstrich/Rahmen (" + std::to_string(abweichend) + " Pixel weichen um mehr als 2 Stufen ab)");
+			pruefe(abweichend == 0, "Zoom-1-Ruhe, Auflage: Grundbild + Auflage (Prozessor) = Bild der Shader, 5 x Rahmen/Block/Unterstrich, Balken/Keile/Ring/ein Keil/Kreis, Block/Unterstrich/Rahmen (" + std::to_string(abweichend) + " Pixel weichen um mehr als 2 Stufen ab)");
 			{ // Gegenprobe: Auflage ohne Wort-Marke weicht ab (die Prüfung oben sieht also Unterschiede)
 				AuflageFormen fo = auflageFormenJetzt(); fo.wort = false;
 				const RECT u = auflageUmriss(fo, B, H); const int ub = std::max<int>(1, u.right - u.left), uh = std::max<int>(1, u.bottom - u.top);
@@ -14223,7 +14326,7 @@ LM_API int lm_kannFilter(int filter) { return (filter >= 0 && filter < LM_FILTER
 LM_API void lm_setzeFilter(int f) { gFilter = ((f % LM_FILTER_ANZAHL) + LM_FILTER_ANZAHL) % LM_FILTER_ANZAHL; gSchmutz++; }
 LM_API void lm_setzeSchriftEntfaerben(int an) { gEntfaerben = an ? 1 : 0; gSchmutz++; }
 LM_API void lm_setzeGlaettung(int a) { gGlaettung = ((a % LM_GLAETTUNG_ANZAHL) + LM_GLAETTUNG_ANZAHL) % LM_GLAETTUNG_ANZAHL; gSchmutz++; }
-LM_API void lm_setzeZeigerGroesse(float f) { gZeigerGroesse = std::fmax(0.0f, std::fmin(4.0f, f)); gSchmutz++; }
+LM_API void lm_setzeZeigerGroesse(float f) { gZeigerGroesse = std::fmax(0.0f, std::fmin(6.0f, f)); gSchmutz++; }
 // Eigenen Zeiger ausblenden, bis die Maus sich bewegt (Befund D: beim Tippen verdeckte der große Textzeiger mitten in der Lupe den Text). Rückgabe: 1 = war sichtbar.
 LM_API int lm_zeigerBisBewegungAus(void) {
 	POINT p{}; GetCursorPos(&p);
@@ -14393,7 +14496,7 @@ LM_API void lm_setzeSchreibmarke(int links, int oben, int rechts, int unten) {
 }
 LM_API void lm_setzeSchreibmarkenAussehen(int art, uint32_t farbe, float dicke) {
 	std::lock_guard<std::mutex> g(gMarkeSperre);
-	gMarkeArt = (art >= 1 && art <= 3) ? art : 0; gMarkeFarbe = farbe & 0xFFFFFF; gMarkeDicke = std::fmax(1.0f, std::fmin(64.0f, dicke));
+	gMarkeArt = (art >= 1 && art <= 5) ? art : 0; gMarkeFarbe = farbe & 0xFFFFFF; gMarkeDicke = std::fmax(1.0f, std::fmin(64.0f, dicke));
 	gSchmutz++;
 }
 

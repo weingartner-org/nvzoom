@@ -112,9 +112,9 @@ strong { font-weight: 700; }
 <tbody>
 <tr><td>Welcome</td><td>text only</td></tr>
 <tr><td>Magnification</td><td>2x, 3x, 4x, 6x or 8x</td></tr>
-<tr><td>Colours</td><td>normal, inverted, smart invert, brightness inverted, yellow on black</td></tr>
+<tr><td>Colours</td><td>normal, inverted, smart invert, brightness inverted, yellow on black, plus six more colour pairs and five colours for tinting the page</td></tr>
 <tr><td>Mouse pointer</td><td>size, and colour</td></tr>
-<tr><td>Text cursor</td><td>highlight (off, bar, wedges, frame) and colour</td></tr>
+<tr><td>Text cursor</td><td>highlight (off, bar, wedges, frame, one wedge, circle) and colour</td></tr>
 <tr><td>Start</td><td>whether the magnifier starts with NVDA: off, on or as when you last quit</td></tr>
 <tr><td>View</td><td>full screen or split</td></tr>
 <tr><td>Finish</td><td>summary</td></tr>
@@ -203,6 +203,7 @@ strong { font-weight: 700; }
 <tr><td>Ctrl+F</td><td>New freeze view: drag out an area, it appears as its own box in the magnifier (see chapter 10).</td></tr>
 <tr><td>Shift+F</td><td>All freeze views off; a second press within 8 seconds deletes the list.</td></tr>
 <tr><td>Shift+K</td><td>Context view on or off: shows extra information (Excel formula bar, search box, message text of a dialog, comments pane in Word) in a box (see chapter 10).</td></tr>
+<tr><td>Shift+B</td><td>Bold text on or off</td></tr>
 <tr><td>N</td><td>Magnify only the screen the mouse is on; once more: all screens again (see chapter 5, Several screens).</td></tr>
 <tr><td>Shift+N</td><td>Put the program in the foreground on the other screen, large and unmagnified; once more: bring it back (see chapter 5, Several screens).</td></tr>
 <tr><td>E</td><td>Reading line on or off.</td></tr>
@@ -214,7 +215,7 @@ strong { font-weight: 700; }
 <table>
 <thead><tr><th scope="col">Key in the layer</th><th scope="col">What happens</th></tr></thead>
 <tbody>
-<tr><td>C</td><td>Next colour filter: normal, inverted, grey, smart invert, brightness inverted, yellow on black.</td></tr>
+<tr><td>C</td><td>Next colour filter: normal, inverted, grey, smart invert, brightness inverted, yellow on black, two colours, dyed. For the last two, the colour you last chose in the list applies.</td></tr>
 <tr><td>I</td><td>Smart invert on or off. Pressing I again restores the previous colour filter.</td></tr>
 </tbody>
 </table>
@@ -226,7 +227,7 @@ strong { font-weight: 700; }
 <tr><td>Shift+P</td><td>Next colour of the mouse pointer.</td></tr>
 <tr><td>L</td><td>Find pointer: rings show for 2.5 seconds where the mouse pointer is.</td></tr>
 <tr><td>Shift+L</td><td>Switch the permanent pointer locator: off, circle, cross, crosshair.</td></tr>
-<tr><td>R</td><td>Highlight the text cursor: off, bar, wedges, frame. Each press gives the next kind.</td></tr>
+<tr><td>R</td><td>Highlight the text cursor: off, bar, wedges, frame, one wedge, circle. Each press gives the next kind.</td></tr>
 <tr><td>F</td><td>Focus frame on or off.</td></tr>
 </tbody>
 </table>
@@ -402,6 +403,8 @@ strong { font-weight: 700; }
 <tr><td>smart invert</td><td>Text and surfaces are inverted. Photos and pictures stay as they are.</td></tr>
 <tr><td>brightness inverted</td><td>Only the brightness is mirrored, the hue stays. White becomes black, but red stays reddish and blue stays bluish.</td></tr>
 <tr><td>yellow on black</td><td>Everything becomes yellow on a black background: black text turns yellow, white paper turns black. This applies to pictures too. The tint is paused meanwhile.</td></tr>
+<tr><td>two colours</td><td>The whole picture consists of two colours and the steps between them: dark parts get the first colour, light parts the second. You can choose yellow on dark blue, white on black, black on yellow, green on black, blue on yellow and white on dark blue. If a window or page is already dark, NVZoom swaps the colours: the background keeps the second colour and does not dazzle. This happens shortly after you switch to that window.</td></tr>
+<tr><td>dyed</td><td>Black stays black, white becomes yellow, orange, green, light blue or pink. This is like a coloured sheet over the paper and reduces glare.</td></tr>
 </tbody>
 </table>
 <p><strong>Smart invert.</strong> The magnifier looks at the surroundings of each spot. If it consists almost only of two colours (text and background) or of a calm surface, it is text or interface and is inverted. If the colours are spread over many tones (gradients, photos), it is a picture and stays unchanged. At the edge of a picture there is a soft transition of a few pixels. A perfectly smooth gradient without any noise looks like a picture to the magnifier.</p>
@@ -430,11 +433,12 @@ strong { font-weight: 700; }
 </table>
 <p>If the computer is too slow, the magnifier adjusts the quality by itself and invisibly, without an announcement and without a sign. The magnifier keeps running all the time. The measured values (NVDA+Z, then Shift+S) give only numbers.</p>
 <p><strong>ClearType colour fringes</strong> are always removed; there is no checkbox for it any more. ClearType is the way Windows makes text smoother with coloured edge pixels. At high magnification you can see these coloured edges. NVZoom removes them.</p>
+<p><strong>Bold text</strong> (NVDA+Z, then Shift+B, or the checkbox on the settings page NVZoom) makes all strokes heavier when letters look too thin or too pale. Spacing and line width stay the same. It works with “Sharp” from 2x and only where NVZoom draws the letters anew, for example in browsers, Notepad and Word. In other programs nothing changes.</p>
 <h2 id="7-pointer-text-cursor-and-focus">7. Pointer, text cursor and focus</h2>
 <h3 id="mouse-pointer">Mouse pointer</h3>
 <p>The magnifier draws its own large mouse pointer.</p>
 <ul>
-<li><strong>Size:</strong> the key <strong>P</strong> in the layer. The five sizes are 1x, 1.5x, 2x, 3x and 4x, followed by "Own pointer off". With the last one, the magnifier shows no pointer of its own.</li>
+<li><strong>Size:</strong> the key <strong>P</strong> in the layer. The key steps through five sizes: 1x, 1.5x, 2x, 3x and 4x. After that comes "Own pointer off", and the magnifier shows no pointer of its own. The lists (NVZoom window, settings page) offer 15 sizes from 1x to 6x.</li>
 <li><strong>Colour:</strong> <strong>Shift+P</strong>. The colours are Default (white with black outline, like Windows), Inverted, yellow, green, red, magenta and cyan. The colours are one colour right to the edge, as in ZoomText: a light outline was distracting on light, a dark one on dark backgrounds. <strong>Inverted</strong> turns each pixel white over dark and black over light backgrounds, so the pointer stays visible everywhere.</li>
 </ul>
 <h3 id="find-pointer-short">Find pointer (short)</h3>
@@ -453,7 +457,7 @@ strong { font-weight: 700; }
 <p>On the settings pages (NVZoom, group "Mouse pointer and markings": the kind; NVZoom: Advanced, group "Pointer locator": the condition):</p>
 <ul>
 <li>"Pointer locator": the kind. Default off.</li>
-<li><strong>Colour and size</strong> are no longer fields: the pointer locator has the <strong>colour of the mouse pointer</strong> (the fill colour of the pointer colour; yellow for "Standard white/black") and <strong>grows with the pointer</strong> (medium at 1x, large at 1.5x and 2x).</li>
+<li><strong>Colour and size</strong> are no longer fields: the pointer locator has the <strong>colour of the mouse pointer</strong> (the fill colour of the pointer colour; yellow for "Standard white/black") and <strong>grows with the pointer</strong> (medium at 1x, large from 1.25x).</li>
 <li>"Show pointer locator when": always, or only when the mouse moves. With the second choice, it fades out softly after about one and a half seconds of rest and comes back with the next movement.</li>
 </ul>
 <p>The colour filters do not recolour the pointer locator. It lies under the magnifier's own mouse pointer and above the picture, the text cursor and the focus frame. There is no tile for it in the control panel yet.</p>
@@ -466,6 +470,8 @@ strong { font-weight: 700; }
 <tr><td>bar</td><td>A strong vertical line.</td></tr>
 <tr><td>wedges</td><td>Triangles above and below.</td></tr>
 <tr><td>frame</td><td>A frame around the spot.</td></tr>
+<tr><td>one wedge</td><td>Only the triangle below. The line above stays free.</td></tr>
+<tr><td>circle</td><td>A circle around the spot.</td></tr>
 </tbody>
 </table>
 <p>On the settings page NVZoom (group "Mouse pointer and markings") you choose the kind. <strong>Colour and strength</strong> are the shared marking colour and marking strength (see below). The text cursor exists only in text fields (document, edit field), not on buttons and lists.</p>
@@ -542,6 +548,7 @@ strong { font-weight: 700; }
 <tr><td>fine (default)</td><td>1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64</td></tr>
 <tr><td>coarse</td><td>Whole numbers from 1 to 16, then 20, 24, 32, 48, 64.</td></tr>
 <tr><td>continuous</td><td>Times or divided by 1.25.</td></tr>
+<tr><td>my steps</td><td>Only the steps you tick in the list below (space bar). The list appears only with this choice. If nothing is ticked, the fine steps apply.</td></tr>
 </tbody>
 </table>
 <p>If the zoom is between two steps, the key jumps to the next step. At the ends (1 and 64) you hear a low tone.</p>
@@ -589,6 +596,15 @@ strong { font-weight: 700; }
 <li>If the program gives no rectangle for a word (some web pages), NVZoom shows the line or the whole object instead.</li>
 <li>If the magnifier is off, NVZoom still reads along, but without a mark.</li>
 </ul>
+<h3 id="searching-and-reading-on-from-there">Searching and reading on from there</h3>
+<p>NVZoom has no search window of its own, it uses the search of NVDA. It works wherever NVDA shows a document in browse mode, for example on web pages.</p>
+<ol>
+<li>Press <strong>NVDA+Ctrl+F</strong>, type the word, press Enter.</li>
+<li>The match is now in the middle of the magnifier, large and highlighted like the spoken word when reading along.</li>
+<li><strong>NVDA+F3</strong> jumps to the next match, <strong>NVDA+Shift+F3</strong> to the previous one.</li>
+<li><strong>NVDA+Z, then D</strong> reads on from the match.</li>
+</ol>
+<p>The highlight disappears as soon as you move on or switch windows.</p>
 <h3 id="speak-tool">Speak tool</h3>
 <p>With <strong>Q</strong> in the layer you choose a region of the screen to be read aloud.</p>
 <ul>
@@ -1022,6 +1038,7 @@ strong { font-weight: 700; }
 <tr><td>Ctrl+F</td><td>New freeze view</td></tr>
 <tr><td>Shift+F</td><td>Freeze views off (twice: delete)</td></tr>
 <tr><td>Shift+K</td><td>Context view on or off</td></tr>
+<tr><td>Shift+B</td><td>Bold text on or off</td></tr>
 <tr><td>N</td><td>Only one screen magnified, or all</td></tr>
 <tr><td>Shift+N</td><td>Program to the other screen or back</td></tr>
 <tr><td>W</td><td>Say a voice command</td></tr>

@@ -322,6 +322,43 @@ public:
 				std::vector<uint32_t> a2(size_t(80) * h, 0xFFFFFFFFu), n2 = a2; for (int y = 0; y < h; y++) for (int x = 5; x < 75; x++) n2[size_t(y) * 80 + x] = 0xFF000000u;
 				pruefe(tnAenderung(a2, n2, 80, h) == 2, "Gegenprobe: ein gefüllter Balken von 70 Pixel Breite ist keine Schreibmarke -> 2");
 			}
+			{ // Tippen in einer Zeile (29.12.2026): links bleibt stehen, rechts rückt mit
+				const int g[3] = { 255, 255, 255 }; const int BW = 12, H2 = 24;
+				auto bild = [&](const std::string& t, int b2, int marke = -1, float versatz = 0) {   // "Buchstaben" als feste Muster, 10 von 12 Spalten Tinte
+					std::vector<float> f(size_t(b2 + 2) * H2, 0.0f);
+					for (size_t k = 0; k < t.size(); k++) if (t[k] != ' ') for (int y = 4; y < 20; y++) for (int x = 0; x < 10; x++) { const int xx = int(k) * BW + 1 + x; const uint32_t m = (uint32_t(t[k]) * 2654435761u) ^ (uint32_t(y / 3) * 40503u * uint32_t(t[k])); if (xx < b2 && (x < 2 || ((m >> (x / 2 + 5)) & 1))) f[size_t(y) * (b2 + 2) + xx] = 1.0f; }
+					std::vector<uint32_t> p2(size_t(b2) * H2);
+					for (int y = 0; y < H2; y++) for (int x = 0; x < b2; x++) { const float a1 = f[size_t(y) * (b2 + 2) + x], a0 = x ? f[size_t(y) * (b2 + 2) + x - 1] : 0.0f; int v = int(255.0f * (1.0f - (a1 * (1 - versatz) + a0 * versatz)) + 0.5f); if (marke >= 0 && (x == marke || x == marke + 1)) v = 0; p2[size_t(y) * b2 + x] = 0xFF000000u | uint32_t(v * 0x10101); }
+					return p2;
+				};
+				const std::string alt = "Franz jagt im Taxi"; const int b2 = int(alt.size()) * BW, bn = b2 + 4 * H2; const auto A = bild(alt, b2);
+				TnTeilung t = tnTeilen(A, bild("Franz jSagt im Taxi", bn), b2, bn, H2, g);
+				pruefe(t.links >= 7 * BW - 2 && t.links <= 7 * BW + 1 && t.ab >= 7 * BW - 1 && t.ab <= 7 * BW + 1 && t.bis == b2 && t.dx == 12.0f, "Tippen: ein Buchstabe mitten in der Zeile -> links bleibt bis Spalte " + std::to_string(t.links) + ", ab Spalte " + std::to_string(t.ab) + " rückt der Text um " + std::to_string(t.dx) + " mit");
+				t = tnTeilen(A, bild("Franz jagt im Taxi.", bn), b2, bn, H2, g); pruefe(t.links == b2, "Tippen am Zeilenende: der gelesene Text bleibt ganz stehen");
+				t = tnTeilen(bild(alt, b2, 7 * BW - 1), bild("Franz jSagt im Taxi", bn, 8 * BW - 1), b2, bn, H2, g); pruefe(t.ab >= 7 * BW - 1 && t.ab <= 7 * BW + 2 && t.dx == 12.0f, "Tippen: auch mit sichtbarer Schreibmarke vorher und nachher rückt der Text rechts davon mit");
+				t = tnTeilen(A, bild("Franz agt im Taxi", bn), b2, bn, H2, g); pruefe(t.links >= 6 * BW - 2 && t.ab >= 7 * BW - 1 && t.ab <= 9 * BW && t.dx == -12.0f, "Löschen: der Text rechts rückt nach links (" + std::to_string(t.dx) + ")");
+				t = tnTeilen(A, bild("Franz jXgt im Taxi", bn), b2, bn, H2, g); pruefe(t.links >= 7 * BW - 2 && t.ab >= 8 * BW - 2 && t.ab <= 8 * BW + 1 && t.dx == 0.0f, "Überschreiben: nur der eine Buchstabe fällt weg, rechts bleibt alles stehen");
+				{ auto n2 = bild("Franz jSagt im Taxi", bn, -1, 0.5f); const auto links2 = bild("Franz j", bn); for (int y = 0; y < H2; y++) for (int x = 0; x < 7 * BW; x++) n2[size_t(y) * bn + x] = links2[size_t(y) * bn + x];
+				  t = tnTeilen(A, n2, b2, bn, H2, g); pruefe(t.ab >= 0 && std::fabs(t.dx - 12.5f) <= 0.26f, "Tippen: halbe Pixel Verschiebung werden erkannt (" + std::to_string(t.dx) + ")"); }
+				t = tnTeilen(A, bild("Franz quer durch Bay", bn), b2, bn, H2, g); pruefe(t.links >= 6 * BW - 2 && t.links <= 6 * BW + 1 && t.ab < 0, "Gegenprobe: rechts steht etwas anderes -> dort gilt nichts mehr");
+				t = tnTeilen(A, bild("Ganz anderer Satz da", bn), b2, bn, H2, g); pruefe(t.links == 0 && t.ab < 0, "Gegenprobe: ganz anderer Text -> gar nichts bleibt stehen");
+				RECT wo{}; pruefe(tnMarkeGewandert(bild(alt, b2, 47), bild(alt, b2, 107), b2, H2, g, wo) && wo.left == 107 && wo.right == 109, "Pfeiltaste: nur die Schreibmarke ist gewandert -> der Lauf gilt weiter, sie steht jetzt bei Spalte " + std::to_string(wo.left));
+				pruefe(!tnMarkeGewandert(A, bild("Franz jXgt im Taxi", b2), b2, H2, g, wo), "Gegenprobe: ein anderer Buchstabe ist keine gewanderte Schreibmarke");
+				auto r2 = A; for (int x = 40; x < 42; x++) r2[size_t(x)] = r2[size_t(b2 + x)] = 0xFF000000u;
+				pruefe(tnAenderung(A, r2, b2, H2) == 0, "Nachbarzeile: ihre Schreibmarke ragt zwei Bildzeilen herein -> der Lauf gilt weiter");
+				for (int y = 2; y < 6; y++) for (int x = 40; x < 42; x++) r2[size_t(y) * b2 + x] = 0xFF000000u;
+				pruefe(tnAenderung(A, r2, b2, H2) == 2, "Gegenprobe: reicht die Änderung tiefer hinein, zählt sie");
+			}
+			{ // Unterlängen der Zeile darüber: die obersten zwei Zeilen haben Tinte, wo der eigene Text keine hat
+				const int b = 40, h = 24; std::vector<int> ab(size_t(b) * h, 0); std::vector<uint8_t> probe(size_t(b) * h, 0);
+				for (int y = 5; y < 18; y++) for (int x = 4; x < 7; x++) { ab[size_t(y) * b + x] = 255; probe[size_t(y) * b + x] = 255; }
+				const int ohneU = tnFremdOben(ab, probe, b, h, 255);
+				for (int y = 0; y < 2; y++) for (int x = 20; x < 26; x++) ab[size_t(y) * b + x] = 200;
+				const int mitU = tnFremdOben(ab, probe, b, h, 255);
+				for (int x = 30; x < 34; x++) probe[size_t(0) * b + x] = 255;
+				pruefe(mitU == 2 && ohneU == 0, "Unterlängen der Zeile darüber: zwei Bildzeilen gehören ihr und werden nicht übermalt");
+				pruefe(tnFremdOben(ab, probe, b, h, 255) == 0, "Gegenprobe Unterlängen: steht dort eigener Text, wird die ganze Fläche gefüllt");
+			}
 			{ // Markierungen: Welle unter Text erkannt; ClearType-Säume und reine Schrift nicht
 				const int b = 120, h = 30; const float weiss[3] = { 1, 1, 1 }, schwarz[3] = { 0, 0, 0 };
 				std::vector<uint32_t> px(size_t(b) * h, 0xFFFFFFFFu);
@@ -487,6 +524,16 @@ public:
 			lm_setzeTextNeuAn(1); setzeListe(); const auto an = lauf(ox, oy, z, 0, 3);
 			pruefe(!gleich(an, ohne), "Gegenprobe: mit Text neu an unterscheidet sich das Bild (" + std::to_string(unterschiede(an, ohne)) + " Pixel)");
 			(void)gleichOhne;
+			// "Fette Schrift": Striche deutlich kräftiger, nichts wandert, und aus ist wirklich aus
+			auto tinte = [&](const std::vector<uint32_t>& b) { size_t n = 0; for (uint32_t p : b) n += (p & 255) < 128; return n; };
+			auto mitteX = [&](const std::vector<uint32_t>& b) { double s = 0, n = 0; for (size_t i = 0; i < b.size(); i++) if ((b[i] & 255) < 128) { s += double(i % size_t(B)); n++; } return n > 0 ? s / n : 0.0; };
+			lm_setzeTextNeuFett(1); const auto fett = lauf(ox, oy, z, 0, 3);
+			lm_setzeTextNeuFett(0); const auto wieder = lauf(ox, oy, z, 0, 3);
+			size_t verloren = 0; for (size_t i = 0; i < an.size(); i++) verloren += (an[i] & 255) < 64 && (fett[i] & 255) > 128;
+			const double mehr = double(tinte(fett)) / double(std::max<size_t>(1, tinte(an))), weg = std::fabs(mitteX(fett) - mitteX(an));
+			schreibeBmp(ordner + L"\\textneu-fett.bmp", (const uint8_t*)fett.data(), B * 4, B, H);
+			pruefe(mehr > 1.25 && mehr < 1.8 && verloren == 0 && weg < 4.0, "Fette Schrift: " + txt(mehr) + "-mal so viel Tinte (1,25 bis 1,8), kein Strich geht verloren (" + std::to_string(verloren) + "), Schwerpunkt wandert " + txt(weg) + " px (unter 4)");
+			pruefe(gleich(wieder, an), "Gegenprobe Fette Schrift: ausgeschaltet ist das Bild wieder bitgleich");
 		}
 
 #include "textneu-test-veralten.inc"
@@ -496,7 +543,7 @@ public:
 			auto pixelAus = [&](const std::vector<uint32_t>& b, int sx, int sy, double ox, double oy) { return b[size_t(std::lround((sy - oy) * z)) * B + size_t(std::lround((sx - ox) * z))] & 0xFFFFFF; };
 			auto abw = [](uint32_t a, uint32_t b) { int m = 0; for (int s = 0; s < 24; s += 8) m = std::max(m, std::abs(int((a >> s) & 255) - int((b >> s) & 255))); return m; };
 			struct F { int filter; const char* name; bool anpassung; };
-			const F filter[] = { { 0, "normal", false }, { 1, "invertiert", false }, { 2, "grau", false }, { 3, "zweifarbig", false }, { 4, "smart", false }, { 0, "normal mit Helligkeit/Kontrast/Sättigung/Tönung", true }, { 1, "invertiert mit Farbanpassung", true } };
+			const F filter[] = { { 0, "normal", false }, { 1, "invertiert", false }, { 2, "grau", false }, { 3, "zweifarbig", false }, { 4, "smart", false }, { 5, "Helligkeit invertiert", false }, { 6, "Verlauf", false }, { 0, "normal mit Helligkeit/Kontrast/Sättigung/Tönung", true }, { 1, "invertiert mit Farbanpassung", true } };
 			lm_setzeTextNeuAn(1);
 			for (const F& fl : filter) {
 				if (fl.anpassung) { lm_setzeFarbanpassung(0.15f, 1.4f, 0.6f); lm_setzeToenung(0xFFD890, 0.4f); }

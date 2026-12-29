@@ -42,6 +42,8 @@ uint64_t gTnListeStand = 0;
 std::atomic<uint32_t> gTnZaehler{ 0 };
 std::atomic<int> gTnAnzahl{ 0 };
 std::atomic<int> gTnAn{ 0 };
+std::atomic<int> gTnFett{ 0 };   // Schalter "Fette Schrift": neu gezeichneter Text mit kräftigeren Strichen, Lage und Breite bleiben
+constexpr float TN_FETT = 0.022f;   // so viel wächst ein Strich nach jeder Seite, je Schriftgröße (Segoe UI: Stamm 0,09 -> 0,134; Fettschnitt 0,15)
 std::atomic<int> gTnWissen{ 0 };               // 1 = Läufe nur SAMMELN (für "zweifarbig": Textwissen), auch wenn das Neuzeichnen aus ist
 std::atomic<int> gTnWissenLaeufe{ 0 };           // Fehlersuche: Läufe, die zuletzt in der Textlauf-Maske von "zweifarbig" standen
 std::atomic<uint64_t> gTnSchnappWunsch{ 0 };     // Stand, den NVDA zuletzt gelesen hat: zu diesem Stand wird ein Abbild des Bildschirms gesichert (siehe vorNeuemBild)
@@ -152,6 +154,9 @@ inline bool tnSchmutzTrifft(const RECT& lauf, const RECT& s) {
 	return s.left < lauf.right && s.right > lauf.left && s.top < lauf.bottom && s.bottom > lauf.top;
 }
 
+// Nur ganz am oberen oder unteren Rand (Zeilen o..u von h) geändert: Schreibmarke oder Unterlänge der Nachbarzeile. Eigener Text ändert immer mehr (29.12.2026)
+inline bool tnNurRand(int o, int u, int h) { const int band = std::max(2, h / 10); return h >= 12 && ((o == 0 && u < band) || (u == h - 1 && o >= h - band)); }
+
 // Was hat sich im Lauf (b x h Pixel) geändert? 0 = nichts, 1 = nur die blinkende Schreibmarke (dann bleibt der Lauf gültig; box = ihr Rechteck im Lauf),
 // 2 = etwas anderes. Die Schreibmarke ist ein ausgefülltes, schmales (bis 64 Pixel, einstellbare Dicke), mindestens 60 % hohes Rechteck, in dem JEDES Pixel
 // kippt (Windows zeichnet sie umkehrend). Ein getipptes Zeichen oder verschobener Text ändert dagegen Pixel in einer Glyphenform (nicht gefüllt) oder breiter.
@@ -161,8 +166,71 @@ inline int tnAenderung(const std::vector<uint32_t>& alt, const std::vector<uint3
 	for (int y = 0; y < h; y++) for (int x = 0; x < b; x++) if (((alt[size_t(y) * b + x] ^ neu[size_t(y) * b + x]) & 0xFFFFFF) != 0) { l = std::min(l, x); r = std::max(r, x); o = std::min(o, y); u = std::max(u, y); n++; }
 	if (n == 0) return 0;
 	const int bw = r - l + 1, bh = u - o + 1;
+	if (tnNurRand(o, u, h)) return 0;
 	if (bw <= 64 && bw * 100 <= b * 60 && bh * 100 >= h * 60 && n * 100 >= int64_t(bw) * bh * 90) { if (box) *box = RECT{ l, o, r + 1, u + 1 }; return 1; }
 	return 2;
+}
+
+// ---- Tippen in einer Zeile (29.12.2026). Vorher verwarf ein einziger neuer Buchstabe die glatte Fassung der GANZEN Zeile: sie sprang bei jedem Tastendruck
+// zwischen glatt und Pixelbild hin und her. Jetzt bleibt links stehen, was Punkt für Punkt gleich ist, und der Text rechts davon rückt mit.
+inline int tnInk(uint32_t p, const int g[3]) { return std::max({ std::abs(int((p >> 16) & 255) - g[0]), std::abs(int((p >> 8) & 255) - g[1]), std::abs(int(p & 255) - g[2]) }); }
+// Nur die Schreibmarke ist gewandert: jede geänderte Spalte kippt über mindestens 60 % der Höhe am Stück, höchstens zwei schmale Gruppen. box = wo sie jetzt steht (leer: nicht im Lauf).
+inline bool tnMarkeGewandert(const std::vector<uint32_t>& alt, const std::vector<uint32_t>& neu, int b, int h, const int g[3], RECT& box) {
+	box = RECT{ 0, 0, 0, 0 }; int gruppen = 0, vor = -9, breit = 0;
+	for (int x = 0; x < b; x++) {
+		int o = h, u = -1, n = 0, fern = 0;
+		for (int y = 0; y < h; y++) { const uint32_t p = neu[size_t(y) * b + x]; if (((alt[size_t(y) * b + x] ^ p) & 0xFFFFFF) != 0) { o = std::min(o, y); u = y; n++; fern += tnInk(p, g) >= 100; } }
+		if (!n || tnNurRand(o, u, h)) continue;
+		if ((u - o + 1) * 100 < h * 60 || n * 100 < (u - o + 1) * 90) return false;
+		if (x != vor + 1) { if (++gruppen > 2) return false; breit = 0; }
+		vor = x; if (++breit > 64) return false;
+		if (fern * 100 >= n * 70) box = box.right > box.left ? RECT{ box.left, std::min<LONG>(box.top, o), x + 1, std::max<LONG>(box.bottom, u + 1) } : RECT{ x, o, x + 1, u + 1 };
+	}
+	return gruppen > 0 && box.right - box.left <= 64;
+}
+// alt: Lauf (b x h) beim Lesen, neu: jetzt, bn >= b Spalten breit. links: Spalten 0..links sind unverändert. ab..bis: Spalten des alten Bildes, die jetzt um dx verschoben dastehen.
+struct TnTeilung { int links = 0, ab = -1, bis = 0; float dx = 0; };
+inline TnTeilung tnTeilen(const std::vector<uint32_t>& alt, const std::vector<uint32_t>& neu, int b, int bn, int h, const int g[3]) {
+	TnTeilung t; if (b < 4 || h < 6 || bn < b || alt.size() != size_t(b) * h || neu.size() != size_t(bn) * h) return t;
+	int l = b, r = -1;
+	for (int x = 0; x < b; x++) { int o = h, u = -1; for (int y = 0; y < h; y++) if (((alt[size_t(y) * b + x] ^ neu[size_t(y) * bn + x]) & 0xFFFFFF) != 0) { o = std::min(o, y); u = y; } if (u >= 0 && !tnNurRand(o, u, h)) { l = std::min(l, x); r = x; } }
+	if (r < 0) { t.links = b; return t; }
+	auto leer = [&](int x) { for (int y = 0; y < h; y++) if (tnInk(alt[size_t(y) * b + x], g) >= 24) return false; return true; };
+	auto voll = [&](const std::vector<uint32_t>& v, int w, int x) { int n = 0; for (int y = 0; y < h; y++) n += tnInk(v[size_t(y) * w + x], g) >= 100; return n * 100 >= h * 85; };
+	int c = l; while (c > 0 && !leer(c - 1)) c--;   // nur an einer Lücke zwischen zwei Buchstaben trennen
+	t.links = c >= 3 ? c : 0;
+	const int mind = std::max(4, h / 3);
+	{ int x = r + 1; while (x < b && !leer(x)) x++; if (b - x >= mind) { t.ab = x; t.bis = b; return t; } }   // rechts der Änderung steht alles, wo es war
+	int x0 = l; bool marke = false; for (int n = 0; n < 64 && x0 < b && voll(alt, b, x0); n++) { x0++; marke = true; }
+	if (!marke) x0 = c;   // der neue Buchstabe beginnt vielleicht genau wie der alte: ab der Lücke davor vergleichen
+	if (b - x0 < mind) return t;
+	// waagrecht leicht geglättet: dieselben Buchstaben stehen nach dem Verschieben oft um einen Bruchteil eines Pixels anders im Raster
+	auto glatt = [&](const std::vector<uint32_t>& v, int w) { std::vector<float> k(v.size()); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { auto p = [&](int xx) { return float(tnInk(v[size_t(y) * w + std::clamp(xx, 0, w - 1)], g)); }; k[size_t(y) * w + x] = 0.25f * p(x - 1) + 0.5f * p(x) + 0.25f * p(x + 1); } return k; };
+	const std::vector<float> A = glatt(alt, b), N = glatt(neu, bn);
+	std::vector<float> pa(size_t(b), 0.0f), pn(size_t(bn), 0.0f);
+	for (int y = 0; y < h; y++) { for (int x = 0; x < b; x++) pa[size_t(x)] += A[size_t(y) * b + x]; for (int x = 0; x < bn; x++) pn[size_t(x)] += N[size_t(y) * bn + x]; }
+	auto kosten = [&](float d) {   // Unterschied der Spaltensummen, bezogen auf die Tinte; der neue Text muss mindestens zur Hälfte im gelesenen Bild liegen
+		double e = 0, s = 0, alle = 0;
+		for (int x = x0; x < b; x++) { alle += pa[size_t(x)]; const float q = float(x) + d; const int i = int(std::floor(q)); if (i < t.links || i + 1 >= bn) continue; const float f = q - float(i); e += std::fabs(pa[size_t(x)] - (pn[size_t(i)] * (1 - f) + pn[size_t(i) + 1] * f)); s += pa[size_t(x)]; }
+		return s > 0 && s * 2 >= alle ? e / s : 1e9;
+	};
+	const int weit = 4 * h; double best = 1e9; float dx = 0;
+	for (int d = 1; d <= weit; d++) for (int v : { d, -d }) { const double k = kosten(float(v)); if (k < best * 0.98) { best = k; dx = float(v); } }
+	if (best > 0.5) return t;
+	{ const float m = dx; for (float f : { -0.75f, -0.5f, -0.25f, 0.25f, 0.5f, 0.75f }) { const double k = kosten(m + f); if (k < best * 0.98) { best = k; dx = m + f; } } }
+	if (dx < 0) { x0 = std::max(x0, int(std::lround(float(t.links) - dx))); while (x0 < b && x0 > 0 && !leer(x0) && !leer(x0 - 1)) x0++; if (b - x0 < mind) return t; }   // gelöscht: das Weggefallene steht im alten Bild noch dazwischen
+	int bis = x0;   // stückweise genau vergleichen: beim ersten Stück, das nicht passt (Umbruch, andere Änderung), ist Schluss
+	while (bis < b) {
+		const int e1 = std::min(b, bis + h); double e = 0, s = 0; bool drin = true;
+		for (int x = bis; x < e1 && drin; x++) { const float q = float(x) + dx; const int i = int(std::floor(q)); if (i < 0 || i + 1 >= bn) { drin = false; break; } const float f = q - float(i);
+			for (int y = 0; y < h; y++) { const float a = A[size_t(y) * b + x], n = N[size_t(y) * bn + i] * (1 - f) + N[size_t(y) * bn + i + 1] * f; e += std::fabs(a - n); s += a; } }
+		if (!drin || e > 0.42 * s + 1.5 * h * (e1 - bis)) break;
+		bis = e1;
+	}
+	if (bis < b) while (bis > x0 && !leer(bis)) bis--;
+	while (x0 < bis && std::lround(float(x0) + dx) >= 0 && voll(neu, bn, int(std::lround(float(x0) + dx))) && !voll(alt, b, x0)) x0++;   // die Schreibmarke steht jetzt genau davor
+	if (bis - x0 >= mind && (bis - x0) * 2 >= b - x0) { t.ab = x0; t.bis = bis; t.dx = dx; }
+	return t;
 }
 
 // Passt die Breite des Layouts (Quell-Pixel) zur Laufbreite? Stauchung / Dehnung bis 8 % ist erlaubt.
@@ -194,6 +262,21 @@ struct TnFilterWerte {
 // 1 Pixel senkrecht - die Probe ist anders gerastert, und eine leicht gestreckte Zeile verschiebt sich zum Ende hin. Ergebnis 1 = gleiche Form, 0 = nichts
 // gemeinsam. Schützt davor, Text an der falschen Stelle neu zu zeichnen (NVDA meldet eine veraltete Lage, falsche Zeile): Breite und "da ist Schrift"
 // passen dann oft trotzdem, die Buchstabenform nicht.
+// Unterlängen der Zeile darüber (g, j, p), die oben in das Rechteck dieses Laufs ragen (Editor mit Consolas, 28.12.2026): so viele Bildzeilen ab oben, höchstens 3, enthalten
+// Tinte, wo der eigene Text (probe) keine hat. Die Fläche des Laufs beginnt erst darunter, sonst schneidet sie dem g den Bauch ab. Steht dort auch eigene Tinte (enge Zeile): 0.
+inline int tnFremdOben(const std::vector<int>& ab, const std::vector<uint8_t>& probe, int b, int h, int dmax) {
+	int aus = 0;
+	for (int y = 0; y < std::min(3, h / 4); y++) {
+		int fremd = 0, eigen = 0;
+		for (int x = 0; x < b; x++) {
+			for (int k = y; k <= std::min(h - 1, y + 1); k++) eigen += probe[size_t(k) * b + x] > 40;
+			fremd += ab[size_t(y) * b + x] * 4 > dmax;
+		}
+		if (fremd == 0 || eigen > 0) break;
+		aus = y + 1;
+	}
+	return aus;
+}
 inline float tnGestaltWert(const std::vector<uint8_t>& r, const std::vector<uint8_t>& s, int b, int h) {
 	if (b <= 0 || h <= 0 || r.size() != size_t(b) * size_t(h) || s.size() != r.size()) return 0.0f;
 	const int stueck = std::max(8, h);   // Abschnittsbreite: etwa zwei Zeichen (Zeichen ~ halbe Zeilenhöhe)
@@ -454,6 +537,8 @@ inline void tnFilter(const float c[3], const TnFilterWerte& f, float umgebungLum
 	float o[3] = { c[0], c[1], c[2] };
 	if (f.filter == 1 || f.filter == 4) { for (int i = 0; i < 3; i++) o[i] = 1.0f - c[i]; }
 	else if (f.filter == 2) { o[0] = o[1] = o[2] = l; }
+	else if (f.filter == 5) { double r = c[0], g = c[1], b = c[2]; helligkeitInvertiert(r, g, b); o[0] = float(r); o[1] = float(g); o[2] = float(b); }   // fehlte bis 0.9.4: weißer Kasten um neu gezeichnete Schrift
+	else if (f.filter == 6) { for (int i = 0; i < 3; i++) o[i] = f.zweiSchrift[i] + (f.zweiGrund[i] - f.zweiSchrift[i]) * tnSat(l); }
 	else if (f.filter == 3) {
 		float abw = umgebungLum > 0.5f ? umgebungLum - l : l - umgebungLum;
 		if (grundFarbe) { float q = 0; for (int i = 0; i < 3; i++) q += (c[i] - grundFarbe[i]) * (c[i] - grundFarbe[i]); abw = std::sqrt(q / 3.0f); }
@@ -492,7 +577,7 @@ public:
 		if (alles) v.r.push_back(RECT{ 0, 0, breite, hoehe });
 		else for (int i = 0; i < n; i++) v.r.push_back(r[i]);
 		// Berührte Läufe: nicht gleich veraltet, sondern beim nächsten Zeichnen mit der Referenz vergleichen (Schreibmarke, gleiches Neuzeichnen der Anwendung = unverändert).
-		for (auto& l : mLaeufe) if (l.bereit && !l.veraltet && (!l.abgelehnt || l.formAbgelehnt) && gen > mStand) for (const RECT& s : v.r) if (tnSchmutzTrifft(l.quell, s)) { l.pruefen = true; break; }
+		for (auto& l : mLaeufe) if (l.bereit && !l.veraltet && (!l.abgelehnt || l.formAbgelehnt) && gen > mStand) for (const RECT& s : v.r) if (tnSchmutzTrifft(l.flaeche(), s)) { l.pruefen = true; break; }
 		mVerlauf.push_back(std::move(v));
 		while (mVerlauf.size() > TN_VERLAUF_MAX) { mVerlaufAlt = mVerlauf.front().gen; mVerlauf.pop_front(); }
 	}
@@ -523,13 +608,13 @@ public:
 		pruefeVeraenderte(c);
 		{ // Zähler für lm_holeTextNeuInfo auch ohne Neuzeichnen (das Add-on schickt die Liste neu, wenn Läufe veraltet sind)
 			int bereit = 0, veraltet = 0, abgelehnt = 0;
-			for (const Lauf& l : mLaeufe) { if (l.abgelehnt) abgelehnt++; else if (l.veraltet) veraltet++; else if (l.bereit) bereit++; }
+			for (const Lauf& l : mLaeufe) { if (l.abgelehnt) abgelehnt++; else if (l.veraltet || (l.teil && !l.behalten)) veraltet++; else if (l.bereit) bereit++; }
 			gTnInfoGesetzt = int(mLaeufe.size()); gTnInfoBereit = bereit; gTnInfoVeraltet = veraltet; gTnInfoAbgelehnt = abgelehnt;
 		}
 		uint64_t h = 14695981039346656037ull;
 		auto misch = [&](uint64_t v) { h ^= v; h *= 1099511628211ull; };
 		for (const Lauf& l : mLaeufe) {
-			if ((l.abgelehnt && !l.formAbgelehnt) || l.veraltet || !l.bereit) continue;   // nur an der Form (Schriftart, Breite, Buchstabenform) gescheitert: für das Wissen genügen Rechteck und Farben
+			if ((l.abgelehnt && !l.formAbgelehnt) || l.veraltet || l.teil || !l.bereit) continue;   // nur an der Form (Schriftart, Breite, Buchstabenform) gescheitert: für das Wissen genügen Rechteck und Farben
 			WissenLauf w; w.q = l.quell; w.px = l.d.px;
 			for (int i = 0; i < 3; i++) { w.tinte[i] = l.tinte[i]; w.grund[i] = l.grund[i]; }
 			aus.push_back(w);
@@ -562,23 +647,35 @@ public:
 	// Ein Bildwechsel wurde nicht mitgeschrieben (Text neu war aus): alles, was vorher gelesen wurde, ist nicht mehr zu überprüfen.
 	void luecke() { ++gTnBildGen; mVerlauf.clear(); mVerlaufAlt = gTnBildGen.load(); for (auto& l : mLaeufe) l.veraltet = true; }
 
+	// Der Text eines Laufs mit dem gesetzten Pinsel (Transformation: Quell-Pixel). "Fette Schrift": derselbe Text noch achtmal ringsum versetzt - jeder Strich
+	// wächst nach allen Seiten gleich, Zeichenabstände und Zeilenbreite bleiben. Schon fetter Text wächst nur halb, sonst laufen die Innenräume zu.
+	template <class L> void textMalen(const TnKontext& c, const L& l, float sx) {
+		c.d2d->DrawTextLayout(D2D1::Point2F(0, 0), l.layout, c.pinsel, D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
+		if (!gTnFett.load()) return;
+		const float w = l.d.px * TN_FETT * (l.d.gewicht >= 600 ? 0.5f : 1.0f), s = w * 0.7071f;
+		const float weg[8][2] = { { w, 0 }, { -w, 0 }, { 0, w }, { 0, -w }, { s, s }, { s, -s }, { -s, s }, { -s, -s } };
+		for (const auto& v : weg) c.d2d->DrawTextLayout(D2D1::Point2F(v[0] / sx, v[1]), l.layout, c.pinsel, D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
+	}
+
 	// Zeichnet alle sichtbaren, frischen Läufe. Rückgabe: Anzahl gezeichneter Läufe. Der Aufrufer stellt danach den Direct3D-Zustand wieder her.
 	int zeichnen(const TnKontext& c, float ox, float oy, float z, const TnFilterWerte& f, const std::vector<RECT>& ausnahmen) {
 		if (!gTnAn.load() || z < TN_MIN_ZOOM || gTnAnzahl.load() <= 0 || !c.d2d || !c.pinsel || !c.dw || !c.kopie) return 0;
 		LARGE_INTEGER q0, q1, fr; QueryPerformanceFrequency(&fr); QueryPerformanceCounter(&q0);
 		aufnehmen(c);
 		pruefeVeraenderte(c);
-		struct Z { const Lauf* l; int a, b, cc, d; };    // Ausgabe-Rechteck (links, oben, rechts, unten)
+		struct Z { const Lauf* l; int a, b, cc, d; float ox; };    // Ausgabe-Rechteck (links, oben, rechts, unten), Ursprung (bei mitgerücktem Text verschoben)
 		std::vector<Z> zl;
-		for (const Lauf& l : mLaeufe) {
+		for (const Lauf& l : mLaeufe) for (int stueck = 0; stueck < (l.teil ? 2 : 1); stueck++) {
 			if (l.abgelehnt || l.veraltet || !l.bereit) continue;
-			const int a = int(std::floor((l.quell.left - ox) * z + 0.5f)), b = int(std::floor((l.quell.top - oy) * z + 0.5f));
-			const int cc = int(std::floor((l.quell.right - ox) * z + 0.5f)), d = int(std::floor((l.quell.bottom + 1 - oy) * z + 0.5f));   // 1 Quellpixel nach unten dazu: Unterlängen (g, p, y) reichen oft knapp aus dem Zeilenrechteck; der Rand ist als einfarbig geprüft
+			if (l.teil && (stueck == 0 ? l.t.links <= 0 : (l.t.ab < 0 || (l.t.dx != 0 && GetTickCount64() - l.teilSeit > 2000)))) continue;   // Mitgerücktes ist nur ähnlich, nicht gleich: nach 2 s ohne neues Lesen wieder das Pixelbild
+			const float ql = float(l.quell.left) + (l.teil && stueck == 1 ? float(l.t.ab) + l.t.dx : 0.0f), qr = !l.teil ? float(l.quell.right) : float(l.quell.left) + (stueck == 0 ? float(l.t.links) : float(l.t.bis) + l.t.dx);
+			const int a = int(std::floor((ql - ox) * z + 0.5f)), b = int(std::floor((l.quell.top - oy) * z + 0.5f));
+			const int cc = int(std::floor((qr - ox) * z + 0.5f)), d = int(std::floor((l.quell.bottom + 1 - oy) * z + 0.5f));   // 1 Quellpixel nach unten dazu: Unterlängen (g, p, y) reichen oft knapp aus dem Zeilenrechteck; der Rand ist als einfarbig geprüft
 			if (cc <= 0 || d <= 0 || a >= c.ausB || b >= c.ausH || cc <= a || d <= b) continue;   // nicht in der Ansicht
 			bool inAusnahme = false;
 			for (const RECT& e : ausnahmen) if (l.quell.left < e.right && l.quell.right > e.left && l.quell.top < e.bottom && l.quell.bottom > e.top) { inAusnahme = true; break; }
 			if (inAusnahme) continue;
-			zl.push_back({ &l, a, b, cc, d });
+			zl.push_back({ &l, a, b, cc, d, l.teil && stueck == 1 ? ox - l.t.dx : ox });
 		}
 		int gezeichnet = 0;
 		if (!zl.empty()) {
@@ -597,15 +694,21 @@ public:
 				mSchriftArtDw = c.dw;
 			}
 			c.d2d->SetTextRenderingParams(mSchriftArt);
+			// Erst alle Flächen, dann alle Texte: sonst malt die Fläche der nächsten Zeile über die Unterlängen dieser Zeile (28.12.2026)
 			for (const Z& e : zl) {
-				const Lauf& l = *e.l;
+				const Lauf& l = *e.l; float g[3], og[3]; for (int i = 0; i < 3; i++) g[i] = l.grund[i];
+				tnFilter(g, f, tnLum(g), og, g);
+				c.pinsel->SetColor(D2D1::ColorF(og[0], og[1], og[2], 1.0f));
+				const float oben = l.obenFrei > 0 ? std::floor((float(l.quell.top + l.obenFrei) - oy) * z + 0.5f) : float(e.b);
+				c.d2d->FillRectangle(D2D1::RectF(float(e.a), oben, float(e.cc), float(e.d)), c.pinsel);
+			}
+			for (const Z& e : zl) {
+				const Lauf& l = *e.l; const float ox = e.ox;
 				float g[3], t[3], og[3], ot[3];
 				for (int i = 0; i < 3; i++) { g[i] = l.grund[i]; t[i] = l.tinte[i]; }
 				const float umg = tnLum(g);
 				tnFilter(g, f, umg, og, g); tnFilter(t, f, umg, ot, g);
-				c.d2d->PushAxisAlignedClip(D2D1::RectF(float(e.a), float(e.b), float(e.cc), float(e.d)), D2D1_ANTIALIAS_MODE_ALIASED);
-				c.pinsel->SetColor(D2D1::ColorF(og[0], og[1], og[2], 1.0f));
-				c.d2d->FillRectangle(D2D1::RectF(float(e.a), float(e.b), float(e.cc), float(e.d)), c.pinsel);
+				c.d2d->PushAxisAlignedClip(D2D1::RectF(float(e.a), float(e.b), float(e.cc), float(e.d) + l.d.px * 0.2f * z), D2D1_ANTIALIAS_MODE_ALIASED);   // Unterlängen dürfen unten hinausragen
 				// Text: Layout in Quell-Pixeln, mit dem Zoom skaliert; waagrecht so, dass er genau in die Laufbreite passt. Grundlinie auf die von NVDA.
 				const float sx = l.d.b / l.layoutB;
 				const float obenQuell = l.d.grundlinie > 0 ? float(l.d.grundlinie - c.bildschirm.top) - l.grundlinie1x
@@ -613,7 +716,7 @@ public:
 				const float lx = (float(l.quell.left) + l.versatzX - ox) * z, ly = (obenQuell + l.versatzY - oy) * z;
 				c.d2d->SetTransform(D2D1::Matrix3x2F::Scale(z * sx, z) * D2D1::Matrix3x2F::Translation(lx, ly));
 				c.pinsel->SetColor(D2D1::ColorF(ot[0], ot[1], ot[2], 1.0f));
-				c.d2d->DrawTextLayout(D2D1::Point2F(0, 0), l.layout, c.pinsel, D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
+				textMalen(c, l, sx);
 				c.d2d->SetTransform(D2D1::Matrix3x2F::Identity());
 				for (const auto& u : l.strich) {
 					float in[3] = { u.second[0], u.second[1], u.second[2] }, o[3];
@@ -631,7 +734,7 @@ public:
 				// Schreibmarke (sichtbar gerade): wie Windows sie zeichnet - umkehrend: Balken in umgekehrter Grundfarbe, der Text darin in umgekehrter Schriftfarbe,
 				// scharf neu gezeichnet. (Früher wurde das Pixelbild zurückkopiert: bei breiter Marke - Windows-Einstellung Textcursor-Stärke - ein grauer,
 				// verwaschener Kasten mit schemenhaftem Buchstaben.)
-				if (l.caretAn && l.caretBox.right > l.caretBox.left) {
+				if (l.caretAn && !l.teil && l.caretBox.right > l.caretBox.left) {
 					const float x0 = std::floor((l.caretBox.left - ox) * z + 0.5f), y0 = std::floor((l.caretBox.top - oy) * z + 0.5f);
 					const float x1 = std::floor((l.caretBox.right - ox) * z + 0.5f), y1 = std::floor((l.caretBox.bottom - oy) * z + 0.5f);
 					float ug[3], ut[3], oug[3], out[3];
@@ -642,7 +745,7 @@ public:
 					c.d2d->FillRectangle(D2D1::RectF(x0, y0, x1, y1), c.pinsel);
 					c.d2d->SetTransform(D2D1::Matrix3x2F::Scale(z * sx, z) * D2D1::Matrix3x2F::Translation(lx, ly));
 					c.pinsel->SetColor(D2D1::ColorF(out[0], out[1], out[2], 1.0f));
-					c.d2d->DrawTextLayout(D2D1::Point2F(0, 0), l.layout, c.pinsel, D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
+					textMalen(c, l, sx);
 					c.d2d->SetTransform(D2D1::Matrix3x2F::Identity());
 					c.d2d->PopAxisAlignedClip();
 				}
@@ -653,7 +756,7 @@ public:
 			c.d2d->EndDraw();
 		}
 		int bereit = 0, veraltet = 0, abgelehnt = 0;
-		for (const Lauf& l : mLaeufe) { if (l.abgelehnt) abgelehnt++; else if (l.veraltet) veraltet++; else if (l.bereit) bereit++; }
+		for (const Lauf& l : mLaeufe) { if (l.abgelehnt) abgelehnt++; else if (l.veraltet || (l.teil && !l.behalten)) veraltet++; else if (l.bereit) bereit++; }
 		if (abgelehnt > 0 || veraltet > 0) {
 			std::vector<std::pair<std::string, int>> zaehl;
 			for (const Lauf& l : mLaeufe) if (l.abgelehnt) { auto it = std::find_if(zaehl.begin(), zaehl.end(), [&](auto& p) { return p.first == l.ablehnung; }); if (it == zaehl.end()) zaehl.emplace_back(l.ablehnung, 1); else it->second++; }
@@ -670,6 +773,8 @@ public:
 	// Für Tests: Zustand eines Laufs
 	int anzahlLaeufe() const { return int(mLaeufe.size()); }
 	bool laufBereit(int i) const { return i >= 0 && i < int(mLaeufe.size()) && mLaeufe[size_t(i)].bereit && !mLaeufe[size_t(i)].veraltet && !mLaeufe[size_t(i)].abgelehnt; }
+	void testTeilAus(bool aus) { mTestTeilAus = aus; }
+	TnTeilung laufTeilung(int i) const { return i >= 0 && i < int(mLaeufe.size()) && mLaeufe[size_t(i)].teil ? mLaeufe[size_t(i)].t : TnTeilung{}; }
 	bool laufVeraltet(int i) const { return i >= 0 && i < int(mLaeufe.size()) && mLaeufe[size_t(i)].veraltet; }
 	float laufGestalt(int i) const { return (i >= 0 && i < int(mLaeufe.size())) ? mLaeufe[size_t(i)].gestalt : -1.0f; }
 	std::string gestaltStatus() const { char s[96]; snprintf(s, sizeof s, "Form: kleinster %.2f, Mittel %.2f aus %d Läufen", mGestaltMin, mGestaltAnzahl ? mGestaltSumme / mGestaltAnzahl : 0.0f, mGestaltAnzahl); return s; }
@@ -696,6 +801,7 @@ private:
 		std::vector<TnRest::Punkt> punkte;   // Leerzeichen-Punkte (Formatierungszeichen), Quellpixel ab quell
 		std::vector<uint32_t> marke; int markeH = 0;   // Markierungen (Rechtschreib-Welle) zum Überlagern: Farbe | Deckung << 24, b x markeH Quellpixel ab quell.top
 		mutable ID2D1Bitmap* markeBmp = nullptr; mutable float markeSchluessel = -1; mutable int markeOben = 0, markeUnten = 0;   // daraus gebaute Direct2D-Bitmap (gefiltert) und ihr Filter-Schlüssel
+		int obenFrei = 0;                     // Bildzeilen oben, die der Zeile darüber gehören (tnFremdOben)
 		float versatzX = 0, versatzY = 0;     // Lage gegen die Bildpixel ausgerichtet (tnVersatz), Quellpixel
 		float gestalt = -1;                   // Formvergleich mit dem Bild (tnGestaltWert), -1 = nicht geprüft
 		bool schnappPruefen = false;          // beim Aufnehmen: seit dem Stand gemeldete Änderung - Pixel gegen das Abbild vom Stand vergleichen
@@ -703,6 +809,8 @@ private:
 		std::vector<uint32_t> ref;            // Pixel des Rechtecks zum Zeitpunkt des Setzens (leer: zu groß)
 		RECT caretBox{ 0, 0, 0, 0 };          // Quell-Koordinaten: wo die blinkende Schreibmarke im Lauf liegt (erst bekannt, wenn sie einmal geblinkt hat)
 		bool caretAn = false;                 // Schreibmarke ist gerade sichtbar: sie wird über dem neu gezeichneten Text wieder eingesetzt
+		bool teil = false, behalten = false; TnTeilung t; uint64_t teilSeit = 0;   // getippt: nur noch links und rechts der Stelle gültig (tnTeilen). behalten: gilt weiter, bis die neue Liste dort etwas Gültiges hat
+		RECT flaeche() const { RECT f = quell; if (teil && t.ab >= 0) f.right = std::max<LONG>(f.right, quell.left + LONG(std::ceil(float(t.bis) + t.dx))); return f; }
 		const char* ablehnung = "";
 		float grund[3] = { 1, 1, 1 }, tinte[3] = { 0, 0, 0 };
 		uint64_t summe = 0;
@@ -711,6 +819,7 @@ private:
 	};
 	struct CacheEintrag { IDWriteTextLayout* layout = nullptr; float breite = 0, grundlinie = 0, hoehe = 0; };
 
+	bool mTestTeilAus = GetEnvironmentVariableW(L"FREIELUPE_TEIL_ALT", nullptr, 0) > 0;   // Gegenprobe: ein geändertes Zeichen verwirft den ganzen Lauf (bis 0.9.6)
 	std::vector<Lauf> mLaeufe; uint64_t mStand = 0; uint32_t mGesehen = 0xFFFFFFFFu;
 	std::deque<Verlauf> mVerlauf; uint64_t mVerlaufAlt = 0;
 	bool mEinmaligTeuer = false;  // in diesem Bild wurde eine neue Liste aufgenommen (Pixel zurückgelesen, Layouts gebaut): zählt nicht für den Leistungswächter
@@ -832,6 +941,7 @@ private:
 		if (!bisher.empty()) {
 			std::map<int, int> stimmen; int alle = 0;
 			for (const Lauf& a : bisher) {
+				if (a.teil) continue;
 				int treffer = 0, dy = 0;
 				for (const TnLaufDaten& d : liste) if (d.x == a.d.x && d.b == a.d.b && d.h == a.d.h && d.text == a.textRoh) { treffer++; dy = a.d.y - d.y; }
 				if (treffer == 1) { stimmen[dy]++; alle++; }   // mehrfach gleicher Text sagt nichts
@@ -843,7 +953,7 @@ private:
 			for (const Lauf& a : mLaeufe) if (a.d.y == d.y && a.d.x == d.x && a.d.b == d.b && a.d.h == d.h && a.textRoh == d.text) { doppelt = true; break; }
 			if (doppelt) continue;
 			{ // unverändert dabei und am Bild noch gültig: nicht noch einmal auslesen und prüfen
-				size_t i = 0; for (; i < bisher.size(); i++) { const TnLaufDaten& a = bisher[i].d; if (a.y == d.y && a.x == d.x && a.b == d.b && a.h == d.h && a.farbe == d.farbe && a.gewicht == d.gewicht && a.kursiv == d.kursiv && a.art == d.art && bisher[i].textRoh == d.text) break; }
+				size_t i = 0; for (; i < bisher.size(); i++) { const TnLaufDaten& a = bisher[i].d; if (!bisher[i].teil && a.y == d.y && a.x == d.x && a.b == d.b && a.h == d.h && a.farbe == d.farbe && a.gewicht == d.gewicht && a.kursiv == d.kursiv && a.art == d.art && bisher[i].textRoh == d.text) break; }
 				if (i < bisher.size()) { mRefSumme += bisher[i].ref.size(); mLaeufe.push_back(std::move(bisher[i])); bisher.erase(bisher.begin() + long(i)); continue; }
 			}
 			Lauf l; l.d = d; l.textRoh = d.text;
@@ -889,8 +999,10 @@ private:
 		const size_t neue = mLaeufe.size();
 		for (Lauf& a : bisher) {
 			bool ersetzt = mLaeufe.size() >= size_t(TN_MAX_LAEUFE);
-			for (size_t i = 0; i < neue && !ersetzt; i++) { const Lauf& l = mLaeufe[i]; if (l.bereit && !l.abgelehnt && !l.veraltet && tnSchmutzTrifft(a.quell, l.quell)) ersetzt = true; }
-			if (!ersetzt) mLaeufe.push_back(std::move(a));
+			for (size_t i = 0; i < neue && !ersetzt; i++) { const Lauf& l = mLaeufe[i]; if (!l.bereit || l.abgelehnt || l.veraltet || !tnSchmutzTrifft(a.quell, l.quell)) continue;
+				const LONG gemeinsam = std::min(a.quell.bottom, l.quell.bottom) - std::max(a.quell.top, l.quell.top);   // die Rechtecke von Nachbarzeilen überlappen oft um ein, zwei Bildzeilen: das ersetzt nichts
+				if (mTestTeilAus || gemeinsam * 2 > std::min(a.quell.bottom - a.quell.top, l.quell.bottom - l.quell.top)) ersetzt = true; }
+			if (!ersetzt) { a.behalten = true; mLaeufe.push_back(std::move(a)); }
 		}
 	}
 
@@ -969,6 +1081,8 @@ private:
 			for (int y = 0; y < t.h; y++) for (int x = 0; x < t.b; x++) { const int a = alpha(x - vx, y - vy); probe[size_t(y) * t.b + x] = uint8_t(a); r[size_t(y) * t.b + x] = a > 128; }
 			const RECT sm = tnSchreibmarke(ab, probe, t.b, t.h);   // unter der Schreibmarke ist nichts zu vergleichen
 			for (int y = 0; y < t.h; y++) for (int x = sm.left; x < sm.right; x++) r[size_t(y) * t.b + x] = s[size_t(y) * t.b + x] = 0;
+			l.obenFrei = tnFremdOben(ab, probe, t.b, t.h, dmax);
+			for (int k = 0; k < l.obenFrei * t.b; k++) s[size_t(k)] = 0;
 			l.gestalt = tnGestaltWert(r, s, t.b, t.h);
 			if (l.gestalt < TN_GESTALT_MIN) formAbweisen(t.i, "Text passt nicht zum Bild (Buchstabenform)");
 			else if (!restPruefen(l, ab, probe, t.b, t.h, dmax)) formAbweisen(t.i, "Im Bild steht mehr oder weniger als der Text (Marker, Zeichen)");
@@ -982,6 +1096,7 @@ private:
 	bool restPruefen(Lauf& l, const std::vector<int>& ab, const std::vector<uint8_t>& probe, int b, int h, int dmax) {
 		std::vector<uint8_t> ohne(ab.size(), 0);
 		auto weg = [&](int x0, int y0, int x1, int y1) { for (int y = std::max(0, y0); y < std::min(h, y1); y++) for (int x = std::max(0, x0); x < std::min(b, x1); x++) ohne[size_t(y) * b + x] = 1; };
+		weg(0, 0, b, l.obenFrei);
 		for (const auto& u : l.strich) weg(u.first.left - 1, u.first.top - 1, u.first.right + 1, u.first.bottom + 1);
 		for (int y = 0; y < std::min(h, l.markeH); y++) for (int x = 0; x < b; x++) if ((l.marke[size_t(y) * b + x] >> 24) > 0) weg(x - 2, y - 2, x + 3, y + 3);
 		// Eine "Unterstreichung", die im gerechneten Text selbst steht, ist der Querstrich eines Buchstabens (die 4 in einer Tabellenzelle)
@@ -1030,7 +1145,8 @@ private:
 			const int b = int(l.quell.right - l.quell.left), h = int(l.quell.bottom - l.quell.top);
 			std::vector<uint32_t> damals(size_t(b) * h);
 			for (int y = 0; y < h; y++) memcpy(&damals[size_t(y) * b], daten + size_t(t.dy + y) * pitch + size_t(t.dx) * 4, size_t(b) * 4);
-			if (tnAenderung(damals, l.ref, b, h) == 2) { l.veraltet = true; mVeraltetGrund = "Pixel seit dem Stand geändert"; gerollt.push_back(t.idx); }
+			RECT wo{}; const int gr[3] = { int(l.grund[0] * 255 + 0.5f), int(l.grund[1] * 255 + 0.5f), int(l.grund[2] * 255 + 0.5f) };
+			if (tnAenderung(damals, l.ref, b, h) == 2 && (mTestTeilAus || !tnMarkeGewandert(damals, l.ref, b, h, gr, wo))) { l.veraltet = true; mVeraltetGrund = "Pixel seit dem Stand geändert"; gerollt.push_back(t.idx); }
 		}, mSchnapp);
 		if (!ok) for (const Teil& t : teile) mLaeufe[t.idx].veraltet = true;
 		for (size_t i : weg) mLaeufe[i].veraltet = true;
@@ -1111,16 +1227,29 @@ private:
 			l.pruefen = false;
 			if ((l.abgelehnt && !l.formAbgelehnt) || l.veraltet || !l.bereit) continue;
 			if (l.ref.empty()) { l.veraltet = true; continue; }   // zu groß für eine Referenz: jede Berührung zählt
-			teile.push_back({ i, l.quell });
+			RECT g = l.quell; if (!mTestTeilAus) g.right = std::max<LONG>(g.right, std::min<LONG>({ LONG(c.breite), g.right + 4 * (g.bottom - g.top), g.left + 4000 }));   // rechts daneben: dorthin rückt der Text beim Tippen
+			teile.push_back({ i, g });
 		}
 		if (teile.empty()) return;
 		const bool ok = leseTeile(c, teile, weg, [&](const Teil& t, const uint8_t* daten, UINT pitch) {
 			Lauf& l = mLaeufe[t.idx];
-			const int b = int(l.quell.right - l.quell.left), h = int(l.quell.bottom - l.quell.top);
+			const int b = int(l.quell.right - l.quell.left), h = int(l.quell.bottom - l.quell.top), bn = int(t.g.right - t.g.left);
 			std::vector<uint32_t> neu(size_t(b) * h);
 			for (int y = 0; y < h; y++) memcpy(&neu[size_t(y) * b], daten + size_t(t.dy + y) * pitch + size_t(t.dx) * 4, size_t(b) * 4);
 			RECT box{};
-			const int art = tnAenderung(l.ref, neu, b, h, &box);
+			int art = tnAenderung(l.ref, neu, b, h, &box);
+			if (art == 2 && !mTestTeilAus) {
+				const int gr[3] = { int(l.grund[0] * 255 + 0.5f), int(l.grund[1] * 255 + 0.5f), int(l.grund[2] * 255 + 0.5f) };
+				if (tnMarkeGewandert(l.ref, neu, b, h, gr, box)) art = 1;
+				else {
+					std::vector<uint32_t> weit(size_t(bn) * h);
+					for (int y = 0; y < h; y++) memcpy(&weit[size_t(y) * bn], daten + size_t(t.dy + y) * pitch + size_t(t.dx) * 4, size_t(bn) * 4);
+					const TnTeilung vor = l.teil ? l.t : TnTeilung{};
+					l.t = tnTeilen(l.ref, weit, b, bn, h, gr);
+					if (l.t.links > 0 || l.t.ab >= 0) { if (!l.teil || vor.dx != l.t.dx) l.teilSeit = GetTickCount64(); l.teil = true; l.behalten = false; return; }
+				}
+			}
+			l.teil = false;
 			if (art == 2) { l.veraltet = true; gerollt.push_back(t.idx); return; }
 			if (art == 1) l.caretBox = RECT{ l.quell.left + box.left, l.quell.top + box.top, l.quell.left + box.right, l.quell.top + box.bottom };
 			if (l.caretBox.right > l.caretBox.left) {

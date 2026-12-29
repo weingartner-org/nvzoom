@@ -8,6 +8,7 @@ import ctypes
 import ctypes.wintypes
 import glob
 import os
+import time
 
 from . import ratschrift, webschrift
 
@@ -21,7 +22,7 @@ _LINK = 50005
 # Bedienelemente, deren Name am Bild steht: Knopf, Kontrollfeld, Verweis, Listeneintrag, Menüeintrag, Auswahlknopf, Reiter, Text, Baumeintrag, Gruppe, Zelle, Hinweis, Spaltenkopf, Titelleiste
 _WERT = 50004   # Eingabefeld ohne Textmuster (Spalten im Explorer): der Text ist sein Wert
 _ZEILEN = frozenset((50007, 50024, 50026, 50029, 50037))   # enthalten weitere Texte (Spalten): nur der gefundene Text ist erledigt
-_BESCHRIFTET = frozenset((_WERT, 50000, 50002, _LINK, 50007, 50011, 50013, 50019, 50020, 50024, 50026, 50029, 50022, 50035, 50037))
+_BESCHRIFTET = frozenset((_WERT, 50000, 50002, _LINK, 50007, 50011, 50013, 50019, 50020, 50024, 50026, 50029, 50022, 50031, 50035, 50037))   # 50031: Spaltenkopf und Ordner in der Adresse des Explorers (29.12.2026)
 _BLATT = frozenset((50000, 50002, _LINK, 50013, 50020))   # Knopf, Kästchen, Verweis, Beschriftung: enthalten nichts anderes, eine Frage genügt (auch wenn die Schrift nicht erkannt wird)
 _OBEN = frozenset((50026, 50037))   # Gruppe, Titelleiste: der Name steht in der obersten Zeile
 
@@ -180,6 +181,15 @@ def zellenBleiben(zellen, mitten) -> list:
 	return [z for z in zellen if any(z[0] <= x < z[2] and z[1] <= y < z[3] for x, y in mitten)]
 
 
+_OHNE_LEISTE = frozenset(("CabinetWClass", "ApplicationFrameWindow", "Notepad", "Shell_TrayWnd"))   # hier gibt es kein Menüband von Office (_leiste) und keine tief verschachtelten Texte
+
+
+def _fensterKlasse(x: int, y: int) -> str:
+	name = ctypes.create_unicode_buffer(64)
+	ctypes.WinDLL("user32").GetClassNameW(ctypes.c_void_p(webschrift.fensterAn(x, y)), name, 64)
+	return name.value
+
+
 def _bildschirmRand(r) -> tuple[int, int, int, int]:
 	"""Rand des Bildschirms, auf dem das Rechteck (überwiegend) liegt."""
 	info = (ctypes.c_long * 10)(40)
@@ -187,6 +197,75 @@ def _bildschirmRand(r) -> tuple[int, int, int, int]:
 	u.MonitorFromRect.restype = ctypes.c_void_p
 	m = u.MonitorFromRect(ctypes.byref(ctypes.wintypes.RECT(r.left, r.top, r.right, r.bottom)), 2)
 	return tuple(info[1:5]) if u.GetMonitorInfoW(ctypes.c_void_p(m), ctypes.byref(info)) else (r.left, r.top, r.right, r.bottom)
+
+
+def doppelt(zeilen, neu) -> bool:
+	"""Steht derselbe Text schon an dieser Stelle? Knopf und Textstück darin melden ihn mit etwas anderen Rechtecken: sonst läge er zweimal übereinander (29.12.2026)."""
+	x, y = (neu[0][0] + neu[0][2]) // 2, (neu[0][1] + neu[0][3]) // 2
+	return any(t == neu[1] and r != neu[0] and r[0] <= x < r[2] and r[1] <= y < r[3] for r, t, _f in zeilen)
+
+
+def einzeilig(breite: int, hoehe: int, natur: float, px: float) -> bool:
+	"""Ist das Rechteck genau eine Zeile Text dieser Breite?"""
+	return natur > 0 and 0.95 <= breite / natur <= 1.06 and px <= hoehe <= 1.8 * px
+
+
+def passtHinein(texte, breite: int, dpi: int) -> list:
+	"""Texte, die in 8 Punkt noch in diese Breite passen. Symbole nennen einen langen Namen ("Ausschneiden"), zeigen aber keinen Text: dort nicht suchen (29.12.2026)."""
+	return [t for t in texte if ratschrift.mass("Segoe UI", 100, 400, t)[0] / 100.0 * 8 * dpi / 72 * 0.8 <= breite]
+
+
+_funde: dict = {}   # (Text, Größe, Bild) -> [(Text, Fund)]; für alle Leser: ein neues Fenster fängt nicht von vorn an
+
+
+def amBild(leser, name, zeilen, r, oben: bool = False) -> list:
+	"""Bekannter Text in einem bekannten Rechteck: Schriftart am Bild erkennen. Liefert [(Lage, Text, Format)]; leer = nicht erkannt (Pixelbild bleibt)."""
+	# Am Bildschirmrand abschneiden, nie am Rand der Ansicht: sonst sieht dieselbe Beschriftung bei jeder Mausbewegung anders aus und wird
+	# jedes Mal neu bestimmt (26.12.2026: 15 % eines Kerns)
+	s = _bildschirmRand(r)
+	l, o, rechts, u = max(r.left, s[0]), r.top, min(r.right, s[2]), r.bottom
+	if oben:
+		u = min(u, o + 40 * leser.dpi // 96)
+	b, h = rechts - l, u - o
+	if b < 8 or h < 8 or h > ratschrift.HOEHE_MAX or b * h > ratschrift.FLAECHE_MAX:
+		return []
+	formen = [f for f in (passtHinein(kurzformen(t), b, leser.dpi) for t in zeilen) if f]
+	if not formen:
+		return []
+	jetzt = time.monotonic()
+	if leser.fehlschlaege and jetzt - leser.fehlSeit > 1.0:   # jede Sekunde ein gründlicher Versuch mehr: sonst blieb nach acht Symbolen auch lesbarer Text ungesucht (29.12.2026)
+		leser.fehlschlaege, leser.fehlSeit = max(0, min(8, leser.fehlschlaege) - int(jetzt - leser.fehlSeit)), jetzt
+	breit = leser.fehlschlaege < 8
+	merk = (name, r.right - r.left, r.bottom - r.top)
+	if leser.ratlos.get(merk, 0) >= 2:
+		return []
+	daten = webschrift.bildschirm(l, o, b, h)
+	kennung = (name, b, h, hash(daten)) if daten else None   # dasselbe Bild mit demselben Text: das Ergebnis ist schon bekannt
+	funde = _funde.get(kennung)
+	if funde is None:
+		bild = ratschrift.deckung(daten, b, h) if daten else None
+		funde = []
+		for auswahl in formen if bild else ():   # Hinweise haben mehrere Zeilen
+			for form in auswahl:
+				fund = ratschrift.finde(form, bild, leser.dpi, breit)
+				if fund:
+					funde.append((form, fund))
+					break
+		if funde:
+			if len(_funde) > 400:
+				_funde.clear()
+			_funde[kennung] = funde
+	if not funde:
+		if len(leser.ratlos) > 500:
+			leser.ratlos.clear()
+		if breit:   # nur nach gründlicher Suche aufgeben
+			leser.ratlos[merk] = leser.ratlos.get(merk, 0) + 1
+			leser.fehlSeit = jetzt
+			leser.fehlschlaege += 1
+		return []
+	leser.fehlschlaege = 0
+	return [((l + x0, o + y0, l + x1, o + y1), form, {"font-family": fam, "font-size": "%.2fpt" % (px * 72.0 / leser.dpi), "font-weight": str(dicke), "erkannt": "1"})
+		for form, (_wert, fam, px, dicke, (x0, y0, x1, y1)) in funde]
 
 
 class UiaLeser(webschrift.Leser):
@@ -198,17 +277,18 @@ class UiaLeser(webschrift.Leser):
 		self._gemischt = self._client.ReservedMixedAttributeValue
 		self._h = _Format
 		self.dpi = dpi
+		self._innenFrage = None
+		self.symbole = {}   # Rechteck -> Aussehen: Knöpfe und Symbole, an denen kein lesbarer Text gefunden wurde
 		self._massstaebe = []   # gemessene Größe / gemeldete Größe (Word meldet Punkte ohne seinen eigenen Zoom)
 		self.zellen = []   # Rechtecke fertig gelesener Tabellenzellen
 		self._xaml = False   # Fenster in der Bauart von Windows 11: dort sind Grautöne durchsichtiges Schwarz oder Weiß, gemeldet wird nur Schwarz oder Weiß (26.12.2026)
-		self._ratlos = {}   # Beschriftungen, deren Schrift nicht zu erkennen war: nicht ständig neu versuchen
-		self._fehlschlaege = 0
 		self._zelle = False   # Tabellenzelle (Excel): das Rechteck passt nicht zur Schrift
 		self._grund(ausschnitt)
+		self.mitteZuerst = True
 
-	def nachfuehren(self) -> None:
+	def nachfuehren(self, gerollt: bool = True) -> None:
 		vorher = {z[0] for z in self.zeilen}
-		super().nachfuehren()
+		super().nachfuehren(gerollt)
 		mitten = [((r[0] + r[2]) // 2, (r[1] + r[3]) // 2) for r, _t, _f in self.zeilen if r in vorher]
 		self.zellen = zellenBleiben(self.zellen, mitten)
 		self.flaechen += self.zellen
@@ -367,58 +447,74 @@ class UiaLeser(webschrift.Leser):
 		zeilen = [t for t in (beschriftung(z) for z in name.splitlines()[:6]) if t]
 		if not zeilen:
 			return False
-		# Am Bildschirmrand abschneiden, nie am Rand der Ansicht: sonst sieht dieselbe Beschriftung bei jeder Mausbewegung anders aus und wird
-		# jedes Mal neu bestimmt (26.12.2026: 15 % eines Kerns)
-		s = _bildschirmRand(r)
-		l, o, rechts, u = max(r.left, s[0]), r.top, min(r.right, s[2]), r.bottom
-		if art in _OBEN:
-			u = min(u, o + 40 * self.dpi // 96)
-		b, h = rechts - l, u - o
-		if b < 8 or h < 8 or h > ratschrift.HOEHE_MAX or b * h > ratschrift.FLAECHE_MAX:
-			return False
-		merk = (name, r.right - r.left, r.bottom - r.top)
-		if self._ratlos.get(merk, 0) >= 2:
-			return False
-		daten = webschrift.bildschirm(l, o, b, h)
-		kennung = (name, b, h, hash(daten)) if daten else None   # dasselbe Bild mit demselben Text: das Ergebnis ist schon bekannt
-		funde = self._funde.get(kennung)
-		if funde is None:
-			bild = ratschrift.deckung(daten, b, h) if daten else None
-			funde = []
-			for text in zeilen if bild else ():   # Hinweise haben mehrere Zeilen
-				for form in kurzformen(text):
-					fund = ratschrift.finde(form, bild, self.dpi, self._fehlschlaege < 8)
-					if fund:
-						funde.append((form, fund))
-						break
-			if funde:
-				if len(self._funde) > 400:
-					self._funde.clear()
-				self._funde[kennung] = funde
-		gefunden = False
-		for form, fund in funde:
-			gefunden = True
-			_wert, fam, px, dicke, (x0, y0, x1, y1) = fund
-			lage = (l + x0, o + y0, l + x1, o + y1)
-			f = {"font-family": fam, "font-size": "%.2fpt" % (px * 72.0 / self.dpi), "font-weight": str(dicke), "erkannt": "1"}
+		if self._innen(ding):
+			return True
+		funde = amBild(self, name, zeilen, r, art in _OBEN)
+		for lage, form, f in funde:
 			self.flaechen.append(lage)
 			if (lage, form) not in self.schonDa:
 				self.merke((lage, form, f), (_Rat(ding, f, form, name), 0, (r.left, r.top, r.right, r.bottom), (lage, form)))
-		if gefunden:
-			self._fehlschlaege = 0
-			return True
-		if len(self._ratlos) > 500:
-			self._ratlos.clear()
-		self._ratlos[merk] = self._ratlos.get(merk, 0) + 1
-		self._fehlschlaege += 1
-		return False
+		return bool(funde)
 
-	_funde: dict = {}   # (Text, Größe, Bild) -> [(Text, Fund)]; für alle Leser: ein neues Fenster fängt nicht von vorn an
+	def _bildNeu(self) -> None:
+		"""Symbole ohne Text, die noch genauso aussehen, nicht wieder befragen: das waren im Explorer über 300 Fragen je Durchgang (29.12.2026)."""
+		for r, bild in list(self.symbole.items()):
+			neu = self._flaechenBild(r)
+			if neu == bild:
+				if r not in self.flaechen:
+					self.flaechen.append(r)
+			elif neu is not None:
+				del self.symbole[r]
 
-	def _textmuster(self, ding):
+	def merke(self, zeile, anker) -> None:
+		if not doppelt(self.zeilen, zeile):
+			super().merke(zeile, anker)
+
+	def _innen(self, ding) -> bool:
+		"""Knöpfe, Reiter und Ähnliches in der Bauart von Windows 11: das Textstück darin nennt Schriftart, Größe und Dicke genau - am Bild müsste man sie raten
+		(Reiter und Adresse im Explorer, 29.12.2026)."""
+		self.aufrufe += 1
+		if ding.CurrentFrameworkId != "XAML":
+			return False
+		if self._innenFrage is None:
+			c = self._client.CreateCacheRequest()
+			c.AddProperty(30005)   # Name
+			c.AddProperty(30001)   # Rechteck
+			c.TreeFilter = self._client.RawViewCondition
+			self._innenFrage = (self._client.CreatePropertyCondition(30003, 50020), c)
+		self.aufrufe += 1
+		alle = ding.FindAllBuildCache(5, *self._innenFrage)   # das Element selbst und alles darin
+		vorher = len(self.zeilen)
+		for i in range(min(12, alle.Length)):
+			el = alle.GetElement(i)
+			name, r = el.CachedName or "", el.CachedBoundingRectangle
+			lage = (r.left, r.top, r.right, r.bottom)
+			if not beschriftung(name) or r.right <= r.left or not webschrift._trifft(lage, self.ausschnitt):
+				continue
+			self.aufrufe += 2
+			muster = el.GetCurrentPattern(10014)
+			if not muster:
+				continue
+			bereich = muster.QueryInterface(self._u.IUIAutomationTextPattern).DocumentRange
+			zahl, self._xaml = len(self.zeilen), True
+			self._stueck(bereich)
+			if len(self.zeilen) > zahl:
+				continue
+			f = self.format(bereich)   # Schrift ja, aber kein Text (Ordner in der Adresse): Name und Rechteck nehmen
+			if not f or (lage, name) in self.schonDa:
+				continue
+			px = f["roh-pt"] * self.dpi / 96.0   # hier gemeldet in Pixeln für 96 dpi
+			natur = naturBreite(*webschrift.schriftart(f["font-family"], int(f["font-weight"])), "font-style" in f, name) * px / 100.0
+			if einzeilig(r.right - r.left, r.bottom - r.top, natur, px):
+				f = dict(f, **{"font-size": "%.2fpt" % (px * 72.0 / self.dpi)})
+				self.flaechen.append(lage)
+				self.merke((lage, name, f), (_Rat(el, f, name, name), 0, lage, (lage, name)))
+		return len(self.zeilen) > vorher
+
+	def _textmuster(self, ding, stufen: int = 6):
 		"""Textmuster des Elements oder des nächsten Vorfahren, der eines hat."""
 		gang = self._client.RawViewWalker
-		for _i in range(6):
+		for _i in range(stufen):
 			self.aufrufe += 1
 			try:
 				m = ding.GetCurrentPattern(10014)   # UIA_TextPatternId
@@ -451,19 +547,30 @@ class UiaLeser(webschrift.Leser):
 			return
 		nr = tuple(ding.GetRuntimeId() or ())
 		if nr in self.objekte:
+			if ding.CurrentControlType == 50024:   # Zeile im Ordnerbaum, schon behandelt: nicht jede Stelle ihres farbigen Grunds einzeln fragen (29.12.2026)
+				r = ding.CurrentBoundingRectangle
+				if r.bottom - r.top <= 64 * self.dpi // 96:
+					self.flaechen.append((r.left, r.top, r.right, r.bottom))
 			return
-		besitzer, muster = self._textmuster(ding)
+		schlicht = _fensterKlasse(x, y) in _OHNE_LEISTE
+		besitzer, muster = self._textmuster(ding, 2 if schlicht else 6)
 		if muster is None:
 			self.objekte.add(nr)
-			leiste = self._leiste(ding)
+			leiste = None if schlicht else self._leiste(ding)
 			if leiste:
 				self.flaechen.append(leiste)
 				return
 			r = ding.CurrentBoundingRectangle
-			self._beschriftet(ding, r)
+			erkannt = self._beschriftet(ding, r)
 			art = ding.CurrentControlType
 			if art in _BLATT or art not in _ZEILEN and (r.right - r.left) * (r.bottom - r.top) < 40000:   # Beschriftung, Symbol, Schaltfläche ohne Textmuster: nicht weiter befragen
-				self.flaechen.append((r.left, r.top, r.right, r.bottom))
+				lage = (r.left, r.top, r.right, r.bottom)
+				self.flaechen.append(lage)
+				bild = None if erkannt else self._flaechenBild(lage)
+				if bild is not None:
+					if len(self.symbole) > 300:
+						self.symbole.clear()
+					self.symbole[lage] = bild
 			return
 		vorher = len(self.zeilen)
 		self.aufrufe += 3
@@ -493,6 +600,8 @@ class UiaLeser(webschrift.Leser):
 			r = besitzer.CurrentBoundingRectangle
 			self.zellen = [z for z in self.zellen if z != (r.left, r.top, r.right, r.bottom)][-600:] + [(r.left, r.top, r.right, r.bottom)]
 			self.flaechen.append(self.zellen[-1])
+		if len(self.zeilen) == vorher and ding.CurrentControlType == 50020 and self._innen(ding):
+			return
 		if len(self.zeilen) == vorher:
 			self._leer = getattr(self, "_leer", {})
 			self._leer[nr] = self._leer.get(nr, 0) + 1
@@ -522,6 +631,10 @@ def _selbstpruefung() -> None:
 			for x in (4, 18, 25, 33):
 				zahl[(y * b + x) * 4] = 0
 	assert tinteLinks(bytes(zahl), b, h, 9) == 22 and tinteLinks(bytes(zahl), b, h, 6) == 0, "bis zur Gitterlinie; große Lücke beendet"
+	z = [((523, 137, 611, 174), "Dieser PC", {})]
+	assert doppelt(z, ((523, 142, 612, 169), "Dieser PC", {})) and not doppelt(z, ((523, 200, 611, 237), "Dieser PC", {})) and not doppelt(z, ((523, 142, 612, 169), "Neu", {}))
+	assert einzeilig(100, 28, 98.0, 21.0) and not einzeilig(150, 28, 98.0, 21.0) and not einzeilig(100, 56, 98.0, 21.0) and not einzeilig(5, 5, 0, 0)
+	assert passtHinein(["Ausschneiden"], 60, 144) == [] and passtHinein(["Ausschneiden", "Start"], 60, 144) == ["Start"]
 	assert beschriftung(" OK ") == "OK" and beschriftung("x" * 121) == beschriftung(None) == beschriftung("x") == ""
 	assert schnittNachGroesse("Segoe UI Variable", 10.5) == "Segoe UI Variable Text" and schnittNachGroesse("Arial", 9) == "Arial"
 	assert kurzformen("Bilder (angeheftet)") == ["Bilder (angeheftet)", "Bilder"] and kurzformen("OK") == ["OK"]

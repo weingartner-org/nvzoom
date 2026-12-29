@@ -47,6 +47,7 @@
 			pruefe(!mTn.laufVeraltet(0), "Schreibmarke: auch eine 12 Pixel dicke Schreibmarke macht den Lauf nicht veraltet");
 			setzeQuelle(quelle);
 			// Getipptes Zeichen: Pixel in Glyphenform ändern sich -> veraltet, zu sehen ist das Pixelbild
+			mTn.testTeilAus(true);   // hier wie bis 0.9.6: ein geändertes Zeichen verwirft den ganzen Lauf
 			setzeListe(); lauf(ox, oy, z, 0, 0);
 			std::vector<uint32_t> getippt = quelle;
 			for (int y = lr.top + 2; y < lr.bottom - 2; y++) for (int x = lr.left + 8; x < lr.left + 16; x++) if (((x + y) & 1) == 0) getippt[size_t(y) * B + x] = 0xFF000000u;
@@ -55,6 +56,16 @@
 			const bool tippenVeraltet = mTn.laufVeraltet(0);
 			lm_setzeTextNeu(nullptr, 0); const auto ohneGetippt = lauf(ox, oy, z, 0, 0);
 			pruefe(gleich(nachTippen, ohneGetippt) && tippenVeraltet, "Veralten: ein getipptes Zeichen (Pixel in Glyphenform) macht den Lauf veraltet - zu sehen ist wieder das Pixelbild (bitgleich wie ohne Läufe)");
+			mTn.testTeilAus(false);
+			{ // seit 29.12.2026: rechts vom getippten Zeichen bleibt der Text glatt stehen, an der Stelle selbst ist das Pixelbild zu sehen
+				setzeQuelle(quelle); setzeListe(); lauf(ox, oy, z, 0, 0);
+				setzeQuelle(getippt); const RECT tippen{ lr.left + 8, lr.top + 2, lr.left + 16, lr.bottom - 2 }; mTn.schmutz(&tippen, 1, false, B, H);
+				const auto teilBild = lauf(ox, oy, z, 0, 0); const TnTeilung tt = mTn.laufTeilung(0);
+				int falschStelle = 0, falschRechts = 0; const int s0 = int((lr.left + std::max(8, tt.links) - ox) * z) + 1, s1 = int((lr.left + 16 - ox) * z) - 1, r0 = int((lr.left + tt.ab - ox) * z) + 1, r1 = int((lr.right - ox) * z) - 1, y0 = int((lr.top - oy) * z) + 1, y1 = int((lr.bottom - oy) * z) - 1;
+				for (int y = std::max(0, y0); y < std::min(H, y1); y++) for (int x = 0; x < B; x++) { const size_t k = size_t(y) * B + x; if (x >= s0 && x < s1) falschStelle += teilBild[k] != ohneGetippt[k]; if (tt.ab >= 0 && x >= r0 && x < r1) falschRechts += teilBild[k] != frisch[k]; }
+				pruefe(!mTn.laufVeraltet(0) && tt.ab >= 16 && tt.dx == 0.0f && falschStelle == 0 && falschRechts == 0, "Tippen: rechts vom neuen Zeichen (ab Spalte " + std::to_string(tt.ab) + ") steht weiter die glatte Schrift, an der Stelle selbst das Pixelbild (falsch " + std::to_string(falschStelle) + " / " + std::to_string(falschRechts) + ")");
+				setzeQuelle(quelle); mTn.schmutz(&tippen, 1, false, B, H); pruefe(gleich(lauf(ox, oy, z, 0, 0), frisch), "Tippen: wieder gelöscht -> sofort das alte glatte Bild"); setzeQuelle(getippt);
+			}
 			// nach dem nächsten lm_setzeTextNeu (Stand von jetzt, liest die neuen Pixel als Grundlage) wird er wieder gezeichnet
 			setzeListe(); const auto neuGesetzt = lauf(ox, oy, z, 0, 0);
 			pruefe(!gleich(neuGesetzt, ohneGetippt) && !mTn.laufVeraltet(0), "Veralten: nach dem nächsten lm_setzeTextNeu (Stand von jetzt) wird der Lauf wieder gezeichnet");

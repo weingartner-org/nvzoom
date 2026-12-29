@@ -9,9 +9,11 @@ import math
 import re
 
 FAMILIEN = ("Segoe UI", "Segoe UI Variable Text", "Segoe UI Variable Small", "Segoe UI Variable Display", "Microsoft Sans Serif", "Tahoma", "Arial")
+FEINE = ("Segoe UI Light", "Segoe UI Semilight", "Calibri", "Calibri Light")   # erst danach und nur bei klarer Übereinstimmung: sonst hielt die Erkennung normale Schrift für dünne (28.12.2026)
 PUNKTE = (8, 8.25, 9, 9.75, 10, 10.5, 11, 11.25, 12, 13.5, 14, 15, 16, 18, 20, 21, 24)
 KRAEFTIG = bytes(round(255 * (i / 255) ** 0.75) for i in range(256))   # Windows zeichnet dunkle Schrift kräftiger als ihre Fläche
 GENUG, BEKANNT = 0.7, 0.77   # Übereinstimmung: darunter keine Antwort; eine in diesem Programm schon erkannte Schrift genügt ab 0,77 (richtige Treffer am echten Bildschirm: 0,7 bis 0,85)
+FEINE_GENUG, FEINE_KURZ, FEINE_VORSPRUNG = 0.76, 0.82, 0.05   # kurze Texte (unter 12 Zeichen) sehen in vielen Schriften gleich aus: dort strenger
 FEIN = 4
 HOEHE_MAX, FLAECHE_MAX = 140, 120000
 
@@ -228,10 +230,17 @@ def finde(text: str, bild, dpi: int = 96, breit: bool = True):
 		return None
 	weich = _weich(bild)
 	bester = _suche(text, bild, weich, baender, list(zuletzt))   # in einem Programm fast immer dieselben zwei oder drei Schriften
+	genug = FEINE_GENUG if len(text) >= 12 else FEINE_KURZ
+	if bester and bester[1] in FEINE and bester[0] < genug:
+		bester = None
 	if breit and (bester is None or bester[0] < BEKANNT):
 		anders = _suche(text, bild, weich, baender, _kandidaten(text, baender, dpi))
 		if anders and (bester is None or anders[0] > bester[0] + 0.03):
 			bester = anders
+		if bester is None or bester[0] < genug:
+			fein = _suche(text, bild, weich, baender, _kandidaten(text, baender, dpi, FEINE))
+			if fein and fein[0] >= genug and (bester is None or fein[0] > bester[0] + FEINE_VORSPRUNG):
+				bester = fein
 	if bester is None or bester[0] < GENUG:
 		return None
 	k = bester[1:4]
@@ -242,11 +251,11 @@ def finde(text: str, bild, dpi: int = 96, breit: bool = True):
 	return bester
 
 
-def _kandidaten(text, baender, dpi) -> list:
+def _kandidaten(text, baender, dpi, familien=None) -> list:
 	"""Schriften, deren Breite zum Bild passt; die besten zuerst."""
 	groessen = sorted({f(p * dpi / 72) for p in PUNKTE for f in (math.floor, math.ceil)}) + sorted({p * dpi / 72 + 0.001 for p in PUNKTE})
 	aus = []
-	for fam in FAMILIEN:
+	for fam in familien or FAMILIEN:
 		if not vorhanden(fam):
 			continue
 		for dicke in (400, 600, 700) if fam.startswith("Segoe") else (400, 700):
@@ -329,6 +338,12 @@ def _suche(text, bild, weich, baender, kand):
 def _selbstpruefung() -> None:
 	assert gruppen([0, 1, 1, 0, 1, 0, 0, 1], 2) == [(1, 5), (7, 8)] and gruppen([], 2) == []
 	assert deckung(b"\xff\xff\xff\0" * 40, 10, 4) is None
+	if vorhanden(FEINE[0]):   # dünne Schrift wird erkannt und nicht mit normaler verwechselt
+		for fam in (FEINE[0], FAMILIEN[0]):
+			z = _weich(zeichne(fam, 21, 400, "Der schnelle braune Fuchs")[2])
+			zuletzt.clear()
+			e = finde("Der schnelle braune Fuchs", [bytes(len(z[0]) + 20)] * 8 + [bytes(10) + bytes(q) + bytes(10) for q in z] + [bytes(len(z[0]) + 20)] * 8, 144)
+			assert e and e[1] == fam, (fam, e)
 	for fam, px, dicke, text in (("Segoe UI", 18, 400, "Abbrechen"), ("Tahoma", 21, 700, "Schrift scharf zeichnen"), ("Segoe UI", 28, 400, "Speichern unter")):
 		pb, ph, z = zeichne(fam, px, dicke, text)
 		b, h = pb + 60, ph + 20   # davor ein Kästchen, wie bei einem Kontrollfeld

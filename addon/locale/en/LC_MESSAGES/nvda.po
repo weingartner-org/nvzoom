@@ -12,392 +12,408 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Source-Language: de\n"
 
-#: __init__.py:63
+#: __init__.py:65
 msgid "links"
 msgstr "left"
 
-#: __init__.py:63
+#: __init__.py:65
 msgid "rechts"
 msgstr "right"
 
-#: __init__.py:63 logik.py:329
+#: __init__.py:65 logik.py:353
 msgid "oben"
 msgstr "top"
 
-#: __init__.py:63 logik.py:329
+#: __init__.py:65 logik.py:353
 msgid "unten"
 msgstr "bottom"
 
-#: __init__.py:63
+#: __init__.py:65
 msgid "in der Mitte"
 msgstr "in the middle"
 
-#: __init__.py:664
+#: __init__.py:724
 msgid "allen Bildschirmen (wie bisher)"
 msgstr "all screens (as before)"
 
-#: __init__.py:666
+#: __init__.py:726
 msgid "nur Bildschirm {nr} ({lage}, {breite} x {hoehe}, Hauptbildschirm)"
 msgstr "only screen {nr} ({lage}, {breite} x {hoehe}, main screen)"
 
-#: __init__.py:666
+#: __init__.py:726
 msgid "nur Bildschirm {nr} ({lage}, {breite} x {hoehe})"
 msgstr "only screen {nr} ({lage}, {breite} x {hoehe})"
 
-#: __init__.py:677
+#: __init__.py:737
 msgctxt "Dezimalzeichen"
 msgid ","
 msgstr "."
 
-#: __init__.py:1188
+#: __init__.py:1254
 msgid "Vergrößerung und Farben"
 msgstr "Magnification and colours"
 
-#: __init__.py:1195 einfrierdialog.py:41 programme.py:435
+#: __init__.py:1261 einfrierdialog.py:41 programme.py:435
 msgid "&Vergrößerung:"
 msgstr "&Magnification:"
 
-#: __init__.py:1203
+#: __init__.py:1269
 msgid "&Farbfilter:"
 msgstr "Colour &filter:"
 
-#: __init__.py:1210
+#: __init__.py:1276
 msgid "&Helligkeit:"
 msgstr "&Brightness:"
 
-#: __init__.py:1212
+#: __init__.py:1278
 msgid "&Kontrast:"
 msgstr "&Contrast:"
 
-#: __init__.py:1218
+#: __init__.py:1284
 msgid "Farbpaar für &zweifarbig:"
 msgstr "Colour pair for &two-colour:"
 
-#: __init__.py:1222
+#: __init__.py:1288
 msgid "Mauszeiger und Markierungen"
 msgstr "Mouse pointer and markings"
 
-#: __init__.py:1224
+#: __init__.py:1290
 msgid "&Mauszeiger:"
 msgstr "&Mouse pointer:"
 
-#: __init__.py:1232
+#: __init__.py:1298
 msgid "Mauszeiger-&Farbe:"
 msgstr "Mouse pointer &colour:"
 
-#: __init__.py:1239
+#: __init__.py:1305
 msgid "&Zeiger-Lokator:"
 msgstr "&Pointer locator:"
 
-#: __init__.py:1244
+#: __init__.py:1310
 msgid "Sch&reibmarke hervorheben:"
 msgstr "Highlight text c&ursor:"
 
-#: __init__.py:1250
+#: __init__.py:1316
 msgid "Fokus-&Rahmen:"
 msgstr "Focus &frame:"
 
-#: __init__.py:1250 einfrieren.py:256 logik.py:136 logik.py:688 logik.py:1023 logik.py:1143 logik.py:1185 logik.py:1514 logik.py:1515 logik.py:1636 logik.py:1704 logik.py:2790
+#: __init__.py:1316 einfrieren.py:256 logik.py:149 logik.py:712 logik.py:1047 logik.py:1167 logik.py:1209 logik.py:1539 logik.py:1540 logik.py:1723 logik.py:1791 logik.py:2928
 msgid "aus"
 msgstr "off"
 
-#: __init__.py:1256
+#: __init__.py:1322
 msgid "&Markierungsfarbe:"
 msgstr "&Marking colour:"
 
-#: __init__.py:1260
+#: __init__.py:1326
 msgid "Markierungs&stärke:"
 msgstr "Marking &strength:"
 
-#: __init__.py:1265
+#: __init__.py:1331
 msgid "Ansicht und Teilung"
 msgstr "View and split"
 
-#: __init__.py:1269 programme.py:487
+#: __init__.py:1335 programme.py:487
 msgid "&Ansicht:"
 msgstr "&View:"
 
-#: __init__.py:1276
+#: __init__.py:1342
 msgid "Größe der L&upe in % des Bildschirms (5 bis 80):"
 msgstr "Size of the ma&gnifier in % of the screen (5 to 80):"
 
-#: __init__.py:1276
+#: __init__.py:1342
 msgid "Größe der L&upe in % (20 bis 80):"
 msgstr "Size of the ma&gnifier in % (20 to 80):"
 
-#: __init__.py:1286
+#: __init__.py:1352
 msgid "&Teilung:"
 msgstr "&Split:"
 
-#: __init__.py:1290
+#: __init__.py:1356
 msgid "Anteil der Lupe bei Teilung in % (20 bis 80):"
 msgstr "Magnifier share when split in % (20 to 80):"
 
-#: __init__.py:1300
+#: __init__.py:1366
 msgid "L&okator:"
 msgstr "L&ocator:"
 
-#: __init__.py:1304 bedienfenster.py:1041 bedienfenster.py:1051 programme.py:467
+#: __init__.py:1370 bedienfenster.py:1048 bedienfenster.py:1058 programme.py:467
 msgid "Start"
 msgstr "Start"
 
-#: __init__.py:1305 programme.py:469
+#: __init__.py:1371 programme.py:469
 msgid "Lupe beim &Start von NVDA:"
 msgstr "Magnifier when NVDA &starts:"
 
-#: __init__.py:1307
+#: __init__.py:1373
 msgid "&Bedienfenster beim Start der Lupe öffnen"
 msgstr "&Open control panel when the magnifier starts"
 
-#: __init__.py:1311
+#: __init__.py:1377
 msgid "Start&assistent …"
 msgstr "Setup &assistant …"
 
-#: __init__.py:1314
+#: __init__.py:1380
 msgid "Sichern"
 msgstr "Back up"
 
-#: __init__.py:1315
+#: __init__.py:1381
 msgid "Einstellungen &exportieren …"
 msgstr "&Export settings …"
 
-#: __init__.py:1317
+#: __init__.py:1383
 msgid "Einstellungen &importieren …"
 msgstr "&Import settings …"
 
-#: __init__.py:1323 logik.py:1143 logik.py:1704 logik.py:3276 mitlesen.py:29
+#: __init__.py:1389 logik.py:1167 logik.py:1791 logik.py:3434 mitlesen.py:29
 msgid "Rahmen"
 msgstr "Frame"
 
-#: __init__.py:1325
+#: __init__.py:1391
 msgid "Rahmen&dicke:"
 msgstr "Frame &thickness:"
 
-#: __init__.py:1329
+#: __init__.py:1395
 msgid "Mehrere Bildschirme"
 msgstr "Several screens"
 
-#: __init__.py:1335
+#: __init__.py:1401
 msgid "Vergrößern a&uf:"
 msgstr "Magnify &on:"
 
-#: __init__.py:1339
+#: __init__.py:1405
 msgid "Neue Fassungen"
 msgstr "New versions"
 
-#: __init__.py:1340
+#: __init__.py:1406
 msgid "Beim Start nach &neuen Fassungen suchen"
 msgstr "Search for &new versions at startup"
 
-#: __init__.py:1348
+#: __init__.py:1414
 msgid "Sprachbefehle"
 msgstr "Voice commands"
 
-#: __init__.py:1349
+#: __init__.py:1415
 msgid "Sprachbefehle er&lauben (NVDA+Z, dann W)"
 msgstr "A&llow voice commands (NVDA+Z, then W)"
 
-#: __init__.py:1354
+#: __init__.py:1420
 msgid "KI-Hilfe"
 msgstr "AI help"
 
-#: __init__.py:1355
+#: __init__.py:1421
 msgid "Bilder und Fenster von einer &KI beschreiben lassen (wird mit einem Assistenten eingerichtet)"
 msgstr "Let an &AI describe pictures and windows (set up with an assistant)"
 
-#: __init__.py:1380
+#: __init__.py:1427
+msgid "Schrift"
+msgstr "Text"
+
+#: __init__.py:1428
+msgid "Fette &Schrift (NVDA+Z, dann Umschalt+B)"
+msgstr "Bold te&xt (NVDA+Z, then Shift+B)"
+
+#: __init__.py:1450
 msgid "Der Assistent übernimmt seine Auswahl direkt. Änderungen auf den NVZoom-Seiten, die Sie hier noch nicht mit OK gespeichert haben, werden dann nicht mehr gespeichert. Assistent jetzt öffnen?"
 msgstr "The assistant applies its choice directly. Changes on the NVZoom pages that you have not yet saved with OK here will then no longer be saved. Open the assistant now?"
 
-#: __init__.py:1381
+#: __init__.py:1451
 msgid "Startassistent"
 msgstr "Setup assistant"
 
-#: __init__.py:1452 bedienfenster.py:1033
+#: __init__.py:1524 bedienfenster.py:1040
 msgid "Lesezeile"
 msgstr "Reading line"
 
-#: __init__.py:1453
+#: __init__.py:1525
 msgid "&Lesezeile anzeigen"
 msgstr "Show &reading line"
 
-#: __init__.py:1457
+#: __init__.py:1529
 msgid "Lesezeilen-&Höhe in % des Bildschirms (5 bis 50):"
 msgstr "Reading line &height in % of the screen (5 to 50):"
 
-#: __init__.py:1465
+#: __init__.py:1537
 msgid "Lesezeilen-Farb&paar:"
 msgstr "Reading line colour &pair:"
 
-#: __init__.py:1475
+#: __init__.py:1547
 msgid "Lesezeilen-&Schriftart:"
 msgstr "Reading line &font:"
 
-#: __init__.py:1480
+#: __init__.py:1552
 msgid "Lesezeilen-&Kante am Bildschirmrand:"
 msgstr "Reading line &edge of the screen:"
 
-#: __init__.py:1486 bedienfenster.py:1043
+#: __init__.py:1558 bedienfenster.py:1050
 msgid "Mitlesen"
 msgstr "Read along"
 
-#: __init__.py:1488
+#: __init__.py:1560
 msgid "Mitlesen: Form der &Hervorhebung:"
 msgstr "Read along: &highlight shape:"
 
-#: __init__.py:1492
+#: __init__.py:1564
 msgid "Mitlesen: &Einheit der Hervorhebung:"
 msgstr "Read along: highlight &unit:"
 
-#: __init__.py:1538
+#: __init__.py:1610
 msgid "Zoomschritte, Ausrichtung und Scrollen"
 msgstr "Zoom steps, alignment and scrolling"
 
-#: __init__.py:1539
+#: __init__.py:1611
 msgid "&Zoomschritte der Tasten:"
 msgstr "&Zoom steps of the keys:"
 
-#: __init__.py:1541
+#: __init__.py:1615
+msgid "Meine Zoom&stufen (mit der Leertaste ankreuzen):"
+msgstr "My zoom &steps (tick with the space bar):"
+
+#: __init__.py:1616 __init__.py:2446 __init__.py:5287 bedienfenster.py:80 einfrierdialog.py:39 kamera.py:35 komfort.py:172 komfort.py:182 logik.py:280 programme.py:435
+msgid "{zoom}-fach"
+msgstr "{zoom}x"
+
+#: __init__.py:1626
 msgid "Au&srichtung bei Maus, Fokus und Schreibmarke:"
 msgstr "Ali&gnment for mouse, focus and text cursor:"
 
-#: __init__.py:1544
+#: __init__.py:1629
 msgid "Rand bei Ausrichtung innerhalb der Kante in % (5 bis 45):"
 msgstr "Margin when aligning inside the edge in % (5 to 45):"
 
-#: __init__.py:1548
+#: __init__.py:1633
 msgid "Tempo des stetigen Scrollens (1 bis 5):"
 msgstr "Speed of continuous scrolling (1 to 5):"
 
-#: __init__.py:1552
+#: __init__.py:1637
 msgid "Sanftes &Gleiten:"
 msgstr "Smooth &gliding:"
 
-#: __init__.py:1556
+#: __init__.py:1641
 msgid "Verfolgung und Maus"
 msgstr "Tracking and mouse"
 
-#: __init__.py:1558
+#: __init__.py:1643
 msgid "Lupe &folgt:"
 msgstr "Magnifier &follows:"
 
-#: __init__.py:1561
+#: __init__.py:1646
 msgid "Kurz zu &Meldungen und Tooltips springen"
 msgstr "Jump briefly to &messages and tooltips"
 
-#: __init__.py:1563
+#: __init__.py:1648
 msgid "Text beim Sc&hreiben ruhig halten (bewegt sich erst, wenn die Schreibmarke die mittlere Hälfte verlässt)"
 msgstr "Keep text st&ill while typing (it moves only when the text cursor leaves the middle half)"
 
-#: __init__.py:1566
+#: __init__.py:1651
 msgid "Maus beim Fokus mitführen (&Klicks treffen, was die Lupe zeigt)"
 msgstr "Move the mouse along with the focus (&clicks hit what the magnifier shows)"
 
-#: __init__.py:1573
+#: __init__.py:1658
 msgid "&Zoom mit Mausrad:"
 msgstr "&Zoom with mouse wheel:"
 
-#: __init__.py:1580 bedienfenster.py:1071
+#: __init__.py:1665 bedienfenster.py:1078
 msgid "Zeiger-Lokator"
 msgstr "Pointer locator"
 
-#: __init__.py:1582
+#: __init__.py:1667
 msgid "Zeiger-Lokator &zeigen:"
 msgstr "Show pointer locator &when:"
 
-#: __init__.py:1591
+#: __init__.py:1676
 msgid "Bedienfenster"
 msgstr "Control panel"
 
-#: __init__.py:1593
+#: __init__.py:1678
 msgid "Farben des &Bedienfensters:"
 msgstr "Colours of the control &panel:"
 
-#: __init__.py:1598
+#: __init__.py:1683
 msgid "Für Fachleute"
 msgstr "For experts"
 
-#: __init__.py:1601
+#: __init__.py:1686
 msgid "&Glättung:"
 msgstr "S&moothing:"
 
-#: __init__.py:1683
+#: __init__.py:1777
 msgid "NVZoom: Lesen"
 msgstr "NVZoom: Reading"
 
-#: __init__.py:1684
+#: __init__.py:1778
 msgid "NVZoom: Erweitert"
 msgstr "NVZoom: Advanced"
 
-#: __init__.py:1849
+#: __init__.py:1949
 msgid "&Bedienfenster"
 msgstr "&Control panel"
 
-#: __init__.py:1849
+#: __init__.py:1949
 msgid "Bedienfenster der Lupe zeigen"
 msgstr "Show the magnifier control panel"
 
-#: __init__.py:1850
+#: __init__.py:1950
 msgid "&Verwalten …"
 msgstr "&Manage …"
 
-#: __init__.py:1850
+#: __init__.py:1950
 msgid "Zonen und Einfrieransichten verwalten"
 msgstr "Manage zones and freeze views"
 
-#: __init__.py:1853
+#: __init__.py:1953
 msgid "&Einstellungen …"
 msgstr "&Settings …"
 
-#: __init__.py:1853
+#: __init__.py:1953
 msgid "Einstellungsseite von NVZoom öffnen"
 msgstr "Open the NVZoom settings page"
 
-#: __init__.py:1854
+#: __init__.py:1954
 msgid "&Handbuch"
 msgstr "&Manual"
 
-#: __init__.py:1854
+#: __init__.py:1954
 msgid "Handbuch von NVZoom im Browser öffnen"
 msgstr "Open the NVZoom manual in the browser"
 
-#: __init__.py:1855
+#: __init__.py:1955
 msgid "Bild&protokoll aufzeichnen (15 Sekunden)"
 msgstr "Record picture &log (15 seconds)"
 
-#: __init__.py:1855
+#: __init__.py:1955
 msgid "Messwerte der laufenden Lupe auf den Desktop schreiben, wenn das Bild flimmert oder unscharf wird"
 msgstr "Write measurements of the running magnifier to the desktop when the picture flickers or gets blurry"
 
-#: __init__.py:1873
+#: __init__.py:1973
 msgid "&NVZoom"
 msgstr "&NVZoom"
 
-#: __init__.py:1873
+#: __init__.py:1973
 msgid "Bedienfenster, Einstellungen, Verwalten und Handbuch von NVZoom"
 msgstr "Control window, settings, manage and manual of NVZoom"
 
-#: __init__.py:1909
+#: __init__.py:2009
 msgid "Die Lupenmaschine konnte nicht geladen werden. Siehe NVDA-Protokoll."
 msgstr "The magnifier engine could not be loaded. See the NVDA log."
 
-#: __init__.py:1943
+#: __init__.py:2043
 msgid "Die eingebaute NVDA-Lupe wurde ausgeschaltet."
 msgstr "The built-in NVDA magnifier was switched off."
 
-#: __init__.py:1959
+#: __init__.py:2059
 msgid "NVZoom konnte nicht starten. Fehler {code}"
 msgstr "NVZoom could not start. Error {code}"
 
-#: __init__.py:1973
+#: __init__.py:2073
 msgid "NVZoom an, {zoom}-fach"
 msgstr "NVZoom on, {zoom}x"
 
-#: __init__.py:2002
+#: __init__.py:2102
 msgid "Achtung: NVDA ist nicht installiert. Startmenü, Suche und Infocenter vergrößert dann die einfachere Windows-Vergrößerung, QuickInfos erscheinen nicht vergrößert. Mit installiertem NVDA vergrößert NVZoom alles."
 msgstr "Note: NVDA is not installed. The Start menu, search and notification center are then magnified by the simpler Windows magnification, tooltips are not magnified. With NVDA installed, NVZoom magnifies everything."
 
-#: __init__.py:2090
+#: __init__.py:2190
 msgid ""
 "NVDA läuft gerade ohne Installation. Dann vergrößert NVZoom Startmenü, Suche und Infocenter nur mit der einfacheren Windows-Vergrößerung, QuickInfos gar nicht.\n"
 "\n"
@@ -407,539 +423,547 @@ msgstr ""
 "\n"
 "Install NVDA now? The NVDA installation window opens. Leave the box for copying the configuration checked so that NVZoom and NVTable come along. Windows will then ask for administrator rights."
 
-#: __init__.py:2103
+#: __init__.py:2203
 msgid "NVZoom: NVDA ist nicht installiert"
 msgstr "NVZoom: NVDA is not installed"
 
-#: __init__.py:2268
+#: __init__.py:2368
 msgid "Der Zeiger-Lokator braucht eine neuere Lupenmaschine"
 msgstr "The pointer locator needs a newer magnifier engine"
 
-#: __init__.py:2289
+#: __init__.py:2389
 msgid "Rahmendicke automatisch"
 msgstr "Frame thickness automatic"
 
-#: __init__.py:2289
+#: __init__.py:2389
 msgid "Rahmendicke {n} Pixel"
 msgstr "Frame thickness {n} pixels"
 
-#: __init__.py:2305
+#: __init__.py:2405
 msgid "Der Lokator braucht eine neuere Lupenmaschine"
 msgstr "The locator needs a newer magnifier engine"
 
-#: __init__.py:2346 __init__.py:5150 bedienfenster.py:80 einfrierdialog.py:39 kamera.py:35 komfort.py:172 komfort.py:182 logik.py:267 programme.py:435
-msgid "{zoom}-fach"
-msgstr "{zoom}x"
-
-#: __init__.py:2508
+#: __init__.py:2608
 msgid "Teilung für die nicht vergrößerte App"
 msgstr "Split for the app that is not magnified"
 
-#: __init__.py:2601
+#: __init__.py:2701
 msgid "Bildschirm geteilt: {apps} rechts unvergrößert, Windows links vergrößert"
 msgstr "Screen split: {apps} unmagnified on the right, Windows magnified on the left"
 
-#: __init__.py:2603
+#: __init__.py:2703
 msgid "Bildschirm geteilt: {apps} links unvergrößert, Windows rechts vergrößert"
 msgstr "Screen split: {apps} unmagnified on the left, Windows magnified on the right"
 
-#: __init__.py:2786
+#: __init__.py:2886
 msgid "Programm {apps} Prozent, Lupe {lupe} Prozent"
 msgstr "Program {apps} percent, magnifier {lupe} percent"
 
-#: __init__.py:2794
+#: __init__.py:2894
 msgid "Programm weggeschoben. Am Rand holt die Lasche es zurück."
 msgstr "Program pushed away. The tab at the edge brings it back."
 
-#: __init__.py:2799
+#: __init__.py:2899
 msgid "Programm zurück"
 msgstr "Program back"
 
-#: __init__.py:3073
+#: __init__.py:3173
 msgid "Dieses Fenster lässt sich nicht anpassen"
 msgstr "This window cannot be resized"
 
-#: __init__.py:3359 __init__.py:3380 __init__.py:4462
+#: __init__.py:3459 __init__.py:3480 __init__.py:4599
 msgid "Die Teilung braucht eine neuere Lupenmaschine"
 msgstr "The split needs a newer magnifier engine"
 
-#: __init__.py:3400
+#: __init__.py:3500
 msgid "Die Teilung ist aus. Mit T einschalten."
 msgstr "Split screen is off. Press T to switch it on."
 
-#: __init__.py:3542
+#: __init__.py:3642
 msgid "NVZoom aus"
 msgstr "NVZoom off"
 
-#: __init__.py:3840
+#: __init__.py:3964
 msgid "NVZoom wurde wegen eines Grafikfehlers beendet. Bitte NVZoom wieder einschalten."
 msgstr "NVZoom was stopped because of a graphics error. Please turn NVZoom on again."
 
-#: __init__.py:4165
+#: __init__.py:4290
 msgid "NVZoom an- oder ausschalten"
 msgstr "Switch NVZoom on or off"
 
-#: __init__.py:4179
+#: __init__.py:4304
 msgid "NVZoom: Vergrößerung erhöhen"
 msgstr "NVZoom: increase magnification"
 
-#: __init__.py:4187
+#: __init__.py:4312
 msgid "NVZoom: Vergrößerung verringern"
 msgstr "NVZoom: decrease magnification"
 
-#: __init__.py:4195
+#: __init__.py:4320
 msgid "NVZoom: nächster Farbfilter"
 msgstr "NVZoom: next colour filter"
 
-#: __init__.py:4211
+#: __init__.py:4336
 msgid "NVZoom: Zeigergröße wechseln"
 msgstr "NVZoom: change pointer size"
 
-#: __init__.py:4230 logik.py:117
+#: __init__.py:4350 logik.py:129
 msgid "Eigener Zeiger aus"
 msgstr "Own pointer off"
 
-#: __init__.py:4232
+#: __init__.py:4352
 msgid "Zeiger {faktor}-fach"
 msgstr "Pointer {faktor}x"
 
-#: __init__.py:4235
+#: __init__.py:4355
 msgid "NVZoom: Maus beim Fokus mitführen an- oder ausschalten"
 msgstr "NVZoom: switch moving the mouse along with the focus on or off"
 
-#: __init__.py:4244
+#: __init__.py:4364
 msgid "Maus mitführen an"
 msgstr "Mouse follows focus on"
 
-#: __init__.py:4244
+#: __init__.py:4364
 msgid "Maus mitführen aus"
 msgstr "Mouse follows focus off"
 
-#: __init__.py:4247
+#: __init__.py:4367
+msgid "NVZoom: Fette Schrift an- oder ausschalten"
+msgstr "NVZoom: switch bold text on or off"
+
+#: __init__.py:4379
+msgid "Fette Schrift an, wirkt nur bei der Glättung Scharf"
+msgstr "Bold text on, only works with Sharp smoothing"
+
+#: __init__.py:4381
+msgid "Fette Schrift an"
+msgstr "Bold text on"
+
+#: __init__.py:4381
+msgid "Fette Schrift aus"
+msgstr "Bold text off"
+
+#: __init__.py:4384
 msgid "NVZoom: Fokus-Rahmen an- oder ausschalten"
 msgstr "NVZoom: switch the focus frame on or off"
 
-#: __init__.py:4255
+#: __init__.py:4392
 msgid "Der Fokus-Rahmen fehlt in dieser Lupenmaschine"
 msgstr "This magnifier engine has no focus frame"
 
-#: __init__.py:4263
+#: __init__.py:4400
 msgid "Fokus-Rahmen an"
 msgstr "Focus frame on"
 
-#: __init__.py:4263
+#: __init__.py:4400
 msgid "Fokus-Rahmen aus"
 msgstr "Focus frame off"
 
-#: __init__.py:4266
+#: __init__.py:4403
 msgid "NVZoom: Programm im Vordergrund weiterschalten: vergrößert, links nur jetzt, links immer"
 msgstr "NVZoom: cycle the foreground program: magnified, left for now, always left"
 
-#: __init__.py:4274 __init__.py:4300
+#: __init__.py:4411 __init__.py:4437
 msgid "Ausnahmen fehlen in dieser Lupenmaschine"
 msgstr "This magnifier engine has no exclusions"
 
-#: __init__.py:4304
+#: __init__.py:4441
 msgid "Die App im Vordergrund ist nicht bekannt"
 msgstr "The foreground app is not known"
 
-#: __init__.py:4307
+#: __init__.py:4444
 msgid "NVDA selbst wird immer vergrößert"
 msgstr "NVDA itself is always magnified"
 
-#: __init__.py:4315
+#: __init__.py:4452
 msgid "Es können höchstens {anzahl} Programme nicht vergrößert werden"
 msgstr "At most {anzahl} programs can be left unmagnified"
 
-#: __init__.py:4333
+#: __init__.py:4470
 msgid "{name}: vergrößern {zustand}"
 msgstr "{name}: magnify {zustand}"
 
-#: __init__.py:4378
+#: __init__.py:4515
 msgid "Zuerst in das Programm wechseln, für das die Einstellungen gelten sollen"
 msgstr "First switch to the program the settings are meant for"
 
-#: __init__.py:4385 __init__.py:5011 __init__.py:5101 bedienfenster.py:43 programme.py:725
+#: __init__.py:4522 __init__.py:5148 __init__.py:5238 bedienfenster.py:43 programme.py:725
 msgid "Auf diesem sicheren Bildschirm nicht möglich"
 msgstr "Not available on this secure screen"
 
-#: __init__.py:4395
+#: __init__.py:4532
 msgid "Kein Programm"
 msgstr "No program"
 
-#: __init__.py:4396
+#: __init__.py:4533
 msgid "An: {app}"
 msgstr "On: {app}"
 
-#: __init__.py:4396
+#: __init__.py:4533
 msgid "Aus: {app}"
 msgstr "Off: {app}"
 
-#: __init__.py:4399
+#: __init__.py:4536
 msgid "NVZoom: Ansicht wechseln (Vollbild, Lupenfenster, Zeilenlupe, angedockt links, rechts, oben, unten)"
 msgstr "NVZoom: change view (full screen, magnifier window, line magnifier, docked left, right, top, bottom)"
 
-#: __init__.py:4407
+#: __init__.py:4544
 msgid "Die angedockte Ansicht fehlt in dieser Lupenmaschine"
 msgstr "This magnifier engine has no docked view"
 
-#: __init__.py:4419
+#: __init__.py:4556
 msgid "NVZoom: Teilung weiterschalten (aus, Lupe oben, rechts, unten, links)"
 msgstr "NVZoom: Switch the split (off, magnifier at the top, right, bottom, left)"
 
-#: __init__.py:4432 __init__.py:4437 bedienfenster.py:414 bedienfenster.py:876 bedienfenster.py:1077 bedienfenster.py:1110
+#: __init__.py:4569 __init__.py:4574 bedienfenster.py:414 bedienfenster.py:876 bedienfenster.py:1084 bedienfenster.py:1117
 msgid "An"
 msgstr "On"
 
-#: __init__.py:4432 bedienfenster.py:414 bedienfenster.py:876 bedienfenster.py:969 bedienfenster.py:1044 bedienfenster.py:1077 bedienfenster.py:1110
+#: __init__.py:4569 bedienfenster.py:414 bedienfenster.py:876 bedienfenster.py:976 bedienfenster.py:1051 bedienfenster.py:1084 bedienfenster.py:1117
 msgid "Aus"
 msgstr "Off"
 
-#: __init__.py:4435
+#: __init__.py:4572
 msgid "An, Lupe {lupe} %"
 msgstr "On, magnifier {lupe} %"
 
-#: __init__.py:4453
+#: __init__.py:4590
 msgid "NVZoom: Bildschirm teilen an oder aus (Programme aus der Liste unvergrößert links, Windows vergrößert rechts)"
 msgstr "NVZoom: split screen on or off (programs from the list unmagnified on the left, Windows magnified on the right)"
 
-#: __init__.py:4474
+#: __init__.py:4611
 msgid "Bildschirm teilen aus"
 msgstr "Split screen off"
 
-#: __init__.py:4484
+#: __init__.py:4621
 msgid "Bildschirm teilen: Holen Sie zuerst das Programm nach vorn, das unvergrößert stehen soll, zum Beispiel die Kamera, und drücken Sie die Taste noch einmal."
 msgstr "Split screen: first bring the program that should stay unmagnified to the front, for example the camera, and press the key again."
 
-#: __init__.py:4514
+#: __init__.py:4651
 msgid "Programm rechts, Lupe links"
 msgstr "Program on the right, magnifier on the left"
 
-#: __init__.py:4514
+#: __init__.py:4651
 msgid "Programm links, Lupe rechts"
 msgstr "Program on the left, magnifier on the right"
 
-#: __init__.py:4567
+#: __init__.py:4704
 msgid "NVZoom: Übersicht an- oder ausschalten (ganzer Bildschirm mit Rahmen um den Ausschnitt der Lupe)"
 msgstr "NVZoom: switch the overview on or off (whole screen with a frame around the magnified area)"
 
-#: __init__.py:4576
+#: __init__.py:4713
 msgid "Die Übersicht fehlt in dieser Lupenmaschine"
 msgstr "This magnifier engine has no overview"
 
-#: __init__.py:4579 __init__.py:4597 __init__.py:4612 __init__.py:4675 __init__.py:4911 __init__.py:5008 __init__.py:5098 __init__.py:5244 komfort.py:224
-msgid "NVZoom ist aus"
-msgstr "NVZoom is off"
-
-#: __init__.py:4586
-msgid "NVZoom: Ansicht einfrieren oder wieder freigeben (der Ausschnitt bleibt stehen, das Bild bleibt live)"
-msgstr "NVZoom: freeze or release the view (the section stays put, the picture stays live)"
-
-#: __init__.py:4594
-msgid "Das Einfrieren fehlt in dieser Lupenmaschine"
-msgstr "This magnifier engine cannot freeze the view"
-
-#: __init__.py:4604
-msgid "NVZoom: Messwerte ansagen"
-msgstr "NVZoom: announce measurements"
-
-#: __init__.py:4616
-msgid "{bilder} Bilder je Sekunde, Zeichenzeit {zeit} Millisekunden"
-msgstr "{bilder} frames per second, draw time {zeit} milliseconds"
-
-#: __init__.py:4621
-msgid ", Fehler {code}"
-msgstr ", error {code}"
-
-#: __init__.py:4625
-msgid "NVZoom: Lesezeile an- oder ausschalten"
-msgstr "NVZoom: switch the reading line on or off"
-
-#: __init__.py:4633
-msgid "Die Lesezeile fehlt in dieser Lupenmaschine"
-msgstr "This magnifier engine has no reading line"
-
-#: __init__.py:4642 bedienfenster.py:969
-msgid "Lesezeile an"
-msgstr "Reading line on"
-
-#: __init__.py:4648
-msgid "Lesezeile aus"
-msgstr "Reading line off"
-
-#: __init__.py:4656
-msgid "Die Lesezeilen-Leiste fehlt in dieser Lupenmaschine"
-msgstr "The reading line bar is missing in this magnifier engine"
-
-#: __init__.py:4667
-msgid "NVZoom: Maus in die Ansicht holen"
-msgstr "NVZoom: bring the mouse into the view"
-
-#: __init__.py:4678
-msgid "Diese Lupenmaschine kann die Maus nicht holen"
-msgstr "This magnifier engine cannot bring the mouse"
-
-#: __init__.py:4681
-msgid "Maus in der Ansicht"
-msgstr "Mouse in the view"
-
-#: __init__.py:4738 __init__.py:4834
-msgid "Nur ein Bildschirm angeschlossen"
-msgstr "Only one screen connected"
-
-#: __init__.py:4741 __init__.py:4837
-msgid "Das Vergrößern nur eines Bildschirms braucht eine neuere Lupenmaschine"
-msgstr "Magnifying only one screen needs a newer magnifier engine"
-
-#: __init__.py:4747
-msgid "Nur Bildschirm {nr} wird vergrößert"
-msgstr "Only screen {nr} is magnified"
-
-#: __init__.py:4747
-msgid "Alle Bildschirme werden vergrößert"
-msgstr "All screens are magnified"
-
-#: __init__.py:4757
-msgid "NVZoom: einen Sprachbefehl sagen (das Mikrofon hört einige Sekunden zu)"
-msgstr "NVZoom: say a voice command (the microphone listens for a few seconds)"
-
-#: __init__.py:4766
-msgid "Sprachbefehle gibt es auf dem Anmeldebildschirm nicht."
-msgstr "Voice commands are not available on the sign-in screen."
-
-#: __init__.py:4769
-msgid "Sprachbefehle sind ausgeschaltet. Sie schalten sie in den Einstellungen von NVDA ein, Kategorie NVZoom, ganz unten."
-msgstr "Voice commands are turned off. Turn them on in the NVDA settings, category NVZoom, at the very bottom."
-
-#: __init__.py:4788
-msgid "Auf diesem Computer fehlt die Spracherkennung von Windows für diese Sprache."
-msgstr "Windows speech recognition for this language is missing on this computer."
-
-#: __init__.py:4790
-msgid "Kein Mikrofon gefunden."
-msgstr "No microphone found."
-
-#: __init__.py:4792
-msgid "Nicht verstanden."
-msgstr "Not understood."
-
-#: __init__.py:4795
-msgid "Das Mikrofon lässt sich nicht öffnen. Prüfen Sie in den Windows-Einstellungen, ob Apps es benutzen dürfen."
-msgstr "The microphone cannot be opened. Check in the Windows settings whether apps may use it."
-
-#: __init__.py:4800
-msgid "Sie können sagen: {woerter}"
-msgstr "You can say: {woerter}"
-
-#: __init__.py:4803
-msgid "Lupe ist schon an"
-msgstr "Magnifier is already on"
-
-#: __init__.py:4803
-msgid "Lupe ist schon aus"
-msgstr "Magnifier is already off"
-
-#: __init__.py:4815
-msgid "NVZoom: Programm auf den anderen Bildschirm legen, dort unvergrößert"
-msgstr "NVZoom: put the program on the other screen, unmagnified there"
-
-#: __init__.py:4844
-msgid "Kein Programm im Vordergrund, das sich verschieben lässt"
-msgstr "No program in the foreground that can be moved"
-
-#: __init__.py:4858
-msgid "Dieses Fenster lässt sich nicht verschieben"
-msgstr "This window cannot be moved"
-
-#: __init__.py:4869
-msgid "Programm zurück auf Bildschirm {nr}"
-msgstr "Program back on screen {nr}"
-
-#: __init__.py:4871
-msgid "Programm auf Bildschirm {nr}, dort unvergrößert. Vergrößert wird nur Bildschirm {lupe}"
-msgstr "Program on screen {nr}, unmagnified there. Only screen {lupe} is magnified"
-
-#: __init__.py:4914 komfort.py:227
-msgid "Diese Lupenmaschine kann die Ansicht nicht verschieben"
-msgstr "This magnifier engine cannot move the view"
-
-#: __init__.py:4917 komfort.py:230
-msgid "Ansicht ist eingefroren"
-msgstr "View is frozen"
-
-#: __init__.py:4933
-msgid "NVZoom: Ansicht nach oben schieben"
-msgstr "NVZoom: pan view up"
-
-#: __init__.py:4941
-msgid "NVZoom: Ansicht nach unten schieben"
-msgstr "NVZoom: pan view down"
-
-#: __init__.py:4949
-msgid "NVZoom: Ansicht nach links schieben"
-msgstr "NVZoom: pan view left"
-
-#: __init__.py:4957
-msgid "NVZoom: Ansicht nach rechts schieben"
-msgstr "NVZoom: pan view right"
-
-#: __init__.py:4965
-msgid "NVZoom: Ansicht an den oberen Rand"
-msgstr "NVZoom: view to the top edge"
-
-#: __init__.py:4973
-msgid "NVZoom: Ansicht an den unteren Rand"
-msgstr "NVZoom: view to the bottom edge"
-
-#: __init__.py:4981
-msgid "NVZoom: Ansicht an den linken Rand"
-msgstr "NVZoom: view to the left edge"
-
-#: __init__.py:4989
-msgid "NVZoom: Ansicht an den rechten Rand"
-msgstr "NVZoom: view to the right edge"
-
-#: __init__.py:4997
-msgid "NVZoom: Lupenbild speichern (als PNG-Datei im Ordner Bilder und in der Zwischenablage)"
-msgstr "NVZoom: save magnifier picture (as a PNG file in the Pictures folder and on the clipboard)"
-
-#: __init__.py:5014
-msgid "Lupenbild wird noch gespeichert"
-msgstr "Magnifier picture is still being saved"
-
-#: __init__.py:5024 __init__.py:5071
-msgid "Lupenbild konnte nicht gespeichert werden"
-msgstr "Magnifier picture could not be saved"
-
-#: __init__.py:5081
-msgid "Lupenbild gespeichert"
-msgstr "Magnifier picture saved"
-
-#: __init__.py:5083
-msgid "Lupenbild gespeichert, aber nicht in der Zwischenablage"
-msgstr "Magnifier picture saved, but not on the clipboard"
-
-#: __init__.py:5090
-msgid "NVZoom: Bildprotokoll aufzeichnen (15 Sekunden Messwerte auf den Desktop, wenn das Bild flimmert)"
-msgstr "NVZoom: Record picture log (15 seconds of measurements to the desktop when the picture flickers)"
-
-#: __init__.py:5104
-msgid "Das Bildprotokoll läuft schon"
-msgstr "The picture log is already being recorded"
-
-#: __init__.py:5108
-msgid "Bildprotokoll läuft 15 Sekunden. Bitte jetzt das tun, wobei es flimmert."
-msgstr "Recording the picture log for 15 seconds. Please do now what makes the picture flicker."
-
-#: __init__.py:5122
-msgid "Bildprotokoll fertig. Die Datei {name} liegt auf dem Desktop."
-msgstr "Picture log finished. The file {name} is on the desktop."
-
-#: __init__.py:5125
-msgid "Das Bildprotokoll konnte nicht gespeichert werden"
-msgstr "The picture log could not be saved"
-
-#: __init__.py:5137
-msgid "NVZoom: zwischen Vergrößerung und 1-fach umschalten (merkt sich die Vergrößerung)"
-msgstr "NVZoom: toggle between magnification and 1x (remembers the magnification)"
-
-#: __init__.py:5150 logik.py:117
-msgid "1-fach"
-msgstr "1x"
-
-#: __init__.py:5153
-msgid "NVZoom: Status ansagen (Vergrößerung, Farbfilter, Glättung, Ansicht, Lesezeile)"
-msgstr "NVZoom: Announce the status (magnification, colour filter, smoothing, view, reading line)"
-
-#: __init__.py:5177
-msgid "NVZoom: smarte Invertierung an- oder ausschalten (Bilder bleiben unverändert)"
-msgstr "NVZoom: switch smart invert on or off (pictures stay unchanged)"
-
-#: __init__.py:5186
-msgid "Die smarte Invertierung fehlt in dieser Lupenmaschine"
-msgstr "This magnifier engine has no smart invert"
-
-#: __init__.py:5195
-msgid "Smarte Invertierung an"
-msgstr "Smart invert on"
-
-#: __init__.py:5197
-msgid "Smarte Invertierung aus, Farbfilter {name}"
-msgstr "Smart invert off, colour filter {name}"
-
-#: __init__.py:5200
-msgid "NVZoom: Schreibmarke hervorheben (aus, Balken, Keile, Rahmen)"
-msgstr "NVZoom: highlight the text cursor (off, bar, wedges, frame)"
-
-#: __init__.py:5208
-msgid "Die Schreibmarken-Hervorhebung fehlt in dieser Lupenmaschine"
-msgstr "This magnifier engine has no text cursor highlight"
-
-#: __init__.py:5216 bedienfenster.py:1069
-msgid "Schreibmarke {art}"
-msgstr "Text cursor {art}"
-
-#: __init__.py:5219
-msgid "NVZoom: Mitlesen ab der Schreibmarke mit Wort-Hervorhebung (noch einmal: beenden)"
-msgstr "NVZoom: read along from the text cursor with word highlight (press again to stop)"
-
-#: __init__.py:5226
-msgid "NVZoom: Mitlesen ab dem Mauszeiger mit Wort-Hervorhebung (noch einmal: beenden)"
-msgstr "NVZoom: read along from the mouse pointer with word highlight (press again to stop)"
-
-#: __init__.py:5233
-msgid "NVZoom: Zeiger finden (Ringe zeigen, wo der Mauszeiger ist)"
-msgstr "NVZoom: Find pointer (rings show where the mouse pointer is)"
-
-#: __init__.py:5241
-msgid "Zeiger finden fehlt in dieser Lupenmaschine"
-msgstr "Find pointer is missing in this magnifier engine"
-
-#: __init__.py:5247 bedienfenster.py:1064
-msgid "Zeiger finden"
-msgstr "Find pointer"
-
-#: __init__.py:5250
-msgid "NVZoom: nächste Mauszeiger-Farbe"
-msgstr "NVZoom: next mouse pointer colour"
-
-#: __init__.py:5258
-msgid "Die Zeigerfarbe fehlt in dieser Lupenmaschine"
-msgstr "This magnifier engine has no pointer colour"
-
-#: __init__.py:5270
-msgid "NVZoom: Bedienfenster zeigen oder verbergen"
-msgstr "NVZoom: show or hide the control panel"
-
-#: __init__.py:5284
-msgid "Das Bedienfenster konnte nicht geöffnet werden"
-msgstr "The control panel could not be opened"
-
-#: __init__.py:5298
-msgid "NVZoom: Lupen-Schicht öffnen (danach eine einzelne Taste, H = Hilfe)"
-msgstr "NVZoom: open the magnifier layer (then a single key, H = help)"
-
-#: __init__.py:5313
-msgid "NVZoom-Tasten"
-msgstr "NVZoom keys"
-
-#: __init__.py:5436
-msgid "Unbekannte Taste. Lupen-Schicht verlassen. Mit der Einstiegstaste und H hören Sie die Tasten."
-msgstr "Unknown key. Magnifier layer closed. Press the entry key and then H to hear the keys."
-
-#: __init__.py:5440
-msgid "{name}: kommt bald"
-msgstr "{name}: coming soon"
-
-#: __init__.py:5444
-msgid "Lupen-Schicht beendet"
-msgstr "Magnifier layer closed"
-
-#: __init__.py:5463
+#: __init__.py:4716 __init__.py:4734 __init__.py:4749 __init__.py:4812 __init__.py:5048 __init__.py:5145 __init__.py:5235 __init__.py:5382 __init__.py:5601 komfort.py:224
 msgid "NVZoom ist aus. Einschalten: NVDA+Umschalt+W."
 msgstr "NVZoom is off. Turn it on: NVDA+Shift+W."
 
-#: __init__.py:5466
+#: __init__.py:4723
+msgid "NVZoom: Ansicht einfrieren oder wieder freigeben (der Ausschnitt bleibt stehen, das Bild bleibt live)"
+msgstr "NVZoom: freeze or release the view (the section stays put, the picture stays live)"
+
+#: __init__.py:4731
+msgid "Das Einfrieren fehlt in dieser Lupenmaschine"
+msgstr "This magnifier engine cannot freeze the view"
+
+#: __init__.py:4741
+msgid "NVZoom: Messwerte ansagen"
+msgstr "NVZoom: announce measurements"
+
+#: __init__.py:4753
+msgid "{bilder} Bilder je Sekunde, Zeichenzeit {zeit} Millisekunden"
+msgstr "{bilder} frames per second, draw time {zeit} milliseconds"
+
+#: __init__.py:4758
+msgid ", Fehler {code}"
+msgstr ", error {code}"
+
+#: __init__.py:4762
+msgid "NVZoom: Lesezeile an- oder ausschalten"
+msgstr "NVZoom: switch the reading line on or off"
+
+#: __init__.py:4770
+msgid "Die Lesezeile fehlt in dieser Lupenmaschine"
+msgstr "This magnifier engine has no reading line"
+
+#: __init__.py:4779 bedienfenster.py:976
+msgid "Lesezeile an"
+msgstr "Reading line on"
+
+#: __init__.py:4785
+msgid "Lesezeile aus"
+msgstr "Reading line off"
+
+#: __init__.py:4793
+msgid "Die Lesezeilen-Leiste fehlt in dieser Lupenmaschine"
+msgstr "The reading line bar is missing in this magnifier engine"
+
+#: __init__.py:4804
+msgid "NVZoom: Maus in die Ansicht holen"
+msgstr "NVZoom: bring the mouse into the view"
+
+#: __init__.py:4815
+msgid "Diese Lupenmaschine kann die Maus nicht holen"
+msgstr "This magnifier engine cannot bring the mouse"
+
+#: __init__.py:4818
+msgid "Maus in der Ansicht"
+msgstr "Mouse in the view"
+
+#: __init__.py:4875 __init__.py:4971
+msgid "Nur ein Bildschirm angeschlossen"
+msgstr "Only one screen connected"
+
+#: __init__.py:4878 __init__.py:4974
+msgid "Das Vergrößern nur eines Bildschirms braucht eine neuere Lupenmaschine"
+msgstr "Magnifying only one screen needs a newer magnifier engine"
+
+#: __init__.py:4884
+msgid "Nur Bildschirm {nr} wird vergrößert"
+msgstr "Only screen {nr} is magnified"
+
+#: __init__.py:4884
+msgid "Alle Bildschirme werden vergrößert"
+msgstr "All screens are magnified"
+
+#: __init__.py:4894
+msgid "NVZoom: einen Sprachbefehl sagen (das Mikrofon hört einige Sekunden zu)"
+msgstr "NVZoom: say a voice command (the microphone listens for a few seconds)"
+
+#: __init__.py:4903
+msgid "Sprachbefehle gibt es auf dem Anmeldebildschirm nicht."
+msgstr "Voice commands are not available on the sign-in screen."
+
+#: __init__.py:4906
+msgid "Sprachbefehle sind ausgeschaltet. Sie schalten sie in den Einstellungen von NVDA ein, Kategorie NVZoom, ganz unten."
+msgstr "Voice commands are turned off. Turn them on in the NVDA settings, category NVZoom, at the very bottom."
+
+#: __init__.py:4925
+msgid "Auf diesem Computer fehlt die Spracherkennung von Windows für diese Sprache."
+msgstr "Windows speech recognition for this language is missing on this computer."
+
+#: __init__.py:4927
+msgid "Kein Mikrofon gefunden."
+msgstr "No microphone found."
+
+#: __init__.py:4929
+msgid "Nicht verstanden."
+msgstr "Not understood."
+
+#: __init__.py:4932
+msgid "Das Mikrofon lässt sich nicht öffnen. Prüfen Sie in den Windows-Einstellungen, ob Apps es benutzen dürfen."
+msgstr "The microphone cannot be opened. Check in the Windows settings whether apps may use it."
+
+#: __init__.py:4937
+msgid "Sie können sagen: {woerter}"
+msgstr "You can say: {woerter}"
+
+#: __init__.py:4940
+msgid "Lupe ist schon an"
+msgstr "Magnifier is already on"
+
+#: __init__.py:4940
+msgid "Lupe ist schon aus"
+msgstr "Magnifier is already off"
+
+#: __init__.py:4952
+msgid "NVZoom: Programm auf den anderen Bildschirm legen, dort unvergrößert"
+msgstr "NVZoom: put the program on the other screen, unmagnified there"
+
+#: __init__.py:4981
+msgid "Kein Programm im Vordergrund, das sich verschieben lässt"
+msgstr "No program in the foreground that can be moved"
+
+#: __init__.py:4995
+msgid "Dieses Fenster lässt sich nicht verschieben"
+msgstr "This window cannot be moved"
+
+#: __init__.py:5006
+msgid "Programm zurück auf Bildschirm {nr}"
+msgstr "Program back on screen {nr}"
+
+#: __init__.py:5008
+msgid "Programm auf Bildschirm {nr}, dort unvergrößert. Vergrößert wird nur Bildschirm {lupe}"
+msgstr "Program on screen {nr}, unmagnified there. Only screen {lupe} is magnified"
+
+#: __init__.py:5051 komfort.py:227
+msgid "Diese Lupenmaschine kann die Ansicht nicht verschieben"
+msgstr "This magnifier engine cannot move the view"
+
+#: __init__.py:5054 komfort.py:230
+msgid "Ansicht ist eingefroren"
+msgstr "View is frozen"
+
+#: __init__.py:5070
+msgid "NVZoom: Ansicht nach oben schieben"
+msgstr "NVZoom: pan view up"
+
+#: __init__.py:5078
+msgid "NVZoom: Ansicht nach unten schieben"
+msgstr "NVZoom: pan view down"
+
+#: __init__.py:5086
+msgid "NVZoom: Ansicht nach links schieben"
+msgstr "NVZoom: pan view left"
+
+#: __init__.py:5094
+msgid "NVZoom: Ansicht nach rechts schieben"
+msgstr "NVZoom: pan view right"
+
+#: __init__.py:5102
+msgid "NVZoom: Ansicht an den oberen Rand"
+msgstr "NVZoom: view to the top edge"
+
+#: __init__.py:5110
+msgid "NVZoom: Ansicht an den unteren Rand"
+msgstr "NVZoom: view to the bottom edge"
+
+#: __init__.py:5118
+msgid "NVZoom: Ansicht an den linken Rand"
+msgstr "NVZoom: view to the left edge"
+
+#: __init__.py:5126
+msgid "NVZoom: Ansicht an den rechten Rand"
+msgstr "NVZoom: view to the right edge"
+
+#: __init__.py:5134
+msgid "NVZoom: Lupenbild speichern (als PNG-Datei im Ordner Bilder und in der Zwischenablage)"
+msgstr "NVZoom: save magnifier picture (as a PNG file in the Pictures folder and on the clipboard)"
+
+#: __init__.py:5151
+msgid "Lupenbild wird noch gespeichert"
+msgstr "Magnifier picture is still being saved"
+
+#: __init__.py:5161 __init__.py:5208
+msgid "Lupenbild konnte nicht gespeichert werden"
+msgstr "Magnifier picture could not be saved"
+
+#: __init__.py:5218
+msgid "Lupenbild gespeichert"
+msgstr "Magnifier picture saved"
+
+#: __init__.py:5220
+msgid "Lupenbild gespeichert, aber nicht in der Zwischenablage"
+msgstr "Magnifier picture saved, but not on the clipboard"
+
+#: __init__.py:5227
+msgid "NVZoom: Bildprotokoll aufzeichnen (15 Sekunden Messwerte auf den Desktop, wenn das Bild flimmert)"
+msgstr "NVZoom: Record picture log (15 seconds of measurements to the desktop when the picture flickers)"
+
+#: __init__.py:5241
+msgid "Das Bildprotokoll läuft schon"
+msgstr "The picture log is already being recorded"
+
+#: __init__.py:5245
+msgid "Bildprotokoll läuft 15 Sekunden. Bitte jetzt das tun, wobei es flimmert."
+msgstr "Recording the picture log for 15 seconds. Please do now what makes the picture flicker."
+
+#: __init__.py:5259
+msgid "Bildprotokoll fertig. Die Datei {name} liegt auf dem Desktop."
+msgstr "Picture log finished. The file {name} is on the desktop."
+
+#: __init__.py:5262
+msgid "Das Bildprotokoll konnte nicht gespeichert werden"
+msgstr "The picture log could not be saved"
+
+#: __init__.py:5274
+msgid "NVZoom: zwischen Vergrößerung und 1-fach umschalten (merkt sich die Vergrößerung)"
+msgstr "NVZoom: toggle between magnification and 1x (remembers the magnification)"
+
+#: __init__.py:5287 logik.py:128
+msgid "1-fach"
+msgstr "1x"
+
+#: __init__.py:5290
+msgid "NVZoom: Status ansagen (Vergrößerung, Farbfilter, Glättung, Ansicht, Lesezeile)"
+msgstr "NVZoom: Announce the status (magnification, colour filter, smoothing, view, reading line)"
+
+#: __init__.py:5315
+msgid "NVZoom: smarte Invertierung an- oder ausschalten (Bilder bleiben unverändert)"
+msgstr "NVZoom: switch smart invert on or off (pictures stay unchanged)"
+
+#: __init__.py:5324
+msgid "Die smarte Invertierung fehlt in dieser Lupenmaschine"
+msgstr "This magnifier engine has no smart invert"
+
+#: __init__.py:5333
+msgid "Smarte Invertierung an"
+msgstr "Smart invert on"
+
+#: __init__.py:5335
+msgid "Smarte Invertierung aus, Farbfilter {name}"
+msgstr "Smart invert off, colour filter {name}"
+
+#: __init__.py:5338
+msgid "NVZoom: Schreibmarke hervorheben (aus, Balken, Keile, Rahmen, ein Keil, Kreis)"
+msgstr "NVZoom: highlight the text cursor (off, bar, wedges, frame, one wedge, circle)"
+
+#: __init__.py:5346
+msgid "Die Schreibmarken-Hervorhebung fehlt in dieser Lupenmaschine"
+msgstr "This magnifier engine has no text cursor highlight"
+
+#: __init__.py:5354 bedienfenster.py:1076
+msgid "Schreibmarke {art}"
+msgstr "Text cursor {art}"
+
+#: __init__.py:5357
+msgid "NVZoom: Mitlesen ab der Schreibmarke mit Wort-Hervorhebung (noch einmal: beenden)"
+msgstr "NVZoom: read along from the text cursor with word highlight (press again to stop)"
+
+#: __init__.py:5364
+msgid "NVZoom: Mitlesen ab dem Mauszeiger mit Wort-Hervorhebung (noch einmal: beenden)"
+msgstr "NVZoom: read along from the mouse pointer with word highlight (press again to stop)"
+
+#: __init__.py:5371
+msgid "NVZoom: Zeiger finden (Ringe zeigen, wo der Mauszeiger ist)"
+msgstr "NVZoom: Find pointer (rings show where the mouse pointer is)"
+
+#: __init__.py:5379
+msgid "Zeiger finden fehlt in dieser Lupenmaschine"
+msgstr "Find pointer is missing in this magnifier engine"
+
+#: __init__.py:5385 bedienfenster.py:1071
+msgid "Zeiger finden"
+msgstr "Find pointer"
+
+#: __init__.py:5388
+msgid "NVZoom: nächste Mauszeiger-Farbe"
+msgstr "NVZoom: next mouse pointer colour"
+
+#: __init__.py:5396
+msgid "Die Zeigerfarbe fehlt in dieser Lupenmaschine"
+msgstr "This magnifier engine has no pointer colour"
+
+#: __init__.py:5408
+msgid "NVZoom: Bedienfenster zeigen oder verbergen"
+msgstr "NVZoom: show or hide the control panel"
+
+#: __init__.py:5422
+msgid "Das Bedienfenster konnte nicht geöffnet werden"
+msgstr "The control panel could not be opened"
+
+#: __init__.py:5436
+msgid "NVZoom: Lupen-Schicht öffnen (danach eine einzelne Taste, H = Hilfe)"
+msgstr "NVZoom: open the magnifier layer (then a single key, H = help)"
+
+#: __init__.py:5451
+msgid "NVZoom-Tasten"
+msgstr "NVZoom keys"
+
+#: __init__.py:5574
+msgid "Unbekannte Taste. Lupen-Schicht verlassen. Mit der Einstiegstaste und H hören Sie die Tasten."
+msgstr "Unknown key. Magnifier layer closed. Press the entry key and then H to hear the keys."
+
+#: __init__.py:5578
+msgid "{name}: kommt bald"
+msgstr "{name}: coming soon"
+
+#: __init__.py:5582
+msgid "Lupen-Schicht beendet"
+msgstr "Magnifier layer closed"
+
+#: __init__.py:5604
 msgid "NVZoom: Alle Tasten (die Tasten der Lupen-Schicht ansagen)"
 msgstr "NVZoom: All keys (announce the keys of the magnifier layer)"
 
@@ -971,11 +995,11 @@ msgstr "Reading"
 msgid "Zeiger"
 msgstr "Pointer"
 
-#: bedienfenster.py:59 bedienfenster.py:950 programme.py:445
+#: bedienfenster.py:59 bedienfenster.py:957 programme.py:445
 msgid "Farben"
 msgstr "Colours"
 
-#: bedienfenster.py:59 bedienfenster.py:1029
+#: bedienfenster.py:59 bedienfenster.py:1036
 msgid "Bildschirm teilen"
 msgstr "Split screen"
 
@@ -1019,395 +1043,395 @@ msgstr "current"
 msgid "{name} {wert}"
 msgstr "{name} {wert}"
 
-#: bedienfenster.py:969 logik.py:1065
+#: bedienfenster.py:976 logik.py:1089
 msgid "Übersicht an"
 msgstr "Overview on"
 
-#: bedienfenster.py:969
+#: bedienfenster.py:976
 msgid "Beide an"
 msgstr "Both on"
 
-#: bedienfenster.py:989
+#: bedienfenster.py:996
 msgid "Keine Zone"
 msgstr "No zone"
 
-#: bedienfenster.py:990
+#: bedienfenster.py:997
 msgid "Zwischenablage"
 msgstr "Clipboard"
 
-#: bedienfenster.py:1024 programme.py:484
+#: bedienfenster.py:1031 programme.py:484
 msgid "Ansicht"
 msgstr "View"
 
-#: bedienfenster.py:1029
+#: bedienfenster.py:1036
 msgid "NVDA+Umschalt+T"
 msgstr "NVDA+Shift+T"
 
-#: bedienfenster.py:1031
+#: bedienfenster.py:1038
 msgid "Programme aus dem Reiter Bildschirm teilen kommen unvergrößert nach links, das übrige Windows vergrößert nach rechts"
 msgstr "Programs from the Split screen tab go unmagnified to the left, the rest of Windows magnified to the right"
 
-#: bedienfenster.py:1032
+#: bedienfenster.py:1039
 msgid "Lesezeile, Übersicht"
 msgstr "Reading line, overview"
 
-#: bedienfenster.py:1033
+#: bedienfenster.py:1040
 msgid "Übersicht"
 msgstr "Overview"
 
-#: bedienfenster.py:1034
+#: bedienfenster.py:1041
 msgid "Klick schaltet die zuletzt gewählte Ansicht um; die Liste wählt Lesezeile oder Übersicht"
 msgstr "A click toggles the view you chose last; the list chooses reading line or overview"
 
-#: bedienfenster.py:1035
+#: bedienfenster.py:1042
 msgid "Lokator"
 msgstr "Locator"
 
-#: bedienfenster.py:1041
+#: bedienfenster.py:1048
 msgid "Alles lesen"
 msgstr "Read all"
 
-#: bedienfenster.py:1041
+#: bedienfenster.py:1048
 msgid "NVDA+Pfeil runter"
 msgstr "NVDA+Down arrow"
 
-#: bedienfenster.py:1041
+#: bedienfenster.py:1048
 msgid "Liest …"
 msgstr "Reading …"
 
-#: bedienfenster.py:1042
+#: bedienfenster.py:1049
 msgid "liest im zuletzt benutzten Programm ab der Schreibmarke"
 msgstr "reads in the program you used last, from the text cursor"
 
-#: bedienfenster.py:1044
+#: bedienfenster.py:1051
 msgid "Liest ab Schreibmarke"
 msgstr "Reads from caret"
 
-#: bedienfenster.py:1044
+#: bedienfenster.py:1051
 msgid "Liest ab Maus"
 msgstr "Reads from mouse"
 
-#: bedienfenster.py:1045
+#: bedienfenster.py:1052
 msgid "liest im zuletzt benutzten Programm ab der Schreibmarke oder ab dem Mauszeiger"
 msgstr "reads in the program you used last, from the caret or from the mouse pointer"
 
-#: bedienfenster.py:1046
+#: bedienfenster.py:1053
 msgid "Sprich-Werkzeug"
 msgstr "Speak tool"
 
-#: bedienfenster.py:1046
+#: bedienfenster.py:1053
 msgid "Bereich wählen"
 msgstr "Pick area"
 
-#: bedienfenster.py:1047
+#: bedienfenster.py:1054
 msgid "Textansicht"
 msgstr "Text view"
 
-#: bedienfenster.py:1047 logik.py:1373
+#: bedienfenster.py:1054 logik.py:1397
 msgid "Strg+T"
 msgstr "Ctrl+T"
 
-#: bedienfenster.py:1047
+#: bedienfenster.py:1054
 msgid "Offen"
 msgstr "Open"
 
-#: bedienfenster.py:1047
+#: bedienfenster.py:1054
 msgid "Zu"
 msgstr "Closed"
 
-#: bedienfenster.py:1048
+#: bedienfenster.py:1055
 msgid "Text in großer Schrift, Prompter oder Ticker"
 msgstr "Text in large print, prompter or ticker"
 
-#: bedienfenster.py:1049
+#: bedienfenster.py:1056
 msgid "Zone oder Zwischenablage"
 msgstr "Zone or clipboard"
 
-#: bedienfenster.py:1050
+#: bedienfenster.py:1057
 msgid "Zonen verwalten im NVDA-Menü Werkzeuge"
 msgstr "Manage zones in the NVDA menu, Tools"
 
-#: bedienfenster.py:1051
+#: bedienfenster.py:1058
 msgid "Als Tondatei"
 msgstr "As audio file"
 
-#: bedienfenster.py:1051
+#: bedienfenster.py:1058
 msgid "Speichert …"
 msgstr "Saving …"
 
-#: bedienfenster.py:1052
+#: bedienfenster.py:1059
 msgid "speichert den markierten Text, sonst die ganze Seite, als MP3 im Ordner Musik"
 msgstr "saves the selected text, otherwise the whole page, as an MP3 in the Music folder"
 
-#: bedienfenster.py:1055 programme.py:455
+#: bedienfenster.py:1062 programme.py:455
 msgid "Mauszeiger"
 msgstr "Mouse pointer"
 
-#: bedienfenster.py:1057
+#: bedienfenster.py:1064
 msgid "Mauszeiger {name}"
 msgstr "Mouse pointer {name}"
 
-#: bedienfenster.py:1059
+#: bedienfenster.py:1066
 msgid "Zeigerfarbe"
 msgstr "Pointer colour"
 
-#: bedienfenster.py:1065
+#: bedienfenster.py:1072
 msgid "Ringe zeigen"
 msgstr "Show rings"
 
-#: bedienfenster.py:1065
+#: bedienfenster.py:1072
 msgid "Maus in die Ansicht"
 msgstr "Mouse into the view"
 
-#: bedienfenster.py:1066
+#: bedienfenster.py:1073
 msgid "Ringe um den Mauszeiger zeigen oder die Maus in die Ansicht holen"
 msgstr "show rings around the mouse pointer or bring the mouse into the view"
 
-#: bedienfenster.py:1067 programme.py:460
+#: bedienfenster.py:1074 programme.py:460
 msgid "Schreibmarke"
 msgstr "Text cursor"
 
-#: bedienfenster.py:1074
+#: bedienfenster.py:1081
 msgid "markiert dauerhaft, wo der Mauszeiger ist"
 msgstr "permanently marks where the mouse pointer is"
 
-#: bedienfenster.py:1077
+#: bedienfenster.py:1084
 msgid "Fokus-Rahmen"
 msgstr "Focus frame"
 
-#: bedienfenster.py:1079
+#: bedienfenster.py:1086
 msgid "zusätzlicher Rahmen um das Element mit dem Tastaturfokus"
 msgstr "extra frame around the element with the keyboard focus"
 
-#: bedienfenster.py:1083
+#: bedienfenster.py:1090
 msgid "Tönung"
 msgstr "Tint"
 
-#: bedienfenster.py:1085
+#: bedienfenster.py:1092
 msgid "Tönung {name}"
 msgstr "Tint {name}"
 
-#: bedienfenster.py:1086
+#: bedienfenster.py:1093
 msgid "Sättigung"
 msgstr "Saturation"
 
-#: bedienfenster.py:1087
+#: bedienfenster.py:1094
 msgid "Helligkeit"
 msgstr "Brightness"
 
-#: bedienfenster.py:1088
+#: bedienfenster.py:1095
 msgid "Kontrast"
 msgstr "Contrast"
 
-#: bedienfenster.py:1090
+#: bedienfenster.py:1097
 msgid "Rahmendicke"
 msgstr "Frame thickness"
 
-#: bedienfenster.py:1094
+#: bedienfenster.py:1101
 msgid "Dicke der Rahmen um Fokus, Wort und Einfrieransicht in Pixeln; ein Klick macht den Rahmen eine Stufe dicker"
 msgstr "Thickness of the frames around focus, word and frozen view in pixels; a click makes the frame one step thicker"
 
-#: bedienfenster.py:1097
+#: bedienfenster.py:1104
 msgid "Kamera"
 msgstr "Camera"
 
-#: bedienfenster.py:1097 logik.py:1388
+#: bedienfenster.py:1104 logik.py:1413
 msgid "Strg+K"
 msgstr "Ctrl+K"
 
-#: bedienfenster.py:1098
+#: bedienfenster.py:1105
 msgid "zeigt eine Dokumentenkamera oder Webcam groß, mit eigenen Farben und Standbild"
 msgstr "shows a document camera or webcam in large size, with its own colours and freeze"
 
-#: bedienfenster.py:1099
+#: bedienfenster.py:1106
 msgid "Einfrieren"
 msgstr "Freeze"
 
-#: bedienfenster.py:1099 logik.py:1337
+#: bedienfenster.py:1106 logik.py:1361
 msgid "Strg+N"
 msgstr "Ctrl+N"
 
-#: bedienfenster.py:1100 kontext.py:1043
+#: bedienfenster.py:1107 kontext.py:1043
 msgid "Kontextansicht"
 msgstr "Context view"
 
-#: bedienfenster.py:1101
+#: bedienfenster.py:1108
 msgid "zeigt Zusatzinformation (z. B. Excel-Bearbeitungsleiste, Suchfeld) in einem Kasten"
 msgstr "shows extra information (for example the Excel formula bar, a search box) in a box"
 
-#: bedienfenster.py:1103
+#: bedienfenster.py:1110
 msgid "Tasten und Handbuch"
 msgstr "Keys and manual"
 
-#: bedienfenster.py:1104
+#: bedienfenster.py:1111
 msgid "Alle Tasten"
 msgstr "All keys"
 
-#: bedienfenster.py:1104
+#: bedienfenster.py:1111
 msgid "Handbuch"
 msgstr "Manual"
 
-#: bedienfenster.py:1106
+#: bedienfenster.py:1113
 msgid "Einstellungen"
 msgstr "Settings"
 
-#: bedienfenster.py:1106
+#: bedienfenster.py:1113
 msgid "Stimme und Tempo"
 msgstr "Voice and rate"
 
-#: bedienfenster.py:1106
+#: bedienfenster.py:1113
 msgid "Verwalten"
 msgstr "Manage"
 
-#: bedienfenster.py:1108
+#: bedienfenster.py:1115
 msgid "öffnet die Einstellungen von NVZoom, NVDAs Sprache oder die Verwaltung, zum Beispiel der Einfrieransichten"
 msgstr "opens the settings of NVZoom, NVDA's speech settings or the management, for example of the freeze views"
 
-#: bedienfenster.py:1110
+#: bedienfenster.py:1117
 msgid "Eigene Einstellungen"
 msgstr "Own settings"
 
-#: bedienfenster.py:1112
+#: bedienfenster.py:1119
 msgid "An: dieses Programm merkt sich Zoom, Farben und Schrift für sich. Aus: es gilt dasselbe wie überall"
 msgstr "On: this program remembers its own zoom, colours and font. Off: the same settings apply as everywhere"
 
-#: bedienfenster.py:1134
+#: bedienfenster.py:1141
 msgid "Programme: vergrößern?"
 msgstr "Programs: magnify?"
 
-#: bedienfenster.py:1148
+#: bedienfenster.py:1155
 msgid "{position} von {gesamt}. Leertaste schaltet weiter: ja, jetzt nicht, nie"
 msgstr "{position} of {gesamt}. Space cycles: yes, not now, never"
 
-#: bedienfenster.py:1259 logik.py:591
+#: bedienfenster.py:1266 logik.py:615
 msgid "nicht offen"
 msgstr "not open"
 
-#: bedienfenster.py:1292
+#: bedienfenster.py:1299
 msgid "Beim Teilen stehen diese Programme unvergrößert auf ihrer Seite, das übrige Windows vergrößert auf der anderen. Leertaste schaltet weiter."
 msgstr "When splitting, these programs stay unmagnified on their side, the rest of Windows is magnified on the other. The space key switches to the next state."
 
-#: bedienfenster.py:1328
+#: bedienfenster.py:1335
 msgid "Bildschirm teilen: an"
 msgstr "Split screen: on"
 
-#: bedienfenster.py:1328
+#: bedienfenster.py:1335
 msgid "Bildschirm teilen: aus"
 msgstr "Split screen: off"
 
-#: bedienfenster.py:1332
+#: bedienfenster.py:1339
 msgid "Platz: {zustand}"
 msgstr "Place: {zustand}"
 
-#: bedienfenster.py:1332 einfrierdialog.py:40
+#: bedienfenster.py:1339 einfrierdialog.py:40
 msgid "Platz"
 msgstr "Position"
 
-#: bedienfenster.py:1337 bedienfenster.py:1354 bedienfenster.py:1379 bedienfenster.py:1408
+#: bedienfenster.py:1344 bedienfenster.py:1361 bedienfenster.py:1386 bedienfenster.py:1415
 msgid "Kein Programm gewählt"
 msgstr "No program selected"
 
-#: bedienfenster.py:1338
+#: bedienfenster.py:1345
 msgid "{app}: {zustand}, drücken schaltet weiter"
 msgstr "{app}: {zustand}, press to cycle"
 
-#: bedienfenster.py:1341
+#: bedienfenster.py:1348
 msgid "Programm: rechts"
 msgstr "Program: right"
 
-#: bedienfenster.py:1341
+#: bedienfenster.py:1348
 msgid "Programm: links"
 msgstr "Program: left"
 
-#: bedienfenster.py:1344
+#: bedienfenster.py:1351
 msgid "Das Programm steht rechts, drücken stellt es nach links"
 msgstr "The program is on the right, press to move it to the left"
 
-#: bedienfenster.py:1345
+#: bedienfenster.py:1352
 msgid "Das Programm steht links, drücken stellt es nach rechts"
 msgstr "The program is on the left, press to move it to the right"
 
-#: bedienfenster.py:1349
+#: bedienfenster.py:1356
 msgid "★ Eigene Einstellungen: an"
 msgstr "★ Own settings: on"
 
-#: bedienfenster.py:1349
+#: bedienfenster.py:1356
 msgid "Eigene Einstellungen: aus"
 msgstr "Own settings: off"
 
-#: bedienfenster.py:1356
+#: bedienfenster.py:1363
 msgid "Eigene Einstellungen für {app}: an, drücken vergisst sie"
 msgstr "Own settings for {app}: on, press to forget them"
 
-#: bedienfenster.py:1357
+#: bedienfenster.py:1364
 msgid "Eigene Einstellungen für {app}: aus, drücken merkt die jetzigen Einstellungen"
 msgstr "Own settings for {app}: off, press to keep the current settings"
 
-#: bedienfenster.py:1385 bedienfenster.py:1394 bedienfenster.py:1402 bedienfenster.py:1414 bedienfenster.py:1754
+#: bedienfenster.py:1392 bedienfenster.py:1401 bedienfenster.py:1409 bedienfenster.py:1421 bedienfenster.py:1761
 msgid "Das hat nicht geklappt"
 msgstr "That did not work"
 
-#: bedienfenster.py:1520
+#: bedienfenster.py:1527
 msgid "NVZoom-Bedienfenster öffnen"
 msgstr "Open NVZoom control panel"
 
-#: bedienfenster.py:1606
+#: bedienfenster.py:1613
 msgid "Bereit"
 msgstr "Ready"
 
-#: bedienfenster.py:1654 bedienfenster.py:1682
+#: bedienfenster.py:1661 bedienfenster.py:1689
 msgid "Verkleinern, {zoom}"
 msgstr "Zoom out, {zoom}"
 
-#: bedienfenster.py:1655 bedienfenster.py:1683 logik.py:1306
+#: bedienfenster.py:1662 bedienfenster.py:1690 logik.py:1330
 msgid "Pfeil runter"
 msgstr "Down arrow"
 
-#: bedienfenster.py:1655 bedienfenster.py:1683
+#: bedienfenster.py:1662 bedienfenster.py:1690
 msgid "NVDA+Strg+Umschalt+J"
 msgstr "NVDA+Ctrl+Shift+J"
 
-#: bedienfenster.py:1657 bedienfenster.py:1684
+#: bedienfenster.py:1664 bedienfenster.py:1691
 msgid "Vergrößern, {zoom}"
 msgstr "Zoom in, {zoom}"
 
-#: bedienfenster.py:1658 bedienfenster.py:1685 logik.py:1305
+#: bedienfenster.py:1665 bedienfenster.py:1692 logik.py:1329
 msgid "Pfeil hoch"
 msgstr "Up arrow"
 
-#: bedienfenster.py:1658 bedienfenster.py:1685
+#: bedienfenster.py:1665 bedienfenster.py:1692
 msgid "NVDA+Strg+Umschalt+U"
 msgstr "NVDA+Ctrl+Shift+U"
 
-#: bedienfenster.py:1666
+#: bedienfenster.py:1673
 msgid "Alle Bereiche zeigen"
 msgstr "Show all areas"
 
-#: bedienfenster.py:1666
+#: bedienfenster.py:1673
 msgid "Auf Mini-Leiste verkleinern"
 msgstr "Shrink to mini bar"
 
-#: bedienfenster.py:1784
+#: bedienfenster.py:1791
 msgid "Lupe an"
 msgstr "Magnifier on"
 
-#: bedienfenster.py:1784
+#: bedienfenster.py:1791
 msgid "Lupe aus"
 msgstr "Magnifier off"
 
-#: bedienfenster.py:1805
+#: bedienfenster.py:1812
 msgid "Mini-Leiste"
 msgstr "Mini bar"
 
-#: bedienfenster.py:1805
+#: bedienfenster.py:1812
 msgid "Alle Bereiche"
 msgstr "All areas"
 
-#: bedienfenster.py:1888
+#: bedienfenster.py:1895
 msgid "Windows-Apps"
 msgstr "Windows apps"
 
-#: bedienfenster.py:1942
+#: bedienfenster.py:1949
 msgid "Bedienfenster klein gemacht, schwebender Knopf liegt bereit"
 msgstr "Control panel minimized, floating button is ready"
 
@@ -1423,7 +1447,7 @@ msgstr "Light"
 msgid "Gelb auf Schwarz"
 msgstr "Yellow on black"
 
-#: bedienmodell.py:38 logik.py:3174
+#: bedienmodell.py:38 logik.py:3332
 msgid "automatisch"
 msgstr "automatic"
 
@@ -1435,7 +1459,7 @@ msgstr "Shift+"
 msgid "NVDA+Z, dann {taste}"
 msgstr "NVDA+Z, then {taste}"
 
-#: bedienmodell.py:249 kamera.py:35 logik.py:266
+#: bedienmodell.py:249 kamera.py:35 logik.py:279
 msgid ","
 msgstr "."
 
@@ -1579,7 +1603,7 @@ msgstr "still image"
 msgid "live"
 msgstr "live"
 
-#: einfrieren.py:256 logik.py:1514 logik.py:1515 logik.py:2790
+#: einfrieren.py:256 logik.py:1539 logik.py:1540 logik.py:2928
 msgid "an"
 msgstr "on"
 
@@ -1696,190 +1720,198 @@ msgid "Wie die vergrößerten Bildpunkte aussehen. Scharf: glatte, scharfe Kante
 msgstr "How the enlarged pixels look. Sharp: smooth, sharp edges, best for text; Soft: gentle transitions, good for photos; Pixels: every pixel as a square block."
 
 #: hilfe.py:64
+msgid "Zeichnet Text mit kräftigeren Strichen. Das hilft, wenn Buchstaben zu dünn oder zu blass wirken. Es wirkt ab 2-fach und nur dort, wo die Lupe die Schrift neu zeichnet, zum Beispiel in Browsern, im Editor und in Word."
+msgstr "Draws text with heavier strokes. This helps when letters look too thin or too pale. It works from 2x and only where the magnifier draws the text anew, for example in browsers, Notepad and Word."
+
+#: hilfe.py:65
 msgid "Macht den Mauszeiger in der Lupe größer. Wählen Sie eine höhere Stufe, wenn Sie den Zeiger schlecht finden."
 msgstr "Makes the mouse pointer larger in the magnifier. Choose a higher level if you have trouble finding the pointer."
 
-#: hilfe.py:65
+#: hilfe.py:66
 msgid "Färbt den Mauszeiger in der Lupe, einfarbig bis zum Rand. Invertiert wird er über dunklem Grund hell und über hellem dunkel - so bleibt er überall zu sehen."
 msgstr "Colours the mouse pointer in the magnifier, one colour right to the edge. Inverted makes it light over dark and dark over light backgrounds, so it stays visible everywhere."
 
-#: hilfe.py:66
+#: hilfe.py:67
 msgid "Zeichnet dauerhaft einen Kreis, ein Kreuz oder ein Fadenkreuz um den Mauszeiger. Das hilft, wenn Sie den Zeiger oft aus den Augen verlieren."
 msgstr "Permanently draws a circle, a cross or a crosshair around the mouse pointer. This helps if you often lose sight of the pointer."
 
-#: hilfe.py:67
+#: hilfe.py:68
 msgid "Hebt die Schreibmarke hervor, den blinkenden Strich beim Tippen. Das hilft, wenn Sie beim Schreiben die Stelle suchen."
 msgstr "Highlights the text cursor, the blinking line while you type. This helps if you search for the spot while writing."
 
-#: hilfe.py:68
+#: hilfe.py:69
 msgid "Zeichnet einen Rahmen, einen Block oder einen Unterstrich um das Element mit dem Tastaturfokus. Das hilft, beim Springen mit Tab zu sehen, wo Sie sind."
 msgstr "Draws a frame, a block or an underline around the item with the keyboard focus. This helps you see where you are when you move with Tab."
 
-#: hilfe.py:69
+#: hilfe.py:70
 msgid "Eine Farbe für Schreibmarke, Fokus-Rahmen, Lokator und Mitlesen. Wählen Sie eine, die sich von Ihren Fenstern gut abhebt."
 msgstr "One colour for text cursor, focus frame, locator and reading along. Choose one that stands out well from your windows."
 
-#: hilfe.py:70
+#: hilfe.py:71
 msgid "Legt fest, ob die Lupe alle angeschlossenen Bildschirme vergrößert oder nur einen. Wählen Sie einen Bildschirm, wenn der andere unvergrößert bleiben soll: Die Lupe liegt dann nur auf ihm und folgt nur auf ihm, und der andere bleibt immer frei bedienbar."
 msgstr "Sets whether the magnifier magnifies all connected screens or just one. Choose a screen if the other one should stay unmagnified: the magnifier then sits on that screen only and follows only there, and the other screen always stays freely usable."
 
-#: hilfe.py:71
+#: hilfe.py:72
 msgid "Bestimmt in Pixeln, wie dick die Rahmen um den Fokus, das gelesene Wort und die Einfrieransicht sind; wirkt auch auf die Hervorhebung von NVDA, wenn sie eingeschaltet ist. Automatisch richtet sich die Dicke nach der Markierungsstärke."
 msgstr "Sets in pixels how thick the frames around the focus, the word being read and the frozen view are; also applies to NVDA's own highlighter when it is switched on. Automatic follows the marker strength."
 
-#: hilfe.py:72
+#: hilfe.py:73
 msgid "Bestimmt, wie kräftig Schreibmarke und Fokus-Rahmen gezeichnet werden. Wählen Sie dicker, wenn Sie die Markierung schlecht sehen."
 msgstr "Decides how strongly the text cursor and the focus frame are drawn. Choose thicker if you have trouble seeing the marking."
 
-#: hilfe.py:73
+#: hilfe.py:74
 msgid "Legt fest, wo die Lupe erscheint: auf dem ganzen Bildschirm, in einem Fenster, als Zeile oder an einer Bildschirmseite. Vollbild passt für die meisten; wer das Programm daneben sehen will, nimmt eine angedockte Ansicht."
 msgstr "Decides where the magnifier appears: on the whole screen, in a window, as a line or on one side of the screen. Full screen suits most people; to see the program next to it, choose a docked view."
 
-#: hilfe.py:74
+#: hilfe.py:75
 msgid "Bestimmt in Prozent, wie viel vom Bildschirm die Lupe einnimmt. Das gilt nur bei Lupenfenster, Zeilenlupe und angedockter Ansicht."
 msgstr "Decides in percent how much of the screen the magnifier takes. This applies only to the lens window, the line lens and the docked view."
 
-#: hilfe.py:75
+#: hilfe.py:76
 msgid "Teilt den Bildschirm: Das Programm bekommt eine Hälfte, die Lupe die andere. Das ist praktisch, wenn Sie vergrößert lesen und das Original daneben sehen wollen."
 msgstr "Splits the screen: the program gets one half, the magnifier the other. This is handy if you read magnified and want to see the original next to it."
 
-#: hilfe.py:76
+#: hilfe.py:77
 msgid "Bestimmt in Prozent, wie groß die Lupen-Hälfte bei der Teilung ist. Das gilt nur, wenn die Teilung eingeschaltet ist."
 msgstr "Decides in percent how large the magnifier half is when the screen is split. This applies only when the split is on."
 
-#: hilfe.py:77
+#: hilfe.py:78
 msgid "Markiert in der unvergrößerten Hälfte, welcher Bereich gerade vergrößert ist. Das hilft, sich bei angedockter Ansicht oder Teilung zurechtzufinden."
 msgstr "Marks in the unmagnified half which area is currently magnified. This helps you find your way with a docked view or split."
 
-#: hilfe.py:78
+#: hilfe.py:79
 msgid "Schaltet die Lupe gleich beim Start von NVDA ein. Das ist sinnvoll, wenn Sie ohne Vergrößerung nicht arbeiten können."
 msgstr "Switches the magnifier on as soon as NVDA starts. This makes sense if you cannot work without magnification."
 
-#: hilfe.py:79
+#: hilfe.py:80
 msgid "Öffnet das Bedienfenster, wenn die Lupe startet, auch beim automatischen Start mit NVDA. Lassen Sie es aus, wenn Sie die Lupe nur mit Tasten bedienen."
 msgstr "Opens the control panel when the magnifier starts, also at the automatic start with NVDA. Leave it off if you operate the magnifier only with keys."
 
-#: hilfe.py:80
+#: hilfe.py:81
 msgid "Erlaubt Sprachbefehle wie „größer“ oder „Lupe aus“. Das Mikrofon hört nur nach NVDA+Z, W einige Sekunden zu, nichts wird aufgezeichnet oder ins Internet geschickt. In ruhiger Umgebung oder mit Headset klappt es am besten."
 msgstr "Allows voice commands such as “bigger” or “magnifier off”. The microphone listens only after NVDA+Z, W, for a few seconds; nothing is recorded or sent to the internet. It works best in a quiet room or with a headset."
 
-#: hilfe.py:81
+#: hilfe.py:82
 msgid "Lässt Bilder, Grafiken und Fenster auf Tastendruck von einer KI beschreiben. Dafür wird ein weiteres kostenloses Add-on geladen, und Sie brauchen einen eigenen Schlüssel bei einem KI-Dienst. Ein Assistent führt Sie durch das Einrichten."
 msgstr "Has pictures, graphics and windows described by an AI at the press of a key. This needs another free add-on, which is downloaded, and your own key for an AI service. An assistant guides you through the setup."
 
-#: hilfe.py:82
+#: hilfe.py:83
 msgid "Öffnet den Startassistenten mit den wichtigsten Fragen. Das ist praktisch, um alles noch einmal in Ruhe durchzugehen."
 msgstr "Opens the setup assistant with the most important questions. This is handy for going through everything once more in peace."
 
-#: hilfe.py:83
+#: hilfe.py:84
 msgid "Schreibt alle NVZoom-Einstellungen in eine Datei. Nützlich als Sicherung oder um sie auf einen anderen Computer mitzunehmen."
 msgstr "Writes all NVZoom settings to a file. Useful as a backup or to take them to another computer."
 
-#: hilfe.py:84
+#: hilfe.py:85
 msgid "NVZoom sagt beim Start von NVDA Bescheid, wenn es eine neue Fassung gibt, und installiert nichts selbst. Schalten Sie es aus, wenn Sie nie gefragt werden möchten."
 msgstr "NVZoom tells you when NVDA starts if there is a new version, and installs nothing by itself. Switch it off if you never want to be asked."
 
-#: hilfe.py:85
+#: hilfe.py:86
 msgid "Liest NVZoom-Einstellungen aus einer Datei, die Sie vorher exportiert haben. Nützlich auf einem neuen Computer; sie gelten nach OK."
 msgstr "Reads NVZoom settings from a file you exported earlier. Useful on a new computer; they apply after OK."
 
-#: hilfe.py:87
+#: hilfe.py:88
 msgid "Zeigt eine Zeile mit dem Text am Fokus in großer Schrift. Das hilft, wenn Sie lieber eine Zeile als den ganzen Ausschnitt lesen."
 msgstr "Shows a line with the text at the focus in large print. This helps if you prefer reading one line to the whole detail."
 
-#: hilfe.py:88
+#: hilfe.py:89
 msgid "Bestimmt die Höhe der Lesezeile in Prozent des Bildschirms. Wählen Sie mehr, wenn Ihnen die Schrift noch zu klein ist."
 msgstr "Sets the height of the reading line in percent of the screen. Choose more if the text is still too small for you."
 
-#: hilfe.py:89
+#: hilfe.py:90
 msgid "Wählt die Farben von Schrift und Hintergrund für Lesezeile und Textansicht. Nehmen Sie das Paar, das Sie am besten lesen."
 msgstr "Chooses the colours of text and background for the reading line and the text view. Take the pair you read best."
 
-#: hilfe.py:90
+#: hilfe.py:91
 msgid "Wählt die Schriftart für Lesezeile und Textansicht. Nehmen Sie eine Schrift, die Sie gut lesen."
 msgstr "Chooses the font for the reading line and the text view. Take a font you read well."
 
-#: hilfe.py:91
+#: hilfe.py:92
 msgid "Legt fest, ob die Lesezeile am unteren oder am oberen Bildschirmrand liegt. Wählen Sie oben, wenn unten schon etwas steht."
 msgstr "Decides whether the reading line sits at the bottom or the top edge of the screen. Choose top if something is already at the bottom."
 
-#: hilfe.py:92
+#: hilfe.py:93
 msgid "Bestimmt die Form der Hervorhebung beim Mitlesen: Block, Unterstrich oder Rahmen. Wählen Sie die, die Sie im Text am besten verfolgen."
 msgstr "Decides the shape of the highlight while reading along: block, underline or frame. Choose the one you follow best in the text."
 
-#: hilfe.py:93
+#: hilfe.py:94
 msgid "Hebt beim Mitlesen ein Wort, eine Zeile oder einen Satz hervor. Größere Einheiten helfen, wenn die Wörter zu schnell wandern."
 msgstr "Highlights a word, a line or a sentence while reading along. Larger units help if the words move too fast."
 
-#: hilfe.py:94
+#: hilfe.py:95
 msgid "Zeigt den Text als Prompter mit mehreren Zeilen oder als Ticker mit einer Laufzeile. Wählen Sie, was sich bei Ihnen leichter lesen lässt."
 msgstr "Shows the text as a prompter with several lines or as a ticker with one running line. Choose what is easier for you to read."
 
-#: hilfe.py:95
+#: hilfe.py:96
 msgid "Legt fest, ob die Textansicht den ganzen Bildschirm oder nur die untere Hälfte füllt. Die untere Hälfte lässt das Programm darüber sichtbar."
 msgstr "Decides whether the text view fills the whole screen or only the lower half. The lower half leaves the program above it visible."
 
-#: hilfe.py:96
+#: hilfe.py:97
 msgid "Liest den Text vor, sobald die Textansicht aufgeht. Das ist praktisch, wenn Sie hören und lesen wollen."
 msgstr "Reads the text aloud as soon as the text view opens. This is handy if you want to listen and read."
 
-#: hilfe.py:97
+#: hilfe.py:98
 msgid "Zeigt den vorgelesenen Text der Zwischenablage in der Textansicht; sonst wird er nur gesprochen. Das ist sinnvoll, wenn Sie mitlesen wollen."
 msgstr "Shows the clipboard text that is read aloud in the text view; otherwise it is only spoken. This makes sense if you want to read along."
 
-#: hilfe.py:99
-msgid "Bestimmt, wie groß ein Zoomschritt der Tasten ist: fein, grob mit ganzen Zahlen oder stufenlos. Grob geht schneller, fein trifft die Wunschgröße genauer."
-msgstr "Decides how large one zoom step of the keys is: fine, coarse with whole numbers or continuous. Coarse is faster, fine hits the wanted size more exactly."
-
 #: hilfe.py:100
+msgid "Kreuzen Sie an, bei welchen Vergrößerungen die Zoomtasten stehen bleiben. Ist nichts angekreuzt, gelten die feinen Stufen."
+msgstr "Tick the magnifications at which the zoom keys stop. If nothing is ticked, the fine steps apply."
+
+#: hilfe.py:101
+msgid "Bestimmt, wie groß ein Zoomschritt der Tasten ist: fein, grob mit ganzen Zahlen, stufenlos oder nur Ihre eigenen Stufen. Grob geht schneller, fein trifft die Wunschgröße genauer."
+msgstr "Sets how big one zoom step of the keys is: fine, coarse with whole numbers, continuous, or only your own steps. Coarse is faster, fine meets the size you want more exactly."
+
+#: hilfe.py:102
 msgid "Bestimmt, wie die Ansicht Maus, Fokus und Schreibmarke folgt: zentriert (der Punkt bleibt in der Mitte, den Bildschirmrand sieht man früh) oder erst, wenn er in den Randbereich kommt. Die Randvariante bewegt das Bild ruhiger."
 msgstr "Decides how the view follows the mouse, focus and text cursor: centred (the point stays in the middle, you see the screen edge early) or only when it reaches the edge area. The edge variant moves the picture more calmly."
 
-#: hilfe.py:101
+#: hilfe.py:103
 msgid "Bestimmt in Prozent, wie breit der Randbereich ist, bevor die Ansicht nachrückt. Das gilt nur bei der Ausrichtung innerhalb der Kante."
 msgstr "Decides in percent how wide the edge area is before the view moves on. This applies only to alignment within the edge."
 
-#: hilfe.py:102
+#: hilfe.py:104
 msgid "Beim Schreiben bleibt der Text stehen, solange die Schreibmarke in der mittleren Hälfte des Bildes ist. Erst danach rückt er nach. Ausgeschaltet bleibt die Schreibmarke immer in der Mitte und der Text wandert mit."
 msgstr "While you type, the text stays still as long as the text cursor is in the middle half of the picture. Only then does it move along. Switched off, the text cursor always stays in the centre and the text moves with it."
 
-#: hilfe.py:103
+#: hilfe.py:105
 msgid "Bestimmt das Tempo des stetigen Scrollens, von 1 langsam bis 5 schnell. Stellen Sie es auf Ihre Lesegeschwindigkeit ein."
 msgstr "Decides the speed of continuous scrolling, from 1 slow to 5 fast. Set it to your reading speed."
 
-#: hilfe.py:104
+#: hilfe.py:106
 msgid "Lässt die Ansicht sanft zum Ziel gleiten, statt zu springen. Das ist ruhiger für die Augen; schalten Sie es aus, wenn Sie sofortige Sprünge bevorzugen."
 msgstr "Lets the view glide smoothly to its target instead of jumping. This is calmer for the eyes; switch it off if you prefer immediate jumps."
 
-#: hilfe.py:105
+#: hilfe.py:107
 msgid "Legt fest, wem die Lupe folgt: allem, nur Text und Maus oder nur der Maus. Wählen Sie weniger, wenn das Bild zu oft springt."
 msgstr "Decides what the magnifier follows: everything, only text and mouse, or only the mouse. Choose less if the picture jumps too often."
 
-#: hilfe.py:106
+#: hilfe.py:108
 msgid "Springt kurz zu Meldungen und Tooltips und danach zurück. So übersehen Sie keine Meldung außerhalb der Ansicht."
 msgstr "Jumps briefly to messages and tooltips and then back. This way you do not miss a message outside the view."
 
-#: hilfe.py:107
+#: hilfe.py:109
 msgid "Setzt die Maus mit dem Fokus mit, sodass Klicks treffen, was die Lupe zeigt. Das ist wichtig, wenn Sie nach dem Springen mit Tab klicken."
 msgstr "Moves the mouse along with the focus so that clicks hit what the magnifier shows. This matters if you click after moving with Tab."
 
-#: hilfe.py:108
+#: hilfe.py:110
 msgid "Zoomt mit dem Mausrad zusammen mit einer Zusatztaste. Das wechselt schnell die Stärke; lassen Sie es aus, wenn Sie das Rad sonst brauchen."
 msgstr "Zooms with the mouse wheel together with a modifier key. This changes the strength quickly; leave it off if you need the wheel otherwise."
 
-#: hilfe.py:109
+#: hilfe.py:111
 msgid "Bestimmt, ob der Zeiger-Lokator immer zu sehen ist oder nur, während sich die Maus bewegt. Nur bei Bewegung stört beim Lesen weniger. Das gilt nur, wenn der Zeiger-Lokator eingeschaltet ist."
 msgstr "Decides whether the pointer locator is always visible or only while the mouse moves. Only when moving disturbs reading less. This applies only when the pointer locator is on."
 
-#: hilfe.py:110
+#: hilfe.py:112
 msgid "Zeigt Zusatzinformationen von anderswo auf dem Bildschirm in einem Kasten, zum Beispiel die Bearbeitungsleiste in Excel. Das erspart langes Suchen."
 msgstr "Shows extra information from elsewhere on the screen in a box, for example the formula bar in Excel. This saves long searching."
 
-#: hilfe.py:111
+#: hilfe.py:113
 msgid "Legt fest, wo der Kontextkasten liegt: automatisch nahe beim Fokus oder an einer festen Stelle. Fest ist ruhiger. Das gilt nur, wenn die Kontextansicht eingeschaltet ist."
 msgstr "Decides where the context box sits: automatically close to the focus or at a fixed place. Fixed is calmer. This applies only when the context view is on."
 
-#: hilfe.py:112
+#: hilfe.py:114
 msgid "Bestimmt die Farben des Bedienfensters. Automatisch folgt den Einstellungen von Windows (hell, dunkel oder hoher Kontrast)."
 msgstr "Decides the colours of the control panel. Automatic follows the Windows settings (light, dark or high contrast)."
 
@@ -2403,815 +2435,899 @@ msgstr "smart invert"
 msgid "Helligkeit invertiert"
 msgstr "invert brightness"
 
-#: logik.py:61
+#: logik.py:46
+msgid "zwei Farben"
+msgstr "two colours"
+
+#: logik.py:46
+msgid "eingefärbt"
+msgstr "dyed"
+
+#: logik.py:59
+msgid "eingefärbt gelb"
+msgstr "dyed yellow"
+
+#: logik.py:59
+msgid "eingefärbt orange"
+msgstr "dyed orange"
+
+#: logik.py:59
+msgid "eingefärbt grün"
+msgstr "dyed green"
+
+#: logik.py:59
+msgid "eingefärbt hellblau"
+msgstr "dyed light blue"
+
+#: logik.py:59
+msgid "eingefärbt rosa"
+msgstr "dyed pink"
+
+#: logik.py:71
 msgid "Pixel (eckig)"
 msgstr "Pixels (square)"
 
-#: logik.py:61
+#: logik.py:71
 msgid "Weich (einfach)"
 msgstr "Soft (simple)"
 
-#: logik.py:61
+#: logik.py:71
 msgid "Weich"
 msgstr "Soft"
 
-#: logik.py:61
+#: logik.py:71
 msgid "Scharf (empfohlen)"
 msgstr "Sharp (recommended)"
 
-#: logik.py:117
+#: logik.py:128
+msgid "1,25-fach"
+msgstr "1.25x"
+
+#: logik.py:128
 msgid "1,5-fach"
 msgstr "1.5x"
 
-#: logik.py:117
+#: logik.py:128
+msgid "1,75-fach"
+msgstr "1.75x"
+
+#: logik.py:128
 msgid "2-fach"
 msgstr "2x"
 
-#: logik.py:117
+#: logik.py:128
+msgid "2,25-fach"
+msgstr "2.25x"
+
+#: logik.py:128
+msgid "2,5-fach"
+msgstr "2.5x"
+
+#: logik.py:128
+msgid "2,75-fach"
+msgstr "2.75x"
+
+#: logik.py:128
 msgid "3-fach"
 msgstr "3x"
 
-#: logik.py:117
+#: logik.py:128
+msgid "3,25-fach"
+msgstr "3.25x"
+
+#: logik.py:129
+msgid "3,5-fach"
+msgstr "3.5x"
+
+#: logik.py:129
+msgid "3,75-fach"
+msgstr "3.75x"
+
+#: logik.py:129
 msgid "4-fach"
 msgstr "4x"
 
-#: logik.py:121 logik.py:1673 logik.py:1711
+#: logik.py:129
+msgid "5-fach"
+msgstr "5x"
+
+#: logik.py:129
+msgid "6-fach"
+msgstr "6x"
+
+#: logik.py:134 logik.py:1760 logik.py:1798
 msgid "Magenta"
 msgstr "Magenta"
 
-#: logik.py:122 logik.py:1707
+#: logik.py:135 logik.py:1794
 msgid "Orange"
 msgstr "Orange"
 
-#: logik.py:123 logik.py:1641 logik.py:1672 logik.py:1706
+#: logik.py:136 logik.py:1728 logik.py:1759 logik.py:1793
 msgid "Rot"
 msgstr "Red"
 
-#: logik.py:124 logik.py:1640 logik.py:1671 logik.py:1709
+#: logik.py:137 logik.py:1727 logik.py:1758 logik.py:1796
 msgid "Grün"
 msgstr "Green"
 
-#: logik.py:125 logik.py:1639 logik.py:1670 logik.py:1708
+#: logik.py:138 logik.py:1726 logik.py:1757 logik.py:1795
 msgid "Gelb"
 msgstr "Yellow"
 
-#: logik.py:126 logik.py:1674 logik.py:1710
+#: logik.py:139 logik.py:1761 logik.py:1797
 msgid "Cyan"
 msgstr "Cyan"
 
-#: logik.py:137
+#: logik.py:150
 msgid "schnell (100 ms)"
 msgstr "fast (100 ms)"
 
-#: logik.py:138
+#: logik.py:151
 msgid "mittel (150 ms)"
 msgstr "medium (150 ms)"
 
-#: logik.py:139
+#: logik.py:152
 msgid "langsam (250 ms)"
 msgstr "slow (250 ms)"
 
-#: logik.py:365
+#: logik.py:389
 msgid "Lesezeile {kante}"
 msgstr "Reading line {kante}"
 
-#: logik.py:367
+#: logik.py:391
 msgid " (bei Lupenfenster und Zeilenlupe gilt das nicht, dort liegt die Zeile über dem Bild)"
 msgstr " (this does not apply to the lens window and the line lens, there the line lies over the picture)"
 
-#: logik.py:369
+#: logik.py:393
 msgid " (die Teilung belegt die andere Kante)"
 msgstr " (the screen split uses the other edge)"
 
-#: logik.py:371
+#: logik.py:395
 msgid ", die Lesezeile ist aus"
 msgstr ", the reading line is off"
 
-#: logik.py:443 textansicht.py:23
+#: logik.py:467 textansicht.py:23
 msgid "Vollbild"
 msgstr "full screen"
 
-#: logik.py:443
+#: logik.py:467
 msgid "angedockt links"
 msgstr "docked left"
 
-#: logik.py:443
+#: logik.py:467
 msgid "angedockt rechts"
 msgstr "docked right"
 
-#: logik.py:443
+#: logik.py:467
 msgid "angedockt oben"
 msgstr "docked top"
 
-#: logik.py:443
+#: logik.py:467
 msgid "angedockt unten"
 msgstr "docked bottom"
 
-#: logik.py:443
+#: logik.py:467
 msgid "Lupenfenster"
 msgstr "magnifier window"
 
-#: logik.py:443
+#: logik.py:467
 msgid "Zeilenlupe"
 msgstr "line magnifier"
 
-#: logik.py:495
+#: logik.py:519
 msgid "vergrößert"
 msgstr "magnified"
 
-#: logik.py:495
+#: logik.py:519
 msgid "links, nur jetzt"
 msgstr "left, for now"
 
-#: logik.py:495
+#: logik.py:519
 msgid "links, immer"
 msgstr "left, always"
 
-#: logik.py:594
+#: logik.py:618
 msgid "eigene Einstellungen"
 msgstr "own settings"
 
-#: logik.py:688
+#: logik.py:712
 msgid "Lupe links"
 msgstr "magnifier left"
 
-#: logik.py:688
+#: logik.py:712
 msgid "Lupe rechts"
 msgstr "magnifier right"
 
-#: logik.py:688
+#: logik.py:712
 msgid "Lupe oben"
 msgstr "magnifier top"
 
-#: logik.py:688
+#: logik.py:712
 msgid "Lupe unten"
 msgstr "magnifier bottom"
 
-#: logik.py:728
+#: logik.py:752
 msgid "Teilung aus"
 msgstr "Split screen off"
 
-#: logik.py:728
+#: logik.py:752
 msgid "Teilung: {name}"
 msgstr "Split screen: {name}"
 
-#: logik.py:769
+#: logik.py:793
 msgid "Lupe {prozent} Prozent"
 msgstr "Magnifier {prozent} percent"
 
-#: logik.py:1023
+#: logik.py:1047
 msgid "Strg + Mausrad"
 msgstr "Ctrl + mouse wheel"
 
-#: logik.py:1023
+#: logik.py:1047
 msgid "Strg + Alt + Mausrad"
 msgstr "Ctrl + Alt + mouse wheel"
 
-#: logik.py:1023
+#: logik.py:1047
 msgid "Strg + Umschalt + Mausrad"
 msgstr "Ctrl + Shift + mouse wheel"
 
-#: logik.py:1065
+#: logik.py:1089
 msgid "Übersicht aus"
 msgstr "Overview off"
 
-#: logik.py:1069
+#: logik.py:1093
 msgid "Ansicht eingefroren"
 msgstr "View frozen"
 
-#: logik.py:1069
+#: logik.py:1093
 msgid "Ansicht nicht mehr eingefroren"
 msgstr "View no longer frozen"
 
-#: logik.py:1143 logik.py:3276
+#: logik.py:1167 logik.py:3434
 msgid "Block"
 msgstr "Block"
 
-#: logik.py:1143 logik.py:1185
+#: logik.py:1167 logik.py:1209
 msgid "Kreuz"
 msgstr "Cross"
 
-#: logik.py:1169
+#: logik.py:1193
 msgid "Lokator: {name} (sichtbar bei angedockter Ansicht oder Teilung)"
 msgstr "Locator: {name} (visible with a docked view or split screen)"
 
-#: logik.py:1170
+#: logik.py:1194
 msgid "Lokator: {name}"
 msgstr "Locator: {name}"
 
-#: logik.py:1180
+#: logik.py:1204
 msgid "Lokator {name}"
 msgstr "Locator {name}"
 
-#: logik.py:1185
+#: logik.py:1209 logik.py:1791
 msgid "Kreis"
 msgstr "Circle"
 
-#: logik.py:1185
+#: logik.py:1209
 msgid "Fadenkreuz"
 msgstr "Crosshair"
 
-#: logik.py:1186
+#: logik.py:1210
 msgid "klein"
 msgstr "small"
 
-#: logik.py:1186 logik.py:1715 logik.py:3120
+#: logik.py:1210 logik.py:1802 logik.py:3278
 msgid "mittel"
 msgstr "medium"
 
-#: logik.py:1186
+#: logik.py:1210
 msgid "groß"
 msgstr "large"
 
-#: logik.py:1187 logik.py:3104
+#: logik.py:1211 logik.py:3262
 msgid "immer"
 msgstr "always"
 
-#: logik.py:1187
+#: logik.py:1211
 msgid "nur bei Mausbewegung"
 msgstr "only when the mouse moves"
 
-#: logik.py:1225
+#: logik.py:1249
 msgid "Zeiger-Lokator: aus"
 msgstr "Pointer locator: off"
 
-#: logik.py:1226
+#: logik.py:1250
 msgid "Zeiger-Lokator: {art}, {groesse}, {bedingung}"
 msgstr "Pointer locator: {art}, {groesse}, {bedingung}"
 
-#: logik.py:1305 logik.py:1307
+#: logik.py:1329 logik.py:1331
 msgid "Vergrößerung erhöhen"
 msgstr "increase magnification"
 
-#: logik.py:1306 logik.py:1308
+#: logik.py:1330 logik.py:1332
 msgid "Vergrößerung verringern"
 msgstr "decrease magnification"
 
-#: logik.py:1307
+#: logik.py:1331
 msgid "Ziffernblock Plus"
 msgstr "Numpad Plus"
 
-#: logik.py:1308
+#: logik.py:1332
 msgid "Ziffernblock Minus"
 msgstr "Numpad Minus"
 
-#: logik.py:1309
+#: logik.py:1333
 msgid "Eingabe"
 msgstr "Enter"
 
-#: logik.py:1309 logik.py:1310
+#: logik.py:1333 logik.py:1334
 msgid "zwischen Vergrößerung und 1-fach umschalten"
 msgstr "switch between magnification and 1x"
 
-#: logik.py:1310
+#: logik.py:1334
 msgid "Ziffernblock Eingabe"
 msgstr "Numpad Enter"
 
-#: logik.py:1311
+#: logik.py:1335
 msgid "Strg+Eingabe"
 msgstr "Ctrl+Enter"
 
-#: logik.py:1311 logik.py:1312
+#: logik.py:1335 logik.py:1336
 msgid "Lupe an oder aus"
 msgstr "magnifier on or off"
 
-#: logik.py:1312
+#: logik.py:1336
 msgid "Strg+Ziffernblock Eingabe"
 msgstr "Ctrl+Numpad Enter"
 
-#: logik.py:1313
+#: logik.py:1337
 msgid "nächster Farbfilter"
 msgstr "next colour filter"
 
-#: logik.py:1314
+#: logik.py:1338
 msgid "Mauszeiger-Größe wechseln"
 msgstr "change mouse pointer size"
 
-#: logik.py:1315
+#: logik.py:1339
 msgid "Umschalt+P"
 msgstr "Shift+P"
 
-#: logik.py:1315
+#: logik.py:1339
 msgid "nächste Mauszeiger-Farbe"
 msgstr "next mouse pointer colour"
 
-#: logik.py:1316
+#: logik.py:1340
 msgid "Fokus-Rahmen an oder aus"
 msgstr "focus frame on or off"
 
-#: logik.py:1317 logik.py:1318
+#: logik.py:1341 logik.py:1342
 msgid "nächste Ansicht (Vollbild, Lupenfenster, Zeilenlupe, angedockt links, rechts, oben, unten)"
 msgstr "next view (full screen, magnifier window, line magnifier, docked left, right, top, bottom)"
 
-#: logik.py:1319
+#: logik.py:1343
 msgid "Lesezeile (Live-Text-Ansicht) an oder aus"
 msgstr "reading line (live text view) on or off"
 
-#: logik.py:1320
+#: logik.py:1344
 msgid "Umschalt+E"
 msgstr "Shift+E"
 
-#: logik.py:1320
+#: logik.py:1344
 msgid "Lesezeile oben oder unten (echte Leiste am Bildschirmrand, die den Inhalt zur Seite schiebt)"
 msgstr "Reading line at the top or bottom (a real bar at the edge of the screen that pushes the content aside)"
 
-#: logik.py:1321
+#: logik.py:1345
 msgid "Maus in die Ansicht holen"
 msgstr "bring the mouse into the view"
 
-#: logik.py:1322
+#: logik.py:1346
 msgid "Maus beim Fokus mitführen an oder aus"
 msgstr "move the mouse along with the focus on or off"
 
-#: logik.py:1323
+#: logik.py:1347
 msgid "Programm im Vordergrund weiterschalten: vergrößert, links nur jetzt, links immer"
 msgstr "Cycle the foreground program: magnified, left for now, always left"
 
-#: logik.py:1324
+#: logik.py:1348
 msgid "Status ansagen"
 msgstr "announce status"
 
-#: logik.py:1325
+#: logik.py:1349
 msgid "Umschalt+S"
 msgstr "Shift+S"
 
-#: logik.py:1325
+#: logik.py:1349
 msgid "Messwerte ansagen"
 msgstr "announce measurements"
 
-#: logik.py:1326 logik.py:1327
+#: logik.py:1350 logik.py:1351
 msgid "Lupenbild speichern: als PNG-Datei im Ordner Bilder und in der Zwischenablage"
 msgstr "Save magnifier picture: as a PNG file in the Pictures folder and on the clipboard"
 
-#: logik.py:1327
+#: logik.py:1351
 msgid "Druck"
 msgstr "Print Screen"
 
-#: logik.py:1328
+#: logik.py:1352
 msgid "smarte Invertierung an oder aus (Bilder bleiben unverändert)"
 msgstr "smart invert on or off (pictures stay unchanged)"
 
-#: logik.py:1329
+#: logik.py:1353
 msgid "Schreibmarke hervorheben: aus, Balken, Keile, Rahmen"
 msgstr "highlight text cursor: off, bar, wedges, frame"
 
-#: logik.py:1330
+#: logik.py:1354
 msgid "Zeiger finden: Ringe zeigen, wo der Mauszeiger ist"
 msgstr "Find pointer: rings show where the mouse pointer is"
 
-#: logik.py:1331
+#: logik.py:1355
 msgid "Umschalt+L"
 msgstr "Shift+L"
 
-#: logik.py:1331
+#: logik.py:1355
 msgid "dauerhafter Zeiger-Lokator weiterschalten: aus, Kreis, Kreuz, Fadenkreuz (um den Mauszeiger)"
 msgstr "switch the permanent pointer locator: off, circle, cross, crosshair (around the mouse pointer)"
 
-#: logik.py:1332 logik.py:1333
+#: logik.py:1356 logik.py:1357
 msgid "Alle Tasten: die Tasten der Schicht ansagen"
 msgstr "All keys: announce the keys of the layer"
 
-#: logik.py:1334
+#: logik.py:1358
 msgid "Escape"
 msgstr "Escape"
 
-#: logik.py:1334
+#: logik.py:1358
 msgid "Schicht verlassen"
 msgstr "leave the layer"
 
-#: logik.py:1335
+#: logik.py:1359
 msgid "Übersicht an oder aus (ganzer Bildschirm mit Rahmen um den Ausschnitt)"
 msgstr "overview on or off (whole screen with a frame around the section)"
 
-#: logik.py:1336
+#: logik.py:1360
 msgid "Umschalt+O"
 msgstr "Shift+O"
 
-#: logik.py:1336
+#: logik.py:1360
 msgid "Lokator weiterschalten: aus, Rahmen, Block, Kreuz (sichtbar bei angedockter Ansicht oder Teilung)"
 msgstr "switch the locator: off, frame, block, cross (visible with a docked view or split screen)"
 
-#: logik.py:1337
+#: logik.py:1361
 msgid "Ansicht einfrieren oder wieder freigeben"
 msgstr "freeze the view or release it again"
 
-#: logik.py:1338
+#: logik.py:1362
 msgid "Mitlesen ab der Schreibmarke mit Wort-Hervorhebung (noch einmal D oder eine beliebige Taste beendet es)"
 msgstr "read along from the text cursor with word highlighting (D again or any other key stops it)"
 
-#: logik.py:1339
+#: logik.py:1363
 msgid "Umschalt+D"
 msgstr "Shift+D"
 
-#: logik.py:1339
+#: logik.py:1363
 msgid "Mitlesen ab dem Mauszeiger mit Wort-Hervorhebung"
 msgstr "read along from the mouse pointer with word highlighting"
 
-#: logik.py:1340
+#: logik.py:1364
 msgid "Bedienfenster zeigen oder verbergen (wie ZoomTexts Werkzeugleiste)"
 msgstr "show or hide the control panel (like ZoomText's toolbar)"
 
-#: logik.py:1342
+#: logik.py:1366
 msgid "Umschalt+Pfeil hoch"
 msgstr "Shift+Up arrow"
 
-#: logik.py:1342
+#: logik.py:1366
 msgid "Ansicht nach oben schieben"
 msgstr "move the view up"
 
-#: logik.py:1343
+#: logik.py:1367
 msgid "Umschalt+Pfeil runter"
 msgstr "Shift+Down arrow"
 
-#: logik.py:1343
+#: logik.py:1367
 msgid "Ansicht nach unten schieben"
 msgstr "move the view down"
 
-#: logik.py:1344
+#: logik.py:1368
 msgid "Umschalt+Pfeil links"
 msgstr "Shift+Left arrow"
 
-#: logik.py:1344
+#: logik.py:1368
 msgid "Ansicht nach links schieben"
 msgstr "move the view left"
 
-#: logik.py:1345
+#: logik.py:1369
 msgid "Umschalt+Pfeil rechts"
 msgstr "Shift+Right arrow"
 
-#: logik.py:1345
+#: logik.py:1369
 msgid "Ansicht nach rechts schieben"
 msgstr "move the view right"
 
-#: logik.py:1346
+#: logik.py:1370
 msgid "Strg+Pfeil hoch"
 msgstr "Ctrl+Up arrow"
 
-#: logik.py:1346
+#: logik.py:1370
 msgid "Ansicht an den oberen Bildschirmrand"
 msgstr "move the view to the top edge of the screen"
 
-#: logik.py:1347
+#: logik.py:1371
 msgid "Strg+Pfeil runter"
 msgstr "Ctrl+Down arrow"
 
-#: logik.py:1347
+#: logik.py:1371
 msgid "Ansicht an den unteren Bildschirmrand"
 msgstr "move the view to the bottom edge of the screen"
 
-#: logik.py:1348
+#: logik.py:1372
 msgid "Strg+Pfeil links"
 msgstr "Ctrl+Left arrow"
 
-#: logik.py:1348
+#: logik.py:1372
 msgid "Ansicht an den linken Bildschirmrand"
 msgstr "move the view to the left edge of the screen"
 
-#: logik.py:1349
+#: logik.py:1373
 msgid "Strg+Pfeil rechts"
 msgstr "Ctrl+Right arrow"
 
-#: logik.py:1349
+#: logik.py:1373
 msgid "Ansicht an den rechten Bildschirmrand"
 msgstr "move the view to the right edge of the screen"
 
-#: logik.py:1351
+#: logik.py:1375
 msgid "Bildschirm teilen an oder aus (Programme aus der Liste unvergrößert links, Windows vergrößert rechts)"
 msgstr "Split screen on or off (programs from the list unmagnified on the left, Windows magnified on the right)"
 
-#: logik.py:1352
+#: logik.py:1376
 msgid "Alt+Pfeil links"
 msgstr "Alt+Left arrow"
 
-#: logik.py:1352
+#: logik.py:1376
 msgid "Trennlinie der Teilung nach links schieben (5 Prozent)"
 msgstr "move the split line to the left (5 percent)"
 
-#: logik.py:1353
+#: logik.py:1377
 msgid "Alt+Pfeil rechts"
 msgstr "Alt+Right arrow"
 
-#: logik.py:1353
+#: logik.py:1377
 msgid "Trennlinie der Teilung nach rechts schieben (5 Prozent)"
 msgstr "move the split line to the right (5 percent)"
 
-#: logik.py:1354
+#: logik.py:1378
 msgid "Alt+Pfeil hoch"
 msgstr "Alt+Up arrow"
 
-#: logik.py:1354
+#: logik.py:1378
 msgid "Trennlinie der Teilung nach oben schieben (5 Prozent)"
 msgstr "move the split line up (5 percent)"
 
-#: logik.py:1355
+#: logik.py:1379
 msgid "Alt+Pfeil runter"
 msgstr "Alt+Down arrow"
 
-#: logik.py:1355
+#: logik.py:1379
 msgid "Trennlinie der Teilung nach unten schieben (5 Prozent)"
 msgstr "move the split line down (5 percent)"
 
-#: logik.py:1356
+#: logik.py:1380
 msgid "Alt+Umschalt+Pfeil links"
 msgstr "Alt+Shift+Left arrow"
 
-#: logik.py:1356
+#: logik.py:1380
 msgid "Trennlinie nach links schieben (1 Prozent)"
 msgstr "move the split line to the left (1 percent)"
 
-#: logik.py:1357
+#: logik.py:1381
 msgid "Alt+Umschalt+Pfeil rechts"
 msgstr "Alt+Shift+Right arrow"
 
-#: logik.py:1357
+#: logik.py:1381
 msgid "Trennlinie nach rechts schieben (1 Prozent)"
 msgstr "move the split line to the right (1 percent)"
 
-#: logik.py:1358
+#: logik.py:1382
 msgid "Alt+Umschalt+Pfeil hoch"
 msgstr "Alt+Shift+Up arrow"
 
-#: logik.py:1358
+#: logik.py:1382
 msgid "Trennlinie nach oben schieben (1 Prozent)"
 msgstr "move the split line up (1 percent)"
 
-#: logik.py:1359
+#: logik.py:1383
 msgid "Alt+Umschalt+Pfeil runter"
 msgstr "Alt+Shift+Down arrow"
 
-#: logik.py:1359
+#: logik.py:1383
 msgid "Trennlinie nach unten schieben (1 Prozent)"
 msgstr "move the split line down (1 percent)"
 
-#: logik.py:1361
+#: logik.py:1385
 msgid "Strg+Umschalt+Pfeil hoch"
 msgstr "Ctrl+Shift+Up arrow"
 
-#: logik.py:1361
+#: logik.py:1385
 msgid "Ansicht gleitet stetig nach oben (Plus/Minus: Tempo, jede andere Taste hält an)"
 msgstr "the view glides steadily up (Plus/Minus: speed, any other key stops it)"
 
-#: logik.py:1362
+#: logik.py:1386
 msgid "Strg+Umschalt+Pfeil runter"
 msgstr "Ctrl+Shift+Down arrow"
 
-#: logik.py:1362
+#: logik.py:1386
 msgid "Ansicht gleitet stetig nach unten"
 msgstr "the view glides steadily down"
 
-#: logik.py:1363
+#: logik.py:1387
 msgid "Strg+Umschalt+Pfeil links"
 msgstr "Ctrl+Shift+Left arrow"
 
-#: logik.py:1363
+#: logik.py:1387
 msgid "Ansicht gleitet stetig nach links"
 msgstr "the view glides steadily left"
 
-#: logik.py:1364
+#: logik.py:1388
 msgid "Strg+Umschalt+Pfeil rechts"
 msgstr "Ctrl+Shift+Right arrow"
 
-#: logik.py:1364
+#: logik.py:1388
 msgid "Ansicht gleitet stetig nach rechts"
 msgstr "the view glides steadily right"
 
-#: logik.py:1365
+#: logik.py:1389
 msgid "Pos1"
 msgstr "Home"
 
-#: logik.py:1365
+#: logik.py:1389
 msgid "Ansicht in die Bildschirmmitte"
 msgstr "view to the centre of the screen"
 
-#: logik.py:1366
+#: logik.py:1390
 msgid "Ansicht merken (Mitte und Vergrößerung)"
 msgstr "remember the view (centre and magnification)"
 
-#: logik.py:1367
+#: logik.py:1391
 msgid "Umschalt+G"
 msgstr "Shift+G"
 
-#: logik.py:1367
+#: logik.py:1391
 msgid "gemerkte Ansicht wiederherstellen"
 msgstr "restore the remembered view"
 
-#: logik.py:1368
+#: logik.py:1392
 msgid "Umschalt+I"
 msgstr "Shift+I"
 
-#: logik.py:1368
+#: logik.py:1392
 msgid "Systeminfo in die Zwischenablage kopieren (für Fehlermeldungen)"
 msgstr "copy system information to the clipboard (for bug reports)"
 
-#: logik.py:1370
+#: logik.py:1394
 msgid "Umschalt+U"
 msgstr "Shift+U"
 
-#: logik.py:1370
+#: logik.py:1394
 msgid "Einstellungen für das Programm im Vordergrund speichern (eigenes Profil, gilt dort ab jetzt automatisch)"
 msgstr "save the settings for the foreground program (own profile, applies there automatically from now on)"
 
-#: logik.py:1372
+#: logik.py:1396
 msgid "Sprich-Werkzeug: einen Bereich des Bildschirms wählen und vorlesen"
 msgstr "speak tool: choose an area of the screen and read it aloud"
 
-#: logik.py:1373
+#: logik.py:1397
 msgid "Textansicht (Prompter oder Ticker) in großer Schrift öffnen oder schließen"
 msgstr "open or close the text view (prompter or ticker) in large type"
 
-#: logik.py:1374
+#: logik.py:1398
 msgid "Zone vorlesen (die zuletzt gewählte)"
 msgstr "read a zone aloud (the one chosen last)"
 
-#: logik.py:1375
+#: logik.py:1399
 msgid "Umschalt+Y"
 msgstr "Shift+Y"
 
-#: logik.py:1375
+#: logik.py:1399
 msgid "nächste Zone wählen und vorlesen"
 msgstr "choose the next zone and read it aloud"
 
-#: logik.py:1376
+#: logik.py:1400
 msgid "Zwischenablage vorlesen (Hintergrundleser)"
 msgstr "read the clipboard aloud (background reader)"
 
-#: logik.py:1377
+#: logik.py:1401
 msgid "Umschalt+J"
 msgstr "Shift+J"
 
-#: logik.py:1377
+#: logik.py:1401
 msgid "Text als Tondatei speichern: der markierte Text, sonst die ganze Seite (noch einmal: abbrechen)"
 msgstr "Save text as an audio file: the selected text, otherwise the whole page (again: cancel)"
 
-#: logik.py:1379
+#: logik.py:1403
 msgid "Strg+F"
 msgstr "Ctrl+F"
 
-#: logik.py:1379
+#: logik.py:1403
 msgid "neue Einfrieransicht anlegen (Bereich wählen, der in einem Kasten in der Lupe ständig vergrößert sichtbar bleibt)"
 msgstr "create a new freeze view (choose an area that stays visible, magnified, in a box inside the magnifier)"
 
-#: logik.py:1380
+#: logik.py:1404
 msgid "Umschalt+F"
 msgstr "Shift+F"
 
-#: logik.py:1380
+#: logik.py:1404
 msgid "alle Einfrieransichten ausschalten (zweimal hintereinander löscht die Liste)"
 msgstr "switch off all freeze views (twice in a row clears the list)"
 
-#: logik.py:1382
+#: logik.py:1406
+msgid "Umschalt+B"
+msgstr "Shift+B"
+
+#: logik.py:1406
+msgid "Fette Schrift an oder aus (Text, den die Lupe neu zeichnet, bekommt kräftigere Striche)"
+msgstr "Bold text on or off (text that the magnifier draws anew gets heavier strokes)"
+
+#: logik.py:1407
 msgid "Umschalt+K"
 msgstr "Shift+K"
 
-#: logik.py:1382
+#: logik.py:1407
 msgid "Kontextansicht an oder aus (zeigt Zusatzinformation wie die Excel-Bearbeitungsleiste, das Suchfeld oder den Meldungstext eines Dialogs in einem Kasten)"
 msgstr "context view on or off (shows extra information such as the Excel formula bar, the search box or the message text of a dialog in a box)"
 
-#: logik.py:1384
+#: logik.py:1409
 msgid "nur den Bildschirm vergrößern, auf dem die Maus steht (noch einmal: wieder alle Bildschirme)"
 msgstr "magnify only the screen the mouse is on (once more: all screens again)"
 
-#: logik.py:1385
+#: logik.py:1410
 msgid "Umschalt+N"
 msgstr "Shift+N"
 
-#: logik.py:1385
+#: logik.py:1410
 msgid "Programm im Vordergrund auf den anderen Bildschirm legen, dort unvergrößert (noch einmal: zurückholen)"
 msgstr "put the program in the foreground on the other screen, unmagnified there (once more: bring it back)"
 
-#: logik.py:1386
+#: logik.py:1411
 msgid "einen Sprachbefehl sagen, zum Beispiel: größer (muss in den Einstellungen erlaubt sein)"
 msgstr "say a voice command, for example: bigger (must be allowed in the settings)"
 
-#: logik.py:1388
+#: logik.py:1413
 msgid "Kamera groß zeigen oder schließen (Dokumentenkamera, Webcam); im Kamerafenster nennt H die Tasten"
 msgstr "Show or close the camera in large size (document camera, webcam); in the camera window H lists the keys"
 
-#: logik.py:1390
+#: logik.py:1415
 msgid "das Fenster von einer KI beschreiben lassen (braucht das Add-on AI Content Describer; das Bild geht ins Internet)"
 msgstr "have the window described by an AI (needs the add-on AI Content Describer; the picture goes to the internet)"
 
-#: logik.py:1391
+#: logik.py:1416
 msgid "Umschalt+X"
 msgstr "Shift+X"
 
-#: logik.py:1391
+#: logik.py:1416
 msgid "Rückfrage an die KI zum letzten Bild"
 msgstr "follow-up question to the AI about the last picture"
 
-#: logik.py:1457
+#: logik.py:1482
 msgid "{erste} oder {zweite}"
 msgstr "{erste} or {zweite}"
 
-#: logik.py:1458 logik.py:1482
+#: logik.py:1483 logik.py:1507
 msgid "{tasten}: {text}"
 msgstr "{tasten}: {text}"
 
-#: logik.py:1459
+#: logik.py:1484
 msgid "Lupen-Schicht. {liste}."
 msgstr "Magnifier layer. {liste}."
 
-#: logik.py:1461
+#: logik.py:1486
 msgid "Kommt bald: {liste}."
 msgstr "Coming soon: {liste}."
 
-#: logik.py:1483
+#: logik.py:1508
 msgid "Lupen-Schicht. {liste}. Noch einmal H: alle Tasten."
 msgstr "Magnifier layer. {liste}. Press H again: all keys."
 
-#: logik.py:1513
+#: logik.py:1538
 msgid "NVZoom {laeuft}, {zoom}, Farbfilter {filter}, Glättung {glaettung}, Ansicht {ansicht}, Lesezeile {lesezeile}"
 msgstr "NVZoom {laeuft}, {zoom}, colour filter {filter}, smoothing {glaettung}, view {ansicht}, reading line {lesezeile}"
 
-#: logik.py:1607
+#: logik.py:1694
 msgid "0 % (unverändert)"
 msgstr "0 % (unchanged)"
 
-#: logik.py:1637
+#: logik.py:1724
 msgid "Sepia"
 msgstr "Sepia"
 
-#: logik.py:1638
+#: logik.py:1725
 msgid "Blau"
 msgstr "Blue"
 
-#: logik.py:1668
+#: logik.py:1755
 msgid "Standard Weiß/Schwarz"
 msgstr "Default white/black"
 
-#: logik.py:1669
+#: logik.py:1756
 msgid "Invertiert"
 msgstr "Inverted"
 
-#: logik.py:1704
+#: logik.py:1791
 msgid "Balken"
 msgstr "Bar"
 
-#: logik.py:1704
+#: logik.py:1791
 msgid "Keile"
 msgstr "Wedges"
 
-#: logik.py:1712
+#: logik.py:1791
+msgid "ein Keil"
+msgstr "one wedge"
+
+#: logik.py:1799
 msgid "Weiß"
 msgstr "White"
 
-#: logik.py:1715 logik.py:3120
+#: logik.py:1802 logik.py:3278
 msgid "dünn"
 msgstr "thin"
 
-#: logik.py:1715 logik.py:3120
+#: logik.py:1802 logik.py:3278
 msgid "dick"
 msgstr "thick"
 
-#: logik.py:1715 logik.py:3120
+#: logik.py:1802 logik.py:3278
 msgid "sehr dick"
 msgstr "very thick"
 
-#: logik.py:2790
+#: logik.py:2928
 msgid "wie beim Beenden"
 msgstr "as when NVDA exited"
 
-#: logik.py:2808
+#: logik.py:2946
 msgid "fein (feste Stufen)"
 msgstr "fine (fixed steps)"
 
-#: logik.py:2808
+#: logik.py:2946
 msgid "grob (ganze Zahlen)"
 msgstr "coarse (whole numbers)"
 
-#: logik.py:2808
+#: logik.py:2946
 msgid "stufenlos (mal 1,25)"
 msgstr "stepless (times 1.25)"
 
-#: logik.py:2851
+#: logik.py:2946
+msgid "meine Stufen"
+msgstr "my steps"
+
+#: logik.py:3009
 msgid "zentriert"
 msgstr "centred"
 
-#: logik.py:2851
+#: logik.py:3009
 msgid "innerhalb der Kante"
 msgstr "within the edge"
 
-#: logik.py:3104
+#: logik.py:3262
 msgid "nur bei Bewegung"
 msgstr "only during movement"
 
-#: logik.py:3104
+#: logik.py:3262
 msgid "nur in Ruhe"
 msgstr "only when still"
 
-#: logik.py:3123
+#: logik.py:3281
 msgid "allem (Menüs, Steuerelemente, Text)"
 msgstr "everything (menus, controls, text)"
 
-#: logik.py:3123
+#: logik.py:3281
 msgid "Text und Maus"
 msgstr "Text and mouse"
 
-#: logik.py:3123
+#: logik.py:3281
 msgid "nur der Maus"
 msgstr "Mouse only"
 
-#: logik.py:3276 mitlesen.py:29
+#: logik.py:3434 mitlesen.py:29
 msgid "Unterstrich"
 msgstr "Underline"
 
@@ -3886,6 +4002,15 @@ msgstr "There is a new version of NVZoom: {neu} (installed: {alt})."
 #: nvZoomUpdate.py:235
 msgid "Es gibt eine neue Fassung von NVZoom: {neu} (installiert: {alt}). Jetzt herunterladen?"
 msgstr "There is a new version of NVZoom: {neu} (installed: {alt}). Download it now?"
+
+#~ msgid "NVZoom ist aus"
+#~ msgstr "NVZoom is off"
+
+#~ msgid "NVZoom: Schreibmarke hervorheben (aus, Balken, Keile, Rahmen)"
+#~ msgstr "NVZoom: highlight the text cursor (off, bar, wedges, frame)"
+
+#~ msgid "Bestimmt, wie groß ein Zoomschritt der Tasten ist: fein, grob mit ganzen Zahlen oder stufenlos. Grob geht schneller, fein trifft die Wunschgröße genauer."
+#~ msgstr "Decides how large one zoom step of the keys is: fine, coarse with whole numbers or continuous. Coarse is faster, fine hits the wanted size more exactly."
 
 #~ msgid ""
 #~ "Jetzt wird AI Content Describer aus dem Add-on Store von NVDA geladen. Danach startet NVDA neu.\n"

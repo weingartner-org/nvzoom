@@ -32,6 +32,7 @@ LM_API uint64_t lm_holeBildStandNur(void) { return gTnBildGen.load(); }
 LM_API void lm_setzeSchriftOrdner(const wchar_t* ordner) { std::lock_guard<std::mutex> g(gTnSperre); const std::wstring o = ordner ? ordner : L""; if (o != gTnSchriftOrdner) { gTnSchriftOrdner = o; gTnSchriftOrdnerNr++; } }
 LM_API int lm_holeTextNeuGerollt(void) { return gTnGerollt.load(); }
 LM_API void lm_setzeTextNeuAn(int an) { gTnAn = an ? 1 : 0; gSchmutz++; }
+LM_API void lm_setzeTextNeuFett(int an) { gTnFett = an ? 1 : 0; gSchmutz++; }
 LM_API void lm_setzeTextWissen(int an) { gTnWissen = an ? 1 : 0; gSchmutz++; }
 LM_API int lm_holeAusschnitt(int* links, int* oben, int* rechts, int* unten) {
 	if (links) *links = gTnSicht[0].load();

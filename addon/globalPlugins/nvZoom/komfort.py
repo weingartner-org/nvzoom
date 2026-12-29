@@ -163,7 +163,7 @@ class KomfortMixin:
 			# mit dem eingestellten Zoom, bei 1-fach mit dem gemerkten (_starte)
 			self._starte()
 			return
-		zoom = logik.naechsterZoom(alt, hoch, einst["zoomSchritte"])
+		zoom = logik.naechsterZoom(alt, hoch, einst["zoomSchritte"], einst["zoomEigene"])
 		einst["zoom"] = zoom
 		if self._laeuft():
 			self._dll.lm_setzeZoom(zoom)
@@ -221,7 +221,7 @@ class KomfortMixin:
 			self._meldeFehlendeDll()
 			return None
 		if not self._laeuft():
-			ui.message(_("NVZoom ist aus"))
+			ui.message(_("NVZoom ist aus. Einschalten: NVDA+Umschalt+W."))
 			return None
 		if not getattr(self._dll, "textNeuVerfuegbar", False):  # lm_holeAusschnitt kam mit "Schrift neu zeichnen"
 			ui.message(_("Diese Lupenmaschine kann die Ansicht nicht verschieben"))

@@ -61,6 +61,7 @@ FELDER: dict[str, tuple[str, str]] = {
 	"helligkeit": (N_("Macht das Lupenbild heller oder dunkler. Nutzen Sie es, wenn das Bild blendet oder zu blass wirkt."), "helligkeit"),
 	"kontrast": (N_("Macht den Unterschied zwischen Hell und Dunkel im Lupenbild stärker oder schwächer. Mehr Kontrast hilft, wenn Text verwaschen aussieht."), "helligkeit"),
 	"glaettung": (N_("Wie die vergrößerten Bildpunkte aussehen. Scharf: glatte, scharfe Kanten, am besten für Schrift; Weich: sanfte Übergänge, gut für Fotos; Pixel: jeder Bildpunkt als eckiges Quadrat."), "glaettung"),
+	"fetteSchrift": (N_("Zeichnet Text mit kräftigeren Strichen. Das hilft, wenn Buchstaben zu dünn oder zu blass wirken. Es wirkt ab 2-fach und nur dort, wo die Lupe die Schrift neu zeichnet, zum Beispiel in Browsern, im Editor und in Word."), "glaettung"),
 	"zeigerGroesse": (N_("Macht den Mauszeiger in der Lupe größer. Wählen Sie eine höhere Stufe, wenn Sie den Zeiger schlecht finden."), "mauszeiger"),
 	"zeigerFarbe": (N_("Färbt den Mauszeiger in der Lupe, einfarbig bis zum Rand. Invertiert wird er über dunklem Grund hell und über hellem dunkel - so bleibt er überall zu sehen."), "mauszeiger"),
 	"zeigerLokator": (N_("Zeichnet dauerhaft einen Kreis, ein Kreuz oder ein Fadenkreuz um den Mauszeiger. Das hilft, wenn Sie den Zeiger oft aus den Augen verlieren."), "zeigerLokator"),
@@ -96,7 +97,8 @@ FELDER: dict[str, tuple[str, str]] = {
 	"textansichtVorlesen": (N_("Liest den Text vor, sobald die Textansicht aufgeht. Das ist praktisch, wenn Sie hören und lesen wollen."), "textansicht"),
 	"zwischenablageAnzeigen": (N_("Zeigt den vorgelesenen Text der Zwischenablage in der Textansicht; sonst wird er nur gesprochen. Das ist sinnvoll, wenn Sie mitlesen wollen."), "lesewerkzeuge"),
 	# Seite NVZoom: Erweitert
-	"zoomSchritte": (N_("Bestimmt, wie groß ein Zoomschritt der Tasten ist: fein, grob mit ganzen Zahlen oder stufenlos. Grob geht schneller, fein trifft die Wunschgröße genauer."), "zoomschritte"),
+	"zoomEigene": (N_("Kreuzen Sie an, bei welchen Vergrößerungen die Zoomtasten stehen bleiben. Ist nichts angekreuzt, gelten die feinen Stufen."), "zoomschritte"),
+	"zoomSchritte": (N_("Bestimmt, wie groß ein Zoomschritt der Tasten ist: fein, grob mit ganzen Zahlen, stufenlos oder nur Ihre eigenen Stufen. Grob geht schneller, fein trifft die Wunschgröße genauer."), "zoomschritte"),
 	"ausrichtung": (N_("Bestimmt, wie die Ansicht Maus, Fokus und Schreibmarke folgt: zentriert (der Punkt bleibt in der Mitte, den Bildschirmrand sieht man früh) oder erst, wenn er in den Randbereich kommt. Die Randvariante bewegt das Bild ruhiger."), "ausrichtung"),
 	"ausrichtungRand": (N_("Bestimmt in Prozent, wie breit der Randbereich ist, bevor die Ansicht nachrückt. Das gilt nur bei der Ausrichtung innerhalb der Kante."), "ausrichtung"),
 	"schreibmarkeRuhig": (N_("Beim Schreiben bleibt der Text stehen, solange die Schreibmarke in der mittleren Hälfte des Bildes ist. Erst danach rückt er nach. Ausgeschaltet bleibt die Schreibmarke immer in der Mitte und der Text wandert mit."), "ausrichtung"),

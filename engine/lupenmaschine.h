@@ -13,7 +13,7 @@
 #define LM_API extern "C" __declspec(dllimport)
 #endif
 
-enum LmFilter { LM_FILTER_NORMAL = 0, LM_FILTER_INVERTIERT = 1, LM_FILTER_GRAU = 2, LM_FILTER_ZWEIFARBIG = 3, LM_FILTER_SMART = 4, LM_FILTER_HELLIGKEIT_INVERTIERT = 5, LM_FILTER_ANZAHL = 6 };
+enum LmFilter { LM_FILTER_NORMAL = 0, LM_FILTER_INVERTIERT = 1, LM_FILTER_GRAU = 2, LM_FILTER_ZWEIFARBIG = 3, LM_FILTER_SMART = 4, LM_FILTER_HELLIGKEIT_INVERTIERT = 5, LM_FILTER_VERLAUF = 6, LM_FILTER_ANZAHL = 7 };
 enum LmGlaettung { LM_GLAETTUNG_AUS = 0, LM_GLAETTUNG_BILINEAR = 1, LM_GLAETTUNG_BIKUBISCH = 2, LM_GLAETTUNG_KANTENSCHARF = 3, LM_GLAETTUNG_ANZAHL = 4 };
 
 typedef struct LmMesswerte {
@@ -36,6 +36,8 @@ LM_API double lm_holeFadenZeitMs(void);   // Prozessorzeit des Zeichenfadens (ms
 LM_API void lm_setzeZoom(float zoom);      // 1.0 bis 64.0, stufenlos
 LM_API float lm_holeZoom(void);
 LM_API void lm_setzeFilter(int filter);    // LmFilter
+// Filter 6 "Verlauf" (0.9.5): die Helligkeit 0..1 mischt weich zwischen den beiden Farben von lm_setzeZweifarbig (0 = Schriftfarbe, 1 = Grundfarbe). Kein Schwellwert,
+// keine Umgebung - also auch keine Flecken. "Einfärben" ist derselbe Filter mit Schwarz als Schriftfarbe.
 LM_API int lm_kannFilter(int filter);      // 1 = diese Maschine kennt den Filter (0 .. LM_FILTER_ANZAHL-1; Filter 5 "Helligkeit invertiert" gilt in allen Glättungen und im Rückfall "einfach"); älteren Maschinen fehlt der Export
 LM_API void lm_setzeGlaettung(int art);    // LmGlaettung
 // Glättungsstufen:
@@ -56,7 +58,7 @@ LM_API void lm_setzeGlaettung(int art);    // LmGlaettung
 // Umgebung liegen (waagrechte Nachbarschaft: alle Farbkanäle wechseln gleich stark, im Mittel grau) aber selbst farbig sind,
 // durch ihr Helligkeitsmittel (R+G+B)/3 ersetzt - VOR der Interpolation. Echte Farben (rote Schrift, Fotos, Farbflächen) bleiben unberührt.
 LM_API void lm_setzeSchriftEntfaerben(int an);
-LM_API void lm_setzeZeigerGroesse(float faktor); // 1.0 = mit dem Zoom mitwachsen, 0 = eigener Zeiger aus
+LM_API void lm_setzeZeigerGroesse(float faktor); // 1.0 = mit dem Zoom mitwachsen, höchstens 6 (bis 0.9.4: 4), 0 = eigener Zeiger aus
 LM_API int lm_zeigerBisBewegungAus(void);       // eigenen Zeiger ausblenden, bis die Maus sich bewegt (beim Tippen; 1 = war sichtbar)
 LM_API int lm_holeZeigerBisBewegungAus(void);   // 1 = gerade so ausgeblendet
 // Echten Windows-Zeiger über der Lupe ausblenden (Standard 1; der eigene Zeiger ersetzt ihn, sonst sieht man ihn doppelt). Nur wenn der eigene gezeichnet wird.
@@ -192,7 +194,8 @@ LM_API void lm_zeigerFinden(int millisekunden);
 // Zeiger und der Lesezeile; Filter färben nicht um. Die Maschine rechnet auf den aktuellen Bildschirm um.
 LM_API void lm_setzeSchreibmarke(int links, int oben, int rechts, int unten);
 // Aussehen: art 0 = aus, 1 = Balken (senkrechte Linie der Dicke `dicke` Ausgabe-Pixel auf der Höhe der Schreibmarke), 2 = Keile (je ein
-// Dreieck oben und unten, das auf die Schreibmarke zeigt; Größe wächst mit der Dicke), 3 = Rahmen (Ring der Dicke `dicke` um die Schreibmarke).
+// Dreieck oben und unten, das auf die Schreibmarke zeigt; Größe wächst mit der Dicke), 3 = Rahmen (Ring der Dicke `dicke` um die Schreibmarke),
+// 4 = ein Keil (nur der untere), 5 = Kreis um die Schreibmarke (Dicke `dicke`; beides ab 0.9.5).
 // Farbe 0xRRGGBB (Standard Rot 0xFF2020), Dicke 1 bis 64 (Standard 4). Andere Arten gelten als 0.
 LM_API void lm_setzeSchreibmarkenAussehen(int art, uint32_t farbe, float dicke);
 
@@ -361,6 +364,7 @@ LM_API uint64_t lm_holeBildStandNur(void);   // derselbe Zähler, ohne das Abbil
 LM_API void lm_setzeSchriftOrdner(const wchar_t* ordner);   // Ordner des Programms unter der Lupe: dort liegende Schriftarten (Windows Terminal), die Windows nicht kennt
 LM_API int lm_holeTextNeuGerollt(void);   // zählt Textläufe, die beim Scrollen am Bild wiedergefunden wurden und mitgewandert sind
 LM_API void lm_setzeTextNeuAn(int an);    // Standard aus, das Add-on schaltet ein
+LM_API void lm_setzeTextNeuFett(int an);  // "Fette Schrift": neu gezeichneten Text mit kräftigeren Strichen zeichnen (Standard aus)
 // Läufe nur SAMMELN, ohne neu zu zeichnen (28.10.): der Filter "zweifarbig" nutzt Schrift- und Grundfarbe der Läufe, um Striche von Flächen zu trennen. Standard aus.
 LM_API void lm_setzeTextWissen(int an);
 // Der Ausschnitt, den die Ansicht gerade zeigt, in Desktop-Pixeln (links, oben, rechts, unten; rechts/unten ausgeschlossen). Rückgabe 1 = gültig (es wurde schon ein Bild gezeichnet).

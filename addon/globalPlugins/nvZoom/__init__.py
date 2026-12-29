@@ -28,6 +28,7 @@ import ui
 
 from . import bedienmodell
 from . import bildschirme
+from . import dunkleseite
 from . import einfrieren
 from . import hilfe
 from . import hervorhebung
@@ -40,6 +41,7 @@ from . import mausruhe
 from . import melden
 from . import lupenbild
 from . import mitlesen
+from . import suchtreffer
 from . import programme
 from . import sicher
 from . import kamera
@@ -101,8 +103,6 @@ _ZOOM_MIN = 1.0
 _ZOOM_MAX = 64.0
 
 _FILTER_NAMEN = logik.FILTER_NAMEN
-# 0 = eigener Zeiger aus
-_ZEIGER_STUFEN = logik.ZEIGER_STUFEN
 
 # Zuerst die Einstellungen des alten Add-ons (Abschnitt [freieLupe], auch in den Konfigurationsprofilen) übernehmen, solange noch nichts gelesen wurde
 umbenennung.uebernehmeKonfiguration(config.conf)
@@ -112,6 +112,7 @@ config.conf.spec["nvZoom"] = {
 	# 0 aus, 1 bilinear, 2 bikubisch, 3 kantenscharf (nur mit neuer DLL; sonst wird auf bikubisch begrenzt). Keine Kinderentscheidung: Standard und
 	# Wahl der Lupe ist immer "Scharf"; nur Fachleute ändern es (Seite "Erweitert"). Ältere Werte 0/1/2 hebt _hebeGlaettung einmal auf 3.
 	"glaettung": "integer(default=3)",
+	"fetteSchrift": "boolean(default=False)",  # neu gezeichneter Text mit kräftigeren Strichen (28.12.2026)
 	"glaettungAngehoben": "boolean(default=False)",  # Merker: die Glättung wurde einmal auf Scharf gehoben (GlobalPlugin._hebeGlaettung)
 	"schriftEntfaerben": "boolean(default=True)",  # ClearType-Farbsäume entfernen (nur mit neuer DLL)
 	"zoomVorher": "float(default=3.0)",  # gemerkter Zoom für "Zoom und 1-fach umschalten"
@@ -123,7 +124,8 @@ config.conf.spec["nvZoom"] = {
 	"lesezeileGrund": "integer(default=728909)",  # 0x0B1F4D dunkelblau
 	"lesezeileMarke": "integer(default=3046706)",  # 0x2E7D32 grün
 	# Die benannten Farbpaare sind führend; die drei Farbwerte oben bleiben nur aus Abwärtskompatibilität.
-	"farbpaar": "string(default=\"Gelb auf Dunkelblau\")",  # Farbpaar für "zweifarbig" (ruht, logik.ZWEIFARBIG_FREIGEGEBEN)
+	"farbpaar": "string(default=\"Gelb auf Dunkelblau\")",  # Farbpaar für den Filter "zwei Farben" (logik.FILTER_ZWEI_FARBEN)
+	"einfaerbFarbe": "string(default=\"eingefärbt gelb\")",  # Farbe für den Filter "eingefärbt" (logik.EINFAERB_FARBEN)
 	"zweifarbigAngehoben": "boolean(default=False)",  # Merker: ein gespeicherter Filter "zweifarbig" wurde einmal auf "normal" gesetzt (GlobalPlugin._hebeZweifarbig)
 	"lesezeileFarbpaar": "string(default=\"Gelb auf Dunkelblau\")",
 	# Lesezeile als echte Leiste am Bildschirmrand (Vollbild, angedockt): 0 unten, 1 oben; Windows schiebt die Fenster zur Seite (nur mit neuer DLL)
@@ -164,7 +166,7 @@ config.conf.spec["nvZoom"] = {
 	"saettigung": "integer(min=-50, max=50, default=0)",
 	"toenung": "string(default=\"aus\")",
 	"zeigerFarbe": "string(default=\"Standard Weiß/Schwarz\")",
-	"schreibmarkeArt": "integer(min=0, max=3, default=0)",  # 0 aus, 1 Balken, 2 Keile, 3 Rahmen
+	"schreibmarkeArt": "integer(min=0, max=5, default=0)",  # 0 aus, 1 Balken, 2 Keile, 3 Rahmen, 4 ein Keil, 5 Kreis
 	"schreibmarkeFarbe": "string(default=\"Rot\")",
 	"schreibmarkeDicke": "string(default=\"mittel\")",
 	# Qualität automatisch anpassen: keine Oberfläche mehr, die Maschine regelt es unsichtbar (der Wert wird ignoriert, es geht immer "an")
@@ -179,7 +181,8 @@ config.conf.spec["nvZoom"] = {
 	"schichtHinweis": "boolean(default=True)",
 	# Welle 1B: Start mit NVDA (0 aus, 1 an, 2 wie beim Beenden), feste Zoomschritte (0 fein, 1 grob = ganze Zahlen, 2 stufenlos mal 1,25)
 	"beimStart": "integer(min=0, max=2, default=0)",
-	"zoomSchritte": "integer(min=0, max=2, default=0)",
+	"zoomSchritte": "integer(min=0, max=3, default=0)",
+	"zoomEigene": "string(default=\"1 2 3 4 6 8 12 16\")",  # angekreuzte Stufen bei "meine Stufen" (logik.zoomEigeneStufen)
 	# Ausrichtung: 0 zentriert, 1 innerhalb der Kante (Ansicht bewegt sich erst, wenn der Punkt in den Rand kommt); Rand in Prozent der Ansicht
 	"ausrichtung": "integer(min=0, max=1, default=0)",
 	"ausrichtungRand": "integer(min=5, max=45, default=15)",
@@ -481,6 +484,63 @@ def _api():
 	u.GetMonitorInfoW.restype = wintypes.BOOL
 	_winApi = (u, k, d, enumProc, wintypes)
 	return _winApi
+
+
+def _fensterFuerText(x: int, y: int) -> tuple:
+	"""(Fenster, über UI Automation lesen, Prozess) des Programms an diesem Punkt; (0, False, 0), wenn dort keines ist, das man fragen soll."""
+	u = ctypes.windll.user32
+	h = u.WindowFromPoint(ctypes.wintypes.POINT(x, y)) or 0
+	prozess = ctypes.wintypes.DWORD()
+	u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(prozess))
+	if not h or prozess.value == os.getpid():  # NVDAs eigene Fenster nie fragen (es müsste sich selbst antworten)
+		return 0, False, 0
+	name = ctypes.create_unicode_buffer(64)
+	u.GetClassNameW(ctypes.c_void_p(h), name, 64)
+	uia = not name.value.startswith(("Chrome_", "Mozilla", "SAL"))
+	if uia or name.value.startswith("Chrome_"):
+		# (Edge, Chrome: auch Reiter und Adresse über der Seite, 28.12.2026) das ganze Fenster, nicht der einzelne Knopf oder die Beschriftung unter der Mitte:
+		# sonst wäre nur er glatt, und der Leser finge bei jeder Mausbewegung von vorn an (26.12.2026)
+		h = u.GetAncestor(ctypes.c_void_p(h), 2) or h  # GA_ROOT
+	return h, uia, prozess.value
+
+
+class _WebQuelle:
+	"""Ein Programmfenster, dessen Text gelesen wird: Auftrag an den Leser, Zeilen in Läufe für die Maschine."""
+
+	def __init__(self, faden, hwnd: int, uia: bool) -> None:
+		self.faden, self.hwnd, self.uia = faden, hwnd, uia
+		self.laeufe, self.fertig, self.stand = [], False, None
+		self.dpi = int(ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(hwnd))) or 96
+		self.fenster = ctypes.wintypes.RECT()
+		if not ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(self.fenster)):
+			self.fenster = ctypes.wintypes.RECT(-32768, -32768, 32767, 32767)
+		self.seite = webschrift.seitenFenster(hwnd) or self.fenster  # Edge, Chrome: Zeilen der Seite nur dort zeigen, wo die Seite ist
+
+	def beginne(self, ausschnitt, kern, neu: bool, gerollt: bool, fremd: int) -> None:
+		self.nr = self.faden.auftrag(ausschnitt, kern, neu, gerollt, (self.hwnd, self.uia, self.dpi), fremd)
+
+	def schritt(self) -> bool:
+		"""Neues abholen; True, wenn sich etwas getan hat."""
+		nr, fertig, zeilen = self.faden.stand()
+		if self.fertig or nr != self.nr or not (fertig or zeilen is not self.stand):
+			return False
+		self.stand, self.fertig, laeufe = zeilen, fertig, []
+		for (l, o, r, u), text, f in zeilen:
+			rand = self.fenster if self.uia or "erkannt" in f else self.seite
+			if o < rand.top or u > rand.bottom or r <= rand.left or l >= rand.right:  # herausgescrollt: nicht zu sehen
+				continue
+			punkt = webschrift.punktgroesse(f.get("font-size", ""))
+			px = punkt * self.dpi / 72.0 if punkt else 0.0
+			if not f.get("font-family") or not logik.TEXT_NEU_MIN_PIXEL <= px <= logik.TEXT_NEU_MAX_PIXEL or logik.hatRechtsNachLinks(text):
+				continue
+			farbe = webschrift.farbe(f.get("color", ""))
+			art, dicke = webschrift.schriftart(f["font-family"], webschrift.gewicht(f.get("font-weight", "")))
+			laeufe.append(logik.TextLauf(
+				x=int(l), y=int(o), breite=int(r - l), hoehe=int(u - o), grundlinie=0, schriftPx=px, gewicht=dicke,
+				kursiv=1 if f.get("font-style") in ("italic", "oblique") else 0, farbe=0xFFFFFFFF if farbe is None else farbe, grund=0xFFFFFFFF,
+				schriftart=art, text=text))
+		self.laeufe = laeufe if self.uia else logik.laeufeVerbinden(laeufe)  # nicht in Tabellen: dort sind Nachbarzellen verschiedene Texte
+		return True
 
 
 def _programmOrdner(pid: int) -> str:
@@ -902,6 +962,9 @@ def _ladeDll() -> ctypes.CDLL | None:
 				if hasattr(dll, "lm_setzeSchriftOrdner"):
 					dll.lm_setzeSchriftOrdner.argtypes = [ctypes.c_wchar_p]
 					dll.lm_setzeSchriftOrdner.restype = None
+				if hasattr(dll, "lm_setzeTextNeuFett"):
+					dll.lm_setzeTextNeuFett.argtypes = [ctypes.c_int]
+					dll.lm_setzeTextNeuFett.restype = None
 				if hasattr(dll, "lm_holeTextNeuGerollt"):
 					dll.lm_holeTextNeuGerollt.argtypes = []
 					dll.lm_holeTextNeuGerollt.restype = ctypes.c_int
@@ -969,6 +1032,7 @@ def _ladeDll() -> ctypes.CDLL | None:
 			dll.lm_kannFilter.argtypes = [ctypes.c_int]
 			dll.lm_kannFilter.restype = ctypes.c_int
 			dll.filterHelligkeitVerfuegbar = bool(dll.lm_kannFilter(logik.FILTER_HELLIGKEIT))  # Filter 5 "Helligkeit invertiert"
+			dll.filterVerlaufVerfuegbar = bool(dll.lm_kannFilter(logik.MASCHINE_VERLAUF))  # Verlauf zwischen zwei Farben (0.9.5)
 		except AttributeError:
 			dll.filterHelligkeitVerfuegbar = False
 			log.info("NVZoom: Die DLL kennt den Filter 'Helligkeit invertiert' nicht (zu alt)")
@@ -1031,10 +1095,12 @@ def _objektLage(obj):
 
 
 def _filterStufe() -> int:
-	"""Filterstufe der geladenen DLL (siehe logik.filterNamen): 0 ohne smart, 1 mit smart invertiert, 2 auch mit Helligkeit invertiert."""
+	"""Filterstufe der geladenen DLL (siehe logik.filterNamen): 0 ohne smart, 1 mit smart invertiert, 2 auch mit Helligkeit invertiert, 3 auch zwei Farben und eingefärbt."""
 	dll = _plugin._dll if _plugin is not None else None
 	if dll is None or not getattr(dll, "etappeAVerfuegbar", False):
 		return 0
+	if getattr(dll, "filterVerlaufVerfuegbar", False) and getattr(dll, "zweifarbigVerfuegbar", False):
+		return 3
 	return 2 if getattr(dll, "filterHelligkeitVerfuegbar", False) else 1
 
 
@@ -1200,9 +1266,9 @@ class NVZoomEinstellungen(_NVZoomSeite):
 
 		etappeA = _etappeAVerfuegbar()
 		self.filterAuswahl = helfer.addLabeledControl(
-			_("&Farbfilter:"), wx.Choice, choices=[_(n) for n in logik.filterNamen(_filterStufe())]
+			_("&Farbfilter:"), wx.Choice, choices=[_(n) for _f, n in logik.farbWahl(_filterStufe())]
 		)
-		self.filterAuswahl.SetSelection(logik.filterWahlIndex(einst["filter"], _filterStufe()))
+		self.filterAuswahl.SetSelection(logik.farbWahlIndex(einst["filter"], str(einst["farbpaar"]), str(einst["einfaerbFarbe"]), _filterStufe()))
 
 		# Helligkeit und Kontrast: nur mit neuer DLL (Sättigung und Tönung stehen nur noch im Bedienfenster)
 		self.helligkeitAuswahl = self.kontrastAuswahl = None
@@ -1357,6 +1423,10 @@ class NVZoomEinstellungen(_NVZoomSeite):
 		self.kiKasten.SetValue(self._kiVorher)
 		if not sicher.darfSchreiben() or _plugin is None:
 			self.kiKasten.Disable()
+		# Fette Schrift (0.9.5): am Ende, damit die Nummern der Felder davor fest bleiben
+		helfer, box = self._gruppe(seite, _("Schrift"))
+		self.fettKasten = helfer.addItem(wx.CheckBox(box, label=_("Fette &Schrift (NVDA+Z, dann Umschalt+B)")))
+		self.fettKasten.SetValue(bool(einst["fetteSchrift"]))
 
 		for steuerelement in (self.filterAuswahl, self.ansichtAuswahl, self.teilungAuswahl):
 			if steuerelement is not None:
@@ -1369,7 +1439,7 @@ class NVZoomEinstellungen(_NVZoomSeite):
 			"rahmenAuswahl": "fokusRahmen", "markierungFarbeAuswahl": "markierungFarbe", "markierungStaerkeAuswahl": "markierungStaerke",
 			"ansichtAuswahl": "ansicht", "ansichtAnteil": "ansichtAnteil", "teilungAuswahl": "teilung", "teilungAnteil": "teilungAnteil",
 			"lokatorAuswahl": "lokator", "beimStartAuswahl": "beimStart", "bedienBeimStartKasten": "bedienBeimStart", "assistentKnopf": "assistent",
-			"exportKnopf": "export", "importKnopf": "import", "rahmenDickeAuswahl": "rahmenDicke", "vergroessernAufAuswahl": "nurBildschirm", "updateKasten": "update", "spracheKasten": "sprachbefehle", "kiKasten": "kiHilfe",
+			"exportKnopf": "export", "importKnopf": "import", "rahmenDickeAuswahl": "rahmenDicke", "vergroessernAufAuswahl": "nurBildschirm", "updateKasten": "update", "spracheKasten": "sprachbefehle", "fettKasten": "fetteSchrift", "kiKasten": "kiHilfe",
 		})
 
 	def _beiAssistent(self, evt) -> None:
@@ -1390,7 +1460,7 @@ class NVZoomEinstellungen(_NVZoomSeite):
 		if evt is not None:
 			evt.Skip()
 		if self.farbpaarAuswahl is not None:
-			self.farbpaarAuswahl.Enable(logik.filterAusWahl(self.filterAuswahl.GetSelection(), _filterStufe()) == logik.FILTER_ZWEIFARBIG)
+			self.farbpaarAuswahl.Enable(logik.farbWahlWerte(self.filterAuswahl.GetSelection(), _filterStufe())["filter"] == logik.FILTER_ZWEIFARBIG)
 		art = logik.ansichtArtAusIndex(self.ansichtAuswahl.GetSelection(), self._etappeB)
 		teilung = logik.teilungAusIndex(self.teilungAuswahl.GetSelection()) if self.teilungAuswahl is not None else 0
 		self.ansichtAnteil.Enable(art != 0)
@@ -1401,7 +1471,8 @@ class NVZoomEinstellungen(_NVZoomSeite):
 
 	def _speichere(self, einst) -> None:
 		einst["zoom"] = self._zoomStufen[self.zoomAuswahl.GetSelection()]
-		einst["filter"] = logik.filterAusWahl(self.filterAuswahl.GetSelection(), _filterStufe())
+		for schluessel, wert in logik.farbWahlWerte(self.filterAuswahl.GetSelection(), _filterStufe()).items():
+			einst[schluessel] = wert
 		if self.helligkeitAuswahl is not None:
 			einst["helligkeit"] = logik.STUFEN_PROZENT[self.helligkeitAuswahl.GetSelection()]
 			einst["kontrast"] = logik.STUFEN_PROZENT[self.kontrastAuswahl.GetSelection()]
@@ -1431,6 +1502,7 @@ class NVZoomEinstellungen(_NVZoomSeite):
 		einst["bedienBeimStart"] = self.bedienBeimStartKasten.GetValue()
 		if self.spracheKasten.IsEnabled():
 			einst["sprachbefehle"] = self.spracheKasten.GetValue()
+		einst["fetteSchrift"] = self.fettKasten.GetValue()
 		if self.kiKasten.IsEnabled() and self.kiKasten.GetValue() != self._kiVorher and _plugin is not None:
 			self._kiVorher = self.kiKasten.GetValue()  # "Übernehmen" und danach OK: nur einmal
 			_plugin._kiUmschalten(self._kiVorher)
@@ -1538,6 +1610,19 @@ class NVZoomErweitertEinstellungen(_NVZoomSeite):
 		helfer, box = self._gruppe(seite, _("Zoomschritte, Ausrichtung und Scrollen"))
 		self.zoomSchritteAuswahl = helfer.addLabeledControl(_("&Zoomschritte der Tasten:"), wx.Choice, choices=[_(n) for n in logik.ZOOM_SCHRITTE_NAMEN])
 		self.zoomSchritteAuswahl.SetSelection(logik.zoomSchritteBegrenze(einst["zoomSchritte"]))
+		# Eigene Stufen: Liste zum Ankreuzen, nur sichtbar, wenn "meine Stufen" gewählt ist
+		eigene = guiHelper.LabeledControlHelper(
+			box, _("Meine Zoom&stufen (mit der Leertaste ankreuzen):"), nvdaControls.CustomCheckListBox,
+			choices=[_("{zoom}-fach").format(zoom=f"{z:g}".replace(".", _dezimal())) for z in logik.ZOOM_ANGEBOT],
+		)
+		helfer.addItem(eigene.sizer)
+		self._zoomEigeneZeile = eigene.sizer
+		self.zoomEigeneListe = eigene.control
+		self.zoomEigeneListe.SetMinSize(self.FromDIP(wx.Size(200, 150)))
+		gewaehlt = logik.zoomEigeneStufen(einst["zoomEigene"])
+		self.zoomEigeneListe.CheckedItems = [i for i, z in enumerate(logik.ZOOM_ANGEBOT) if z in gewaehlt]
+		self.zoomEigeneListe.SetSelection(0)
+		self.zoomSchritteAuswahl.Bind(wx.EVT_CHOICE, self._aktualisiereZoomEigene)
 		self.ausrichtungAuswahl = helfer.addLabeledControl(_("Au&srichtung bei Maus, Fokus und Schreibmarke:"), wx.Choice, choices=[_(n) for n in logik.AUSRICHTUNG_NAMEN])
 		self.ausrichtungAuswahl.SetSelection(logik.ausrichtungBegrenze(einst["ausrichtung"]))
 		self.ausrichtungRandFeld = helfer.addLabeledControl(
@@ -1603,13 +1688,21 @@ class NVZoomErweitertEinstellungen(_NVZoomSeite):
 		self.glaettungAuswahl.SetSelection(logik.glaettungWahlIndex(einst["glaettung"], kantenscharf))
 		self._glaettungKantenscharf = kantenscharf
 		self._aktualisiereAbhaengige()
+		self._aktualisiereZoomEigene()
 		hilfe.erklaereSeite(self, {
-			"glaettungAuswahl": "glaettung", "zoomSchritteAuswahl": "zoomSchritte", "ausrichtungAuswahl": "ausrichtung", "ausrichtungRandFeld": "ausrichtungRand",
+			"zoomEigeneListe": "zoomEigene", "glaettungAuswahl": "glaettung", "zoomSchritteAuswahl": "zoomSchritte", "ausrichtungAuswahl": "ausrichtung", "ausrichtungRandFeld": "ausrichtungRand",
 			"scrollTempoFeld": "scrollTempo", "gleitenAuswahl": "gleiten", "lupeFolgtAuswahl": "lupeFolgt", "meldungenKasten": "meldungenSpringen",
 			"schreibmarkeRuhigKasten": "schreibmarkeRuhig", "mausKasten": "mausMitfuehren", "radZoomAuswahl": "radZoom", "zeigerLokatorBedingungAuswahl": "zeigerLokatorBedingung",
 			"bedienThemaAuswahl": "bedienThema",
 		})
 		kontext.erklaereEinstellungen(self._kontextFelder)
+
+	def _aktualisiereZoomEigene(self, evt=None) -> None:
+		"""Die Ankreuzliste nur zeigen, wenn "meine Stufen" gewählt ist."""
+		self._zoomEigeneZeile.ShowItems(self.zoomSchritteAuswahl.GetSelection() == logik.ZOOM_EIGEN)
+		if evt is not None:
+			evt.Skip()
+			self._sendLayoutUpdatedEvent()
 
 	def _aktualisiereAbhaengige(self, evt=None) -> None:
 		"""Platz des Kontextkastens nur bedienbar, wenn die Kontextansicht an ist."""
@@ -1619,6 +1712,7 @@ class NVZoomErweitertEinstellungen(_NVZoomSeite):
 
 	def _speichere(self, einst) -> None:
 		einst["zoomSchritte"] = logik.zoomSchritteBegrenze(self.zoomSchritteAuswahl.GetSelection())
+		einst["zoomEigene"] = logik.zoomEigeneText(logik.ZOOM_ANGEBOT[i] for i in self.zoomEigeneListe.CheckedItems)
 		einst["ausrichtung"] = logik.ausrichtungBegrenze(self.ausrichtungAuswahl.GetSelection())
 		einst["ausrichtungRand"] = logik.ausrichtungRand(self.ausrichtungRandFeld.GetValue())
 		einst["scrollTempo"] = logik.scrollTempoStufe(self.scrollTempoFeld.GetValue())
@@ -1701,6 +1795,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		if self._dll is not None:
 			self._vorwaermenPlanen()  # 60 s nach dem NVDA-Start, unabhängig davon, ob die Lupe läuft (geht auch auf gesperrtem Bildschirm)
 		self._timer: wx.Timer | None = None
+		self._dunkleSeite = dunkleseite.DunkleSeite()
 		self._focusManager = None
 		self._letzteKoordinaten: tuple[int, int] | None = None
 		self._letztesVerfolgtesObjekt = None  # Fokus-Objekt der letzten Nachführung (Ecke desselben großen Objekts = Schreibmarke weggeblättert)
@@ -1745,6 +1840,11 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		self._hinweisFenster = hinweis.HinweisFenster()  # Ersatz für den Hinweis im Lupenbild, wenn die Lupe aus ist
 		self._hinweisArt = ""  # "" nicht gezeigt, "lupe" von der Maschine gezeichnet, "fenster" eigenes Fenster
 		self._mitleser = mitlesen.Mitleser(self)  # Mitlesen mit Wort-Hervorhebung (Schicht D / Umschalt+D)
+		self._suchtreffer = suchtreffer.Suchtreffer(self)
+		try:
+			self._suchtreffer.anmelden()  # NVDAs Suche: Treffer in die Mitte der Lupe
+		except Exception:
+			log.error("NVZoom: Suche von NVDA nicht verbunden", exc_info=True)
 		self._uebersichtAn = False  # Etappe B: nicht gespeichert, beim Start der Lupe immer aus
 		self._eingefroren = False
 		self._radZoomGesehen: float | None = None  # Zoom beim letzten Takt (Mausrad-Zoom erkennen)
@@ -3543,9 +3643,33 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 
 	# --- Farbverbesserung, Zeigerfarbe, Schreibmarke (Etappe A) ---
 
+	def _farbName(self) -> str:
+		"""Name der gewählten Farben (deutsch, für _()), bei zwei Farben und eingefärbt mit der Farbe."""
+		einst = self._einstellungen
+		return logik.farbName(logik.filterBegrenze(einst["filter"], self._filterStufe()), str(einst["farbpaar"]), str(einst["einfaerbFarbe"]))
+
+	def _dunkleSeiteTakt(self) -> None:
+		"""Farbpaare: ist das Fenster oder die Seite vorn schon dunkel? Dann die Farben tauschen."""
+		if self._einstellungen["filter"] != logik.FILTER_ZWEI_FARBEN:
+			if self._dunkleSeite.ist or self._dunkleSeite._wer:
+				self._dunkleSeite.zuruecksetzen()
+			return
+		try:
+			if self._dunkleSeite.takt():
+				self._setzeFilter()
+		except Exception:
+			log.debugWarning("NVZoom: Helligkeit der Seite nicht gelesen", exc_info=True)
+
 	def _setzeFilter(self) -> None:
-		"""Farbfilter und Tönung an die Maschine ("Gelb auf Schwarz" = invertiert mit gelber Tönung)."""
-		self._dll.lm_setzeFilter(logik.filterMaschine(logik.filterBegrenze(self._einstellungen["filter"], self._filterStufe())))
+		"""Farbfilter und Tönung an die Maschine ("Gelb auf Schwarz" = invertiert mit gelber Tönung; zwei Farben und eingefärbt = Verlauf)."""
+		einst = self._einstellungen
+		filterWert = logik.filterBegrenze(einst["filter"], self._filterStufe())
+		farben = logik.verlaufFarben(filterWert, str(einst["farbpaar"]), str(einst["einfaerbFarbe"]))
+		if farben is not None:
+			if filterWert == logik.FILTER_ZWEI_FARBEN and self._dunkleSeite.ist:
+				farben = farben[::-1]  # die Seite ist schon dunkel: ihr Grund soll die Grundfarbe bekommen (28.12.2026)
+			self._dll.lm_setzeZweifarbig(*farben)
+		self._dll.lm_setzeFilter(logik.filterMaschine(filterWert))
 		self._setzeFarbverbesserung()
 
 	def _setzeFarbverbesserung(self) -> None:
@@ -3718,7 +3842,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		self._timer.Bind(wx.EVT_TIMER, self._beiTimer)
 		self._timer.Start(_TIMER_MS)
 		try:
-			mausruhe.an()  # NVDAs Abfragen unter der Maus bündeln (Prozessor)
+			mausruhe.an(lambda: self._einstellungen["zoom"])  # NVDAs Abfragen unter der Maus bündeln (Prozessor)
 		except Exception:
 			log.debugWarning("NVZoom: Mausabfragen nicht gebündelt", exc_info=True)
 
@@ -3849,6 +3973,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			self._aktualisiereLesezeile()
 			self._aktualisiereFokusRahmen()
 			self._aktualisiereSchreibmarke()
+			self._dunkleSeiteTakt()
 			self._startUmwegTakt()  # 0.2.34: NVDA ohne Installation - Startmenü & Co. mit der Windows-Vergrößerung (fängt seine Fehler selbst ab)
 			self._aktualisiereAusnahmen()
 			self._aktualisiereFotoRechtecke()  # Bildrechtecke aus NVDA für "smart invertiert" (fängt seine Fehler selbst ab)
@@ -4205,7 +4330,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		einst["filter"] = neu
 		if self._laeuft():
 			self._setzeFilter()
-		ui.message(_(logik.FILTER_NAMEN[neu]))
+		ui.message(_(self._farbName()))
 
 	@script(
 		description=_("NVZoom: Zeigergröße wechseln"),
@@ -4217,12 +4342,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			return
 		einst = self._einstellungen
 		aktuell = float(einst["zeigerGroesse"])
-		index = 0
-		for i, stufe in enumerate(_ZEIGER_STUFEN):
-			if abs(stufe - aktuell) < 0.01:
-				index = i
-				break
-		neu = _ZEIGER_STUFEN[(index + 1) % len(_ZEIGER_STUFEN)]
+		neu = logik.naechsteZeigerGroesse(aktuell)
 		einst["zeigerGroesse"] = neu
 		if self._laeuft():
 			self._dll.lm_setzeZeigerGroesse(neu)
@@ -4242,6 +4362,23 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		if self._laeuft():
 			self._setzeMausMitfuehren()
 		ui.message(_("Maus mitführen an") if an else _("Maus mitführen aus"))
+
+	@script(
+		description=_("NVZoom: Fette Schrift an- oder ausschalten"),
+		category=_CATEGORY,
+	)
+	def script_fetteSchriftUmschalten(self, gesture) -> None:
+		if self._dll is None:
+			self._meldeFehlendeDll()
+			return
+		einst = self._einstellungen
+		an = not bool(einst["fetteSchrift"])
+		einst["fetteSchrift"] = an
+		self._setzeFetteSchrift()
+		if an and int(einst["glaettung"]) != 3:
+			ui.message(_("Fette Schrift an, wirkt nur bei der Glättung Scharf"))
+			return
+		ui.message(_("Fette Schrift an") if an else _("Fette Schrift aus"))
 
 	@script(
 		description=_("NVZoom: Fokus-Rahmen an- oder ausschalten"),
@@ -4576,7 +4713,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			ui.message(_("Die Übersicht fehlt in dieser Lupenmaschine"))
 			return
 		if not self._laeuft():
-			ui.message(_("NVZoom ist aus"))
+			ui.message(_("NVZoom ist aus. Einschalten: NVDA+Umschalt+W."))
 			return
 		self._uebersichtAn = not self._uebersichtAn
 		self._dll.lm_uebersicht(1 if self._uebersichtAn else 0)
@@ -4594,7 +4731,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			ui.message(_("Das Einfrieren fehlt in dieser Lupenmaschine"))
 			return
 		if not self._laeuft():
-			ui.message(_("NVZoom ist aus"))
+			ui.message(_("NVZoom ist aus. Einschalten: NVDA+Umschalt+W."))
 			return
 		self._eingefroren = not self._eingefroren
 		self._dll.lm_einfrieren(1 if self._eingefroren else 0)
@@ -4609,7 +4746,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			self._meldeFehlendeDll()
 			return
 		if not self._laeuft():
-			ui.message(_("NVZoom ist aus"))
+			ui.message(_("NVZoom ist aus. Einschalten: NVDA+Umschalt+W."))
 			return
 		werte = LmMesswerte()
 		self._dll.lm_holeMesswerte(ctypes.byref(werte))
@@ -4672,7 +4809,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			self._meldeFehlendeDll()
 			return
 		if not self._laeuft():
-			ui.message(_("NVZoom ist aus"))
+			ui.message(_("NVZoom ist aus. Einschalten: NVDA+Umschalt+W."))
 			return
 		if not getattr(self._dll, "mausVerfuegbar", False):
 			ui.message(_("Diese Lupenmaschine kann die Maus nicht holen"))
@@ -4908,7 +5045,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			self._meldeFehlendeDll()
 			return
 		if not self._laeuft():
-			ui.message(_("NVZoom ist aus"))
+			ui.message(_("NVZoom ist aus. Einschalten: NVDA+Umschalt+W."))
 			return
 		if not getattr(self._dll, "textNeuVerfuegbar", False):  # lm_holeAusschnitt kam mit "Schrift neu zeichnen"
 			ui.message(_("Diese Lupenmaschine kann die Ansicht nicht verschieben"))
@@ -5005,7 +5142,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			self._meldeFehlendeDll()
 			return
 		if not self._laeuft():
-			ui.message(_("NVZoom ist aus"))
+			ui.message(_("NVZoom ist aus. Einschalten: NVDA+Umschalt+W."))
 			return
 		if not sicher.darfSchreiben():
 			ui.message(_("Auf diesem sicheren Bildschirm nicht möglich"))
@@ -5095,7 +5232,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			self._meldeFehlendeDll()
 			return
 		if not self._laeuft():
-			ui.message(_("NVZoom ist aus"))
+			ui.message(_("NVZoom ist aus. Einschalten: NVDA+Umschalt+W."))
 			return
 		if not sicher.darfSchreiben():
 			ui.message(_("Auf diesem sicheren Bildschirm nicht möglich"))
@@ -5166,6 +5303,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			einst["ansicht"],
 			bool(einst["lesezeile"]),
 			self._kantenscharfVerfuegbar(),
+			farbe=self._farbName(),
 		)
 		if self._teilungArt() > 0:
 			text += ", " + _anzeige(logik.teilungAnsage(einst["teilung"])) + ", " + _anzeige(logik.teilungAnteilText(einst["teilungAnteil"]))
@@ -5194,10 +5332,10 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		if neu == logik.FILTER_SMART:
 			ui.message(_("Smarte Invertierung an"))
 		else:
-			ui.message(_("Smarte Invertierung aus, Farbfilter {name}").format(name=_(logik.FILTER_NAMEN[neu])))
+			ui.message(_("Smarte Invertierung aus, Farbfilter {name}").format(name=_(self._farbName())))
 
 	@script(
-		description=_("NVZoom: Schreibmarke hervorheben (aus, Balken, Keile, Rahmen)"),
+		description=_("NVZoom: Schreibmarke hervorheben (aus, Balken, Keile, Rahmen, ein Keil, Kreis)"),
 		category=_CATEGORY,
 	)
 	def script_schreibmarkeWeiter(self, gesture) -> None:
@@ -5241,7 +5379,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			ui.message(_("Zeiger finden fehlt in dieser Lupenmaschine"))
 			return
 		if not self._laeuft():
-			ui.message(_("NVZoom ist aus"))
+			ui.message(_("NVZoom ist aus. Einschalten: NVDA+Umschalt+W."))
 			return
 		self._dll.lm_zeigerFinden(logik.ZEIGER_FINDER_MS)
 		ui.message(_("Zeiger finden"))
@@ -5494,6 +5632,9 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		return (TEXT_NEU_FREIGEGEBEN and bool(self._einstellungen["textNeu"])) or self._webSchriftSoll()
 
 	_webFaden = None
+	_webFadenNeben = None
+	_webNeben = None  # zweites Programm in der Ansicht: (Fenster, über UI Automation)
+	_webNebenAlt = (None, [])  # dessen zuletzt gelesene Läufe
 	_webFenster = 0  # Fenster unter der Ansicht, dessen Text gelesen wird (0 = keines)
 	_webUia = False  # über UI Automation fragen (Word, Editor ...) statt über die Schnittstelle der Browser
 	_webGeprueft = 0.0
@@ -5516,23 +5657,22 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		fenster, uia = 0, False
 		ausschnitt = self._holeAusschnitt() if float(self._dll.lm_holeZoom()) >= logik.TEXT_NEU_ZOOM_MIN and not self._uebersichtAn else None
 		if ausschnitt is not None:
-			punkt = ctypes.wintypes.POINT((ausschnitt[0] + ausschnitt[2]) // 2, (ausschnitt[1] + ausschnitt[3]) // 2)
-			h = ctypes.windll.user32.WindowFromPoint(punkt) or 0
-			name = ctypes.create_unicode_buffer(64)
-			ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(h), name, 64)
-			prozess = ctypes.wintypes.DWORD()
-			ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(prozess))
-			if h and prozess.value != os.getpid():  # NVDAs eigene Fenster nie fragen (es müsste sich selbst antworten)
-				fenster, uia = h, not name.value.startswith(("Chrome_", "Mozilla", "SAL"))
-				if uia:  # das ganze Fenster, nicht der einzelne Knopf oder die Beschriftung unter der Mitte: sonst wäre nur er glatt, und der Leser finge bei jeder Mausbewegung von vorn an (26.12.2026)
-					fenster = ctypes.windll.user32.GetAncestor(ctypes.c_void_p(h), 2) or h  # GA_ROOT
+			fenster, uia, prozess = _fensterFuerText((ausschnitt[0] + ausschnitt[2]) // 2, (ausschnitt[1] + ausschnitt[3]) // 2)
+			neben = None
+			if fenster:  # zwei Programme nebeneinander: auch das zweite lesen
+				b, hoehe = ausschnitt[2] - ausschnitt[0], ausschnitt[3] - ausschnitt[1]
+				orte = [_fensterFuerText(ausschnitt[0] + b * x // 8, ausschnitt[1] + hoehe * y // 8)[:2] for x, y in ((1, 4), (7, 4), (4, 1), (4, 7), (1, 1), (7, 1), (1, 7), (7, 7))]
+				neben = logik.nebenFenster((fenster, uia), orte)
+			if neben != self._webNeben:
+				self._webNeben = neben
+				self._tnDraengt = True
 		if fenster == self._webFenster:
 			return
 		vorher = self._webSchriftSoll()
 		self._webFenster, self._webUia = fenster, uia
 		if uia and hasattr(self._dll, "lm_setzeSchriftOrdner"):
 			from . import uiaschrift
-			ordner = _programmOrdner(prozess.value)
+			ordner = _programmOrdner(prozess)
 			uiaschrift.programmOrdner(ordner)
 			self._dll.lm_setzeSchriftOrdner(ordner)
 		if vorher != self._webSchriftSoll():
@@ -5541,36 +5681,35 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 			self._tnDraengt = True
 
 	def _webLaeufe(self, ausschnitt, kern):
-		"""Generator wie _sammleLaeufe, liest aber im eigenen Faden direkt vom Browser (webschrift.py); gibt "warte", solange nichts Neues da ist."""
+		"""Generator wie _sammleLaeufe, liest aber in eigenen Fäden direkt vom Programm (webschrift.py); gibt "warte", solange nichts Neues da ist. Liegt neben dem
+		Programm in der Mitte ein zweites in der Ansicht, liest es ein zweiter Leser (28.12.2026)."""
 		if self._webFaden is None:
 			self._webFaden = webschrift.Faden()
-		dpi = int(ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(self._webFenster))) or 96
-		fenster = ctypes.wintypes.RECT()
-		if not ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(self._webFenster), ctypes.byref(fenster)):
-			fenster = ctypes.wintypes.RECT(-32768, -32768, 32767, 32767)
-		nr, gemeldet = self._webFaden.auftrag(ausschnitt, kern, self._tnStandBeiStart != self._webStandGelesen, self._webGerolltGelesen != self._webGerolltZuvor, (self._webFenster, self._webUia, dpi)), None
+		if self._webNeben and self._webFadenNeben is None:
+			self._webFadenNeben = webschrift.Faden()
+		quellen = [_WebQuelle(self._webFaden, self._webFenster, self._webUia)]
+		if self._webNeben:
+			quellen.append(_WebQuelle(self._webFadenNeben, *self._webNeben))
+			if self._webNebenAlt[0] == self._webNeben:
+				quellen[1].laeufe = self._webNebenAlt[1]  # bis Neues da ist: die Maschine prüft jede Zeile am Bild
+		for q in quellen:
+			q.beginne(ausschnitt, kern, self._tnStandBeiStart != self._webStandGelesen, self._webGerolltGelesen != self._webGerolltZuvor, next((a.hwnd for a in quellen if a is not q), 0))
 		self._webStandGelesen, self._webGerolltZuvor = self._tnStandBeiStart, self._webGerolltGelesen
+		ende = 0.0
 		while True:
-			fertigNr, fertig, zeilen = self._webFaden.stand()
-			if fertigNr == nr and (fertig or zeilen is not gemeldet):
-				gemeldet = zeilen
-				laeufe = []
-				for (l, o, r, u), text, f in zeilen:
-					if o < fenster.top or u > fenster.bottom or r <= fenster.left or l >= fenster.right:  # herausgescrollt: nicht zu sehen
-						continue
-					punkt = webschrift.punktgroesse(f.get("font-size", ""))
-					px = punkt * dpi / 72.0 if punkt else 0.0
-					if not f.get("font-family") or not logik.TEXT_NEU_MIN_PIXEL <= px <= logik.TEXT_NEU_MAX_PIXEL or logik.hatRechtsNachLinks(text):
-						continue
-					farbe = webschrift.farbe(f.get("color", ""))
-					art, dicke = webschrift.schriftart(f["font-family"], webschrift.gewicht(f.get("font-weight", "")))
-					laeufe.append(logik.TextLauf(
-						x=int(l), y=int(o), breite=int(r - l), hoehe=int(u - o), grundlinie=0, schriftPx=px, gewicht=dicke,
-						kursiv=1 if f.get("font-style") in ("italic", "oblique") else 0, farbe=0xFFFFFFFF if farbe is None else farbe, grund=0xFFFFFFFF,
-						schriftart=art, text=text))
-				if fertig:
+			neues = [q.schritt() for q in quellen]
+			if any(neues):
+				if len(quellen) > 1:
+					self._webNebenAlt = (self._webNeben, quellen[1].laeufe)
+				laeufe = [l for q in quellen for l in q.laeufe]
+				if all(q.fertig for q in quellen):
 					return laeufe
-				yield ("zwischen", laeufe)
+				if quellen[0].stand:  # nie nur das Nebenfenster zeigen
+					yield ("zwischen", laeufe)
+			if quellen[0].fertig:  # das Nebenfenster darf die Mitte nicht aufhalten: nach 2 s weiter, es liest inzwischen fertig
+				ende = ende or time.monotonic() + 2.0
+				if time.monotonic() > ende:
+					return [l for q in quellen for l in q.laeufe]
 			yield "warte"
 
 	def _textNeuZuruecksetzen(self) -> None:
@@ -5594,10 +5733,15 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		an = self._textNeuSoll()
 		wissen = self._textWissenSoll()
 		self._setzeTextWissen(wissen)  # zuerst: sonst sind beim Umschalten kurz beide aus, und die Maschine erklärt alle Läufe für veraltet
+		self._setzeFetteSchrift()
 		self._dll.lm_setzeTextNeuAn(1 if an else 0)
 		if not an and not wissen:
 			self._dll.lm_setzeTextNeu(None, 0)
 		self._textNeuZuruecksetzen()
+
+	def _setzeFetteSchrift(self) -> None:
+		if hasattr(self._dll, "lm_setzeTextNeuFett"):
+			self._dll.lm_setzeTextNeuFett(1 if self._einstellungen["fetteSchrift"] else 0)
 
 	def _textWissenSoll(self) -> bool:
 		"""Läufe sammeln, auch wenn Schrift neu zeichnen aus ist? Ja bei Filter zweifarbig (Textwissen trennt dicke Striche von Flächen); sonst kostet es nichts."""
@@ -6046,6 +6190,9 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 		if self._webFaden is not None:
 			self._webFaden.beenden()
 			self._webFaden = None
+		if self._webFadenNeben is not None:
+			self._webFadenNeben.beenden()
+			self._webFadenNeben = None
 		global _plugin
 		for seite in _EINSTELLUNGSSEITEN:
 			try:
@@ -6072,6 +6219,7 @@ class GlobalPlugin(kihilfe.KiMixin, kamera.KameraMixin, komfort.KomfortMixin, pr
 				("Komfort", self._komfortAufraeumen),
 				("Programme", self._programmeAufraeumen),
 				("KI-Hilfe", self._kiAufraeumen),
+				("Suchtreffer", self._suchtreffer.abmelden),
 				("Mitlesen", self._mitleser.aufraeumen),  # Marke weg, Anmeldungen weg
 				("Lesewerkzeuge", self._leseAufraeumen),  # Fenster zu, Überwachung aus
 				("Kontextansicht", self._kontextAufraeumen),  # Kasten aus
